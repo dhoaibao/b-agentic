@@ -81,10 +81,10 @@ ok "$repo22" s1 advance verify
 ok "$repo22" s1 record check --cmd "make test" --exit 0
 ok "$repo22" s1 advance review --trigger "workflow policy"
 printf 'x\n' >"$repo22/extra.txt"                        # an out-of-scope file appears during review
-refused "$repo22" s1 record review --verdict "READY FOR PR" --gate codex
+refused "$repo22" s1 record review --verdict "READY FOR PR" --gate reviewer --gate-reason "reviewer gate"
 grep -Fq 'current candidate' "$work/err" || fail "a verdict needs fresh checks for the current candidate: $(cat "$work/err")"
 rm "$repo22/extra.txt"
-ok "$repo22" s1 record review --verdict "READY FOR PR" --gate codex
+ok "$repo22" s1 record review --verdict "READY FOR PR" --gate reviewer --gate-reason "reviewer gate"
 printf 'x\n' >"$repo22/extra.txt"
 refused "$repo22" s1 advance qa
 grep -Fq 'outside the approved scope' "$work/err" || fail "review -> qa must re-check the scope: $(cat "$work/err")"
@@ -218,17 +218,20 @@ r1_note='{"id": "R1-1", "source": "review", "summary": "naming", "disposition": 
 r1_blocker='{"id": "R1-2", "source": "review", "summary": "unchecked path", "disposition": "open", "kind": "blocker", "blocker_class": "unexpected path", "escaped_from": "implement"}'
 ok "$repoF" s1 check
 grep -Fq 'R1-<n>' <<<"$(jq -r '.next | join("\n")' <<<"$out")" || fail "review must owe the round's findings: $out"
-refused "$repoF" s1 record review --verdict "NEEDS FIXES" --gate codex
+refused "$repoF" s1 record review --verdict "NEEDS FIXES" --gate reviewer --gate-reason "reviewer gate"
 grep -Fq 'R1-<n>, kind blocker' "$work/err" || fail "the missing blocker must be named: $(cat "$work/err")"
 grep -Fq '~/.claude/b-agentic/bin/b-run write followups' "$work/err" || fail "the missing blocker must name the b-run wrapper: $(cat "$work/err")"
 followups_json "[$r1_note]" | br "$repoF" s1 write followups >/dev/null || fail "write followups (note)"
-refused "$repoF" s1 record review --verdict "NEEDS FIXES" --gate codex   # a follow-up is not a blocker
+refused "$repoF" s1 record review --verdict "NEEDS FIXES" --gate reviewer --gate-reason "reviewer gate"   # a follow-up is not a blocker
 followups_json "[$r1_note, $r1_blocker]" | br "$repoF" s1 write followups >/dev/null || fail "write followups (blocker)"
 # The gate that ran is part of the verdict: it is required, and the subagent needs its reason.
 invalid "$repoF" s1 record review --verdict "NEEDS FIXES"
 invalid "$repoF" s1 record review --verdict "NEEDS FIXES" --gate other
 invalid "$repoF" s1 record review --verdict "NEEDS FIXES" --gate reviewer
-invalid "$repoF" s1 record review --verdict "NEEDS FIXES" --gate codex --gate-reason "not needed"
+before_gate=$(snap "$repoF")
+invalid "$repoF" s1 record review --verdict "NEEDS FIXES" --gate codex --gate-reason "removed gate"
+grep -Fq 'ADR-043' "$work/err" || fail "the removed codex gate must be named: $(cat "$work/err")"
+[ "$before_gate" = "$(snap "$repoF")" ] || fail "a refused codex gate must not change the state"
 invalid "$repoF" s1 record review --verdict "NEEDS FIXES" --gate reviewer --gate-reason "$(printf 'two\nlines')"
 [ "$(jq -r .review.round "$(sfile "$repoF")")" = 0 ] || fail "a refused gate must record nothing"
 ok "$repoF" s1 record review --verdict "NEEDS FIXES" --gate reviewer --gate-reason "codex unavailable: usage limit"
@@ -258,16 +261,20 @@ refused "$repoF" s1 record review --low-risk "fixed it"
 grep -Fq 'review was already' "$work/err" || fail "the low-risk guard must be named: $(cat "$work/err")"
 refused "$repoF" s1 advance qa
 ok "$repoF" s1 advance review --trigger "approval policy"
-refused "$repoF" s1 record review --verdict "READY WITH FOLLOW-UPS" --gate codex   # round 2 recorded no finding
+refused "$repoF" s1 record review --verdict "READY WITH FOLLOW-UPS" --gate reviewer --gate-reason "reviewer gate"   # round 2 recorded no finding
 grep -Fq 'R2-<n>' "$work/err" || fail "the missing round-2 follow-up must be named: $(cat "$work/err")"
 grep -Fq '~/.claude/b-agentic/bin/b-run write followups' "$work/err" || fail "the missing follow-up must name the b-run wrapper: $(cat "$work/err")"
 r2_note='{"id": "R2-1", "source": "review", "summary": "docs", "disposition": "open"}'
 followups_json "[$r1_note, $r1_blocker, $r2_note]" | br "$repoF" s1 write followups >/dev/null || fail "write followups (round 2)"
-ok "$repoF" s1 record review --verdict "READY WITH FOLLOW-UPS" --gate codex
+ok "$repoF" s1 record review --verdict "READY WITH FOLLOW-UPS" --gate reviewer --gate-reason "reviewer gate"
 [ "$(jq -c '[.history[] | select(.op == "record review") | .detail.verdict]' "$(sfile "$repoF")")" \
   = '["NEEDS FIXES","READY WITH FOLLOW-UPS"]' ] || fail "earlier review verdicts must stay in history"
-[ "$(jq -c '.review | [.gate, .gate_reason]' "$(sfile "$repoF")")" = '["codex",""]' ] || fail "a codex gate must carry no reason"
-[ "$(jq -c '.history[-1].detail | has("gate_reason")' "$(sfile "$repoF")")" = false ] || fail "a codex gate must record no gate reason in history"
+[ "$(jq -c '.history[-1].detail | [.gate, .gate_reason]' "$(sfile "$repoF")")" = '["reviewer","reviewer gate"]' ] || fail "history must keep the gate and its reason"
+# A run reviewed by the removed codex gate, which stored no reason, stays readable.
+jq '.review.gate = "codex" | .review.gate_reason = ""' "$(sfile "$repoF")" >"$tmp2" && cp "$tmp2" "$(sfile "$repoF")"
+ok "$repoF" s1 check
+ok "$repoF" s1 show
+[ "$(jq -c '.review | [.gate, .gate_reason]' <<<"$out")" = '["codex",""]' ] || fail "a legacy codex review must load: $out"
 ok "$repoF" s1 advance qa
 # A session that has never seen the run can tell what QA still owes.
 ok "$repoF" s1 check
@@ -298,7 +305,7 @@ apply_steps "$repoGate"
 ok "$repoGate" s1 advance verify
 ok "$repoGate" s1 record check --cmd "make test" --exit 0
 # A low-risk exception runs no review, so it names no gate.
-invalid "$repoGate" s1 record review --low-risk "docs-only" --gate codex
+invalid "$repoGate" s1 record review --low-risk "docs-only" --gate reviewer
 invalid "$repoGate" s1 record review --low-risk "docs-only" --gate-reason "x"
 ok "$repoGate" s1 advance review --trigger "approval policy"
 ok "$repoGate" s1 record review --verdict "READY FOR PR" --gate reviewer --gate-reason "wrapper exit 4"
@@ -316,7 +323,7 @@ jq '.consent.codex = "always"' "$(sfile "$repoGate")" >"$tmp2" && cp "$tmp2" "$(
 invalid "$repoGate" s1 check   # a codex consent outside the old vocabulary is invalid state
 
 # The third NEEDS FIXES in a row blocks the run; its history entry keeps both the block reason and
-# the reason Codex was not used.
+# the gate reason.
 repoThird="$work/repoThird"
 make_repo "$repoThird"
 ok "$repoThird" s1 init third

@@ -8,13 +8,11 @@ import {
   CONSENT_DRIFT,
   FINGERPRINT,
   helperDir,
-  onPi,
   invalid,
   MAX_CMD,
   MAX_ROUNDS,
   QA_VERDICTS,
   refuse,
-  REVIEW_GATES,
   REVIEW_VERDICTS,
   SHA,
   SIZE_DRIFT,
@@ -188,21 +186,18 @@ export async function cmdRecord(
       const verdict = args.verdict;
       if (!REVIEW_VERDICTS.includes(verdict))
         throw invalid("unknown review verdict");
-      // Which gate gave the verdict, and why the subagent stood in for Codex.
+      // Which gate gave the verdict, and why it ran. Older runs may hold the
+      // removed codex gate, which stays readable but is never recorded again.
       const gate = args.gate;
-      // Pi has no Codex gate, so a Pi run cannot record one.
-      if (onPi() && gate !== "reviewer")
-        throw invalid("--gate must be reviewer (Pi has no Codex gate)");
-      if (!REVIEW_GATES.includes(gate))
-        throw invalid(`--gate must be ${REVIEW_GATES.join(" or ")}`);
-      if (gate === "reviewer" && args["gate-reason"] === undefined)
+      if (gate !== "reviewer")
         throw invalid(
-          `--gate reviewer needs --gate-reason (why ${onPi() ? "the reviewer gate ran" : "Codex was not used"})`,
+          "--gate must be reviewer (the Codex gate was removed, ADR-043)",
         );
-      if (gate === "codex" && args["gate-reason"] !== undefined)
-        throw invalid("--gate-reason goes with --gate reviewer only");
-      const gateReason =
-        gate === "reviewer" ? text(args["gate-reason"], "--gate-reason") : "";
+      if (args["gate-reason"] === undefined)
+        throw invalid(
+          "--gate reviewer needs --gate-reason (why the reviewer gate ran)",
+        );
+      const gateReason = text(args["gate-reason"], "--gate-reason");
       // A verdict binds to the current candidate, which must have fresh passing checks.
       if (
         !checksPass(state, art.artifacts.plan) ||

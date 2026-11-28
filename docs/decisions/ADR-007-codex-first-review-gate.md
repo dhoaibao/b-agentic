@@ -1,6 +1,7 @@
 # ADR-007: Codex-first review gate on Claude Code, with the subagent as fallback
 
-- Status: Accepted
+- Status: Superseded
+- Superseded by: [ADR-043](ADR-043-remove-codex-review-gate.md); the files named below were removed
 - Date: 2026-11-10
 - Note: [ADR-008](ADR-008-claude-code-only.md) removed OpenCode, [ADR-019](ADR-019-opencode-second-runtime.md) restored it, and [ADR-020](ADR-020-claude-code-only-again.md) removed it again, so the OpenCode gate mentioned below no longer exists.
 - Note: [ADR-021](ADR-021-codex-gate-without-repo-approval.md) removed the per-repository approval, `--approve`, and the approval question; the secret checks, exit codes, and subagent fallback described here still hold.
@@ -23,8 +24,8 @@ subagent kept for the case that failed before: Codex being unavailable.
 
 On Claude Code, `b-review` runs Codex first, through the `openai/codex-plugin-cc`
 plugin, and uses `b-reviewer` only as a fallback. The implementation restores the
-pre-ADR-003 code rather than rewriting it: `claude/bin/b-codex-review.mjs`,
-`claude/bin/b-codex-verdict.mjs`, `claude/hooks/b-codex-guard.mjs`, the guard-only
+pre-ADR-003 code rather than rewriting it: the Codex review wrapper,
+verdict mapper, and guard hook, the guard-only
 parts of `claude/bin/b-candidate-snapshot.mjs`, the `plugin.codex-review`
 capability, the installer's Codex prerequisite and plugin instructions, and their
 tests. The gate keeps its earlier properties: a secret and approval preflight, a
@@ -91,9 +92,6 @@ Codex scripts, and its capability list omits the Codex plugin.
 Evidence: [`skills/registry.yaml`](../../skills/registry.yaml),
 [`skills/b-review/prompt.md`](../../skills/b-review/prompt.md),
 [`tooling/generate/registry_sync.py`](../../tooling/generate/registry_sync.py),
-[`claude/bin/b-codex-review.mjs`](../../claude/bin/b-codex-review.mjs),
-[`claude/bin/b-codex-verdict.mjs`](../../claude/bin/b-codex-verdict.mjs),
-[`claude/hooks/b-codex-guard.mjs`](../../claude/hooks/b-codex-guard.mjs),
 [`claude/bin/b-candidate-snapshot.mjs`](../../claude/bin/b-candidate-snapshot.mjs),
 [`tooling/install/claude_install.py`](../../tooling/install/claude_install.py),
 [`tooling/validate/mcp_policy.py`](../../tooling/validate/mcp_policy.py),

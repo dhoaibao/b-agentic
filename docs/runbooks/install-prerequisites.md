@@ -8,7 +8,7 @@ terminal installs (`./install.sh` or `./install.sh --runtime=pi` without `-y`,
 `--dry-run`, `--uninstall`, or `--statusline-only`), the installer offers
 post-sync `[y/N]` prompts to run the native `curl` installers for missing
 `claude`/`pi`, `rtk`, and `codegraph` (plus `rtk init -g --hook-only --auto-patch`
-on Claude Code); `bun`, `node`, `git`, `curl`, and `codex` remain manual steps.
+on Claude Code); `bun`, `node`, `git`, and `curl` remain manual steps.
 Which tool each MCP needs is listed in [REFERENCE.md](../../REFERENCE.md).
 
 ## Prerequisites
@@ -41,8 +41,8 @@ Which tool each MCP needs is listed in [REFERENCE.md](../../REFERENCE.md).
      && sudo apt install gh -y
    ```
 
-3. Install Node through nvm. Only the npm-packaged tools below and the Codex plugin's own script (which the review
-   wrapper starts with Node) need it; b-agentic's own hooks and scripts run with Bun. The tag below was the latest on 2026-11-09; check
+3. Install Node through nvm. Only the npm-packaged tools below and the repository's Pi guard checks
+   need it; b-agentic's own hooks and scripts run with Bun. The tag below was the latest on 2026-11-09; check
    the [nvm releases](https://github.com/nvm-sh/nvm/releases) for a newer one.
    Open a new shell afterwards.
 
@@ -102,20 +102,6 @@ Which tool each MCP needs is listed in [REFERENCE.md](../../REFERENCE.md).
    running with MCP enabled; TablePro needs its app running with MCP enabled and
    each connection you want to reach allowed for External Clients.
 
-9. Optional: install the Codex CLI and plugin for the Codex-first review gate on
-   Claude Code (`b-review` falls back to the `b-reviewer` subagent without them).
-   These steps were not re-checked against official docs on 2026-11-09; confirm
-   the package name and plugin commands first.
-
-   ```bash
-   npm i -g @openai/codex
-   codex login
-   ```
-
-   Then, inside Claude Code, run `/plugin marketplace add openai/codex-plugin-cc`,
-   `/plugin install codex@openai-codex`, and `/codex:setup`, and keep the plugin's
-   review gate (a Stop hook) disabled.
-
 ## Verify
 
 Each command should print a version, and `rtk gain` should print a savings
@@ -125,7 +111,6 @@ dashboard:
 python3 --version && git --version && rg --version && fdfind --version \
   && jq --version && gh --version && bun --version && node --version && bunx --version \
   && claude --version && rtk --version && rtk gain && codegraph --version
-codex --version   # optional: only for the Codex review gate
 scripts/mcp-doctor.sh --allow-degraded
 ```
 

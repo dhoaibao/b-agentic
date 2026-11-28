@@ -57,12 +57,7 @@ STATUSLINE_SCRIPT = "b-statusline.mjs"
 STATUSLINE_SCOPE = "statusline"
 MANAGED_ROOTS = ("skills", "agents", "b-agentic")
 SKILL_NAME = re.compile(r"^b-[a-z0-9-]+$")
-CODEX_PLUGIN_COMMANDS = (
-    "/plugin marketplace add openai/codex-plugin-cc",
-    "/plugin install codex@openai-codex",
-    "/codex:setup",
-)
-PREREQUISITES = ("bun", "node", "git", "rtk", "codegraph", "bunx", "claude", "codex")
+PREREQUISITES = ("bun", "node", "git", "rtk", "codegraph", "bunx", "claude")
 # Claude Code runs the managed hooks and status line with Bun (ADR-018). The flags keep Bun from loading the
 # working directory's bunfig.toml preload and .env files into a hook, so a cloned repository cannot run code
 # inside a guard. The generated commands start with the bare name; the installer swaps in the absolute path it found.
@@ -71,7 +66,7 @@ BUN_COMMAND = " ".join(("bun", *BUN_FLAGS))
 # Short entry points that skills and the kernel name instead of the long runtime commands (ADR-028). A source
 # wrapper carries the bare `bun` like the generated hook commands; the installer swaps in the absolute path it found
 # and installs it owner-executable, because the default new-file mode is not executable.
-WRAPPERS = ("b-codex-guard", "b-codex-review", "b-run", "b-snapshot", "b-state")
+WRAPPERS = ("b-run", "b-snapshot", "b-state")
 WRAPPER_MODE = 0o700
 
 
@@ -1686,10 +1681,6 @@ class Installer:
         lines = [
             "Next steps:",
             "  1. Restart Claude Code so skills, agents, hooks, settings, and MCP servers load.",
-            "  2. For the Codex-first independent review gate, run these in Claude Code (installer never runs them):",
-            *[f"       {command}" for command in CODEX_PLUGIN_COMMANDS],
-            "     then sign in to Codex and keep the plugin's review gate disabled (b-review is the gate).",
-            "  Without Codex, b-review falls back to the read-only b-reviewer subagent, which needs no extra login or plugin.",
         ]
         if self.components:
             lines.append(

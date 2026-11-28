@@ -9,9 +9,9 @@ changes. The fixture is [`tests/behavior/review-eval.json`](../../tests/behavior
 
 - A full clone with history: the case commits must exist (`git rev-parse --is-shallow-repository` prints `false`).
 - A clean working tree, so the review sees only the case.
-- Approval for each live run. A reviewer run sends repository code to Codex or
-  a subagent, so ask the user before every run (kernel rule 5); never run it in
-  CI or unattended.
+- Approval for each live run. A reviewer run sends repository code to a
+  subagent's model, so ask the user before every run (kernel rule 5); never run it
+  in CI or unattended.
 
 ## Fixture
 
@@ -38,8 +38,8 @@ Each case has a `base` and a `head` commit and a `split`.
    `b-review` handoff would see it: the diff from `base` to `head` with no
    knowledge of `fixed_by` or `answer_key`. Do not paste either into the
    handoff or the focus text.
-2. Run one fresh review round for the case (the Codex gate, or `b-reviewer`
-   when Codex is unavailable), and note its verdict and each blocker.
+2. Run one fresh `b-reviewer` round for the case, and note its verdict and each
+   blocker.
 3. Score the case:
    - **Blocker caught** (incident): a round names a blocker that matches the
      `answer_key` at the right location. Count a different blocker as extra, not

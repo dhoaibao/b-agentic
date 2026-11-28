@@ -5,7 +5,6 @@ import {
   BUDGET_WINDOW_S,
   countedSeconds,
   helperDir,
-  onPi,
 } from "./b-state-core.mjs";
 import {
   currentFingerprint,
@@ -162,9 +161,7 @@ export async function nextSteps(root, state, art, fingerprint = "") {
       `run b-review, round ${round}`,
       `${runCmd("write followups")} with this round's findings as R${round}-<n> (each blocker: kind blocker, disposition open, blocker_class, and escaped_from, unknown when not known; omit what ${runCmd("schema followups")} lacks)`,
       stateCmd(
-        onPi()
-          ? 'record review --verdict "<verdict>" --gate reviewer --gate-reason R'
-          : 'record review --verdict "<verdict>" --gate codex|reviewer [--gate-reason R]',
+        'record review --verdict "<verdict>" --gate reviewer --gate-reason R',
       ),
     ];
   }

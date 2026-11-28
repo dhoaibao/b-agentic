@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Exercise tooling/install/claude_install.py (through install.sh) in sandbox HOME
-# directories. Needs only python3, git, and jq: no network, credentials, Claude
-# Code, or Codex. Every scenario owns a private HOME, so nothing outside the
+# directories. Needs only python3, git, and jq: no network, credentials, or Claude
+# Code. Every scenario owns a private HOME, so nothing outside the
 # throwaway work directory is read or written.
 set -euo pipefail
 
@@ -75,7 +75,7 @@ claude="$home/.claude"
 [ -f "$claude/agents/b-reviewer.md" ] || fail "the b-reviewer specialist must be installed"
 [ -f "$claude/agents/b-worker.md" ] || fail "the b-worker writer profile must be installed"
 cmp -s "$root/claude/agents/b-worker.md" "$claude/agents/b-worker.md" || fail "the installed b-worker profile differs from the source"
-for file in bin/b-state bin/b-run bin/b-snapshot bin/b-codex-review bin/b-codex-guard bin/b-candidate-snapshot.mjs bin/b-protected.mjs bin/b-codex-review.mjs bin/b-codex-verdict.mjs bin/b-statusline.mjs bin/b-state.mjs bin/b_run.py bin/b_run_lib.py references/artifacts.yaml hooks/b-run-context.mjs hooks/b-path-guard.mjs hooks/b-codex-guard.mjs hooks/b-alexandria-guard.mjs hooks/b-verify-gate.mjs hooks/b-spec-context.mjs references/kernel.template.md references/mcp_operations.yaml references/capabilities.yaml; do
+for file in bin/b-state bin/b-run bin/b-snapshot bin/b-candidate-snapshot.mjs bin/b-protected.mjs bin/b-statusline.mjs bin/b-state.mjs bin/b_run.py bin/b_run_lib.py references/artifacts.yaml hooks/b-run-context.mjs hooks/b-path-guard.mjs hooks/b-alexandria-guard.mjs hooks/b-verify-gate.mjs hooks/b-spec-context.mjs references/kernel.template.md references/mcp_operations.yaml references/capabilities.yaml; do
   [ -f "$claude/b-agentic/$file" ] || fail "missing b-agentic/$file"
 done
 for module in "$root"/claude/bin/b-state-*.mjs; do
@@ -99,7 +99,7 @@ grep -Fq 'Claude Code Workflow Kernel' "$claude/CLAUDE.md" || fail "kernel text 
 [ "$(jq -r '.permissions.deny | index("Bash(gh pr merge *)") != null' "$claude/settings.json")" = true ] || fail "gh pr merge deny rule missing"
 [ "$(jq -r '.permissions.allow | index("mcp__codegraph__codegraph_explore") != null' "$claude/settings.json")" = true ] || fail "allow rule missing"
 [ "$(jq -r '.hooks.Stop | length' "$claude/settings.json")" = 1 ] || fail "Stop hook missing"
-[ "$(jq -r '.hooks.PreToolUse | length' "$claude/settings.json")" = 3 ] || fail "PreToolUse hooks missing"
+[ "$(jq -r '.hooks.PreToolUse | length' "$claude/settings.json")" = 2 ] || fail "PreToolUse hooks missing"
 [ "$(jq -r '.hooks.SessionStart | length' "$claude/settings.json")" = 2 ] || fail "SessionStart hooks missing"
 [ "$(jq -r '[.hooks.SessionStart[] | select(.hooks[].command | contains("b-spec-context.mjs")) | .matcher] | .[0]' "$claude/settings.json")" = compact ] || fail "the spec context hook must match only compact"
 [ "$(jq -r '[.hooks.SessionStart[] | select(.hooks[].command | contains("b-run-context.mjs")) | .matcher] | .[0]' "$claude/settings.json")" = 'startup|resume|clear|compact' ] || fail "the run context hook matcher"
@@ -107,8 +107,6 @@ grep -Fq 'Claude Code Workflow Kernel' "$claude/CLAUDE.md" || fail "kernel text 
 [ "$(jq -r '[.hooks.SessionStart[].hooks[] | select(.command | contains("b-spec-context.mjs"))] | length' "$claude/settings.json")" = 1 ] || fail "the spec context hook must run exactly once"
 [ "$(jq -r '[.hooks.SessionStart[].hooks[] | select(.onFailure != null)] | length' "$claude/settings.json")" = 0 ] || fail "the spec context hook must fail open (no onFailure)"
 [ "$(jq -r '.statusLine.command | contains("b-agentic/bin/b-statusline.mjs")' "$claude/settings.json")" = true ] || fail "status line missing"
-[ "$(jq -r '[.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[] | select(.command | contains("b-codex-guard.mjs"))] | length' "$claude/settings.json")" = 1 ] || fail "the Codex guard must run on Bash exactly once"
-[ "$(jq -r '[.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[] | select(.onFailure != null)] | length' "$claude/settings.json")" = 0 ] || fail "the Bash Codex tripwire must fail open so a broken guard cannot block its own repair"
 [ "$(jq -r '[.hooks.PreToolUse[] | select(.matcher == "mcp__firecrawl__firecrawl_scrape") | .hooks[] | select(.command | contains("b-alexandria-guard.mjs")) | select(.onFailure == "block")] | length' "$claude/settings.json")" = 1 ] || fail "the scrape alexandria guard must run exactly once and fail closed"
 [ "$(jq -r '.mcpServers | keys | length' "$home/.claude.json")" = 6 ] || fail "base MCP servers: $(jq -c '.mcpServers | keys' "$home/.claude.json")"
 for server in excalidraw drawio datagrip tablepro notion; do
@@ -127,9 +125,7 @@ done
 [ "$(jq -c .optional_components "$claude/b-agentic/install.json")" = '{"datagrip":false,"tablepro":false,"excalidraw":false,"drawio":false,"notion":false}' ] || fail "default selection must be recorded as all off"
 [ "$(jq -r '.mcpServers | has("clickup")' "$home/.claude.json")" = false ] || fail "ClickUp must not be installed"
 [ "$(jq -r .target "$claude/b-agentic/install.json")" = claude ] || fail "manifest target"
-grep -Fq '/plugin install codex@openai-codex' <<<"$out" || fail "plugin commands not printed"
-grep -Fq '/codex:setup' <<<"$out" || fail "setup command not printed"
-grep -Fq 'b-reviewer subagent' <<<"$out" || fail "the b-reviewer fallback guidance not printed"
+if grep -Fiq 'codex' <<<"$out"; then fail "the next steps must not name Codex: $out"; fi
 [ "$pi_before" = "$(tree "$home/.pi")" ] || fail "install changed the Pi tree"
 echo "install probe passed: fresh"
 
@@ -528,38 +524,6 @@ run "$home" --force; expect_ok "upgrade over an edited retired skill"
 grep -Fq 'modified since install' <<<"$err" || fail "no warning for the kept edited retired skill: $err"
 echo "install probe passed: skill-rename"
 
-# --- an upgrade from the subagent-only release adds the Codex gate and leaves a leftover approval file (no longer read, ADR-021) alone ---
-home=$(fresh_home codex-restore)
-claude="$home/.claude"
-run "$home"; expect_ok "install for the Codex gate upgrade"
-# Simulate the previous release: no Codex CLIs or guard installed or recorded, and a user Bash hook in place.
-for file in bin/b-codex-review.mjs bin/b-codex-verdict.mjs hooks/b-codex-guard.mjs; do
-  rm -f "$claude/b-agentic/$file"
-  jq --arg k "b-agentic/$file" 'del(.files[$k])' "$claude/b-agentic/install.json" >"$work/m.json" && mv "$work/m.json" "$claude/b-agentic/install.json"
-done
-jq '(.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks) |= map(select(.command | contains("b-codex-guard.mjs") | not)) | .hooks.PreToolUse |= map(select(.hooks != []))' "$claude/settings.json" >"$work/s.json" && mv "$work/s.json" "$claude/settings.json"
-jq '.settings.hooks |= map(select(.hook.command | contains("b-codex-guard.mjs") | not))' "$claude/b-agentic/install.json" >"$work/m.json" && mv "$work/m.json" "$claude/b-agentic/install.json"
-jq '.hooks.PreToolUse += [{matcher: "Bash", hooks: [{type: "command", command: "echo mine"}]}]' "$claude/settings.json" >"$work/s.json" && mv "$work/s.json" "$claude/settings.json"
-printf '["/repo"]\n' >"$claude/b-agentic/codex-approved-repos.json"
-run "$home"; expect_ok "upgrade that adds the Codex gate"
-for file in bin/b-codex-review.mjs bin/b-codex-verdict.mjs hooks/b-codex-guard.mjs; do
-  [ -f "$claude/b-agentic/$file" ] || fail "the upgrade did not install $file"
-done
-[ "$(jq -r '[.. | objects | select(.command? != null and (.command | contains("b-codex-guard.mjs")))] | length' "$claude/settings.json")" = 1 ] || fail "the upgrade must add the Codex guard exactly once"
-[ "$(jq -c '[.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[].command] | map(select(. == "echo mine")) ' "$claude/settings.json")" = '["echo mine"]' ] || fail "the user's Bash hook was lost: $(cat "$claude/settings.json")"
-[ "$(cat "$claude/b-agentic/codex-approved-repos.json")" = '["/repo"]' ] || fail "the user's approval store was touched"
-if grep -Fq 'left over' <<<"$out"; then fail "the installer prints no note about the unread approval file: $out"; fi
-if grep -Fiq 'approve each repository' <<<"$out"; then fail "the next steps must not ask for a per-repository approval: $out"; fi
-before=$(tree "$home")
-run "$home"; expect_ok "second upgrade after the Codex gate"
-[ "$before" = "$(tree "$home")" ] || fail "a re-run after adding the Codex gate changed files"
-run "$home" --uninstall; expect_ok "uninstall with the Codex gate"
-[ ! -e "$claude/b-agentic/hooks/b-codex-guard.mjs" ] && [ ! -e "$claude/b-agentic/bin/b-codex-review.mjs" ] || fail "uninstall left a Codex gate script"
-[ -f "$claude/b-agentic/codex-approved-repos.json" ] || fail "uninstall removed the user's approval store"
-[ "$(jq -r '[.. | objects | select(.command? != null and (.command | contains("b-codex-guard.mjs")))] | length' "$claude/settings.json")" = 0 ] || fail "uninstall left the Codex guard in settings"
-[ "$(jq -c '[.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[].command]' "$claude/settings.json")" = '["echo mine"]' ] || fail "uninstall removed the user's Bash hook: $(cat "$claude/settings.json")"
-echo "install probe passed: codex-restore"
-
 # --- an upgrade from a release that shipped the PreToolUse guards without onFailure replaces them, never duplicates ---
 home=$(fresh_home hook-onfailure)
 claude="$home/.claude"
@@ -723,6 +687,67 @@ else
   done
 fi
 echo "install probe passed: hook-retire"
+
+# --- an upgrade retires the removed Codex review gate (ADR-043): its Bash hook, CLIs, and wrappers ---
+codex_files=(bin/b-codex-review bin/b-codex-guard bin/b-codex-review.mjs bin/b-codex-verdict.mjs hooks/b-codex-guard.mjs)
+# plant_codex_gate <home>: simulate the previous release, which shipped the gate files and the Bash tripwire.
+plant_codex_gate() {
+  local claude="$1/.claude" file digest
+  for file in "${codex_files[@]}"; do
+    [ "$file" = hooks/b-codex-guard.mjs ] && continue
+    printf 'previous release %s\n' "$file" >"$claude/b-agentic/$file"
+    digest=$(sha256sum "$claude/b-agentic/$file" | cut -d' ' -f1)
+    jq --arg k "b-agentic/$file" --arg d "$digest" '.files[$k] = $d' "$claude/b-agentic/install.json" >"$work/m.json" \
+      && mv "$work/m.json" "$claude/b-agentic/install.json"
+  done
+  plant_old_hook "$1" Bash b-codex-guard.mjs
+}
+codex_hooks() { jq '[.. | objects | select(.command? != null and (.command | contains("b-codex-guard")))] | length' "$1/.claude/settings.json"; }
+
+home=$(fresh_home codex-retire)
+claude="$home/.claude"
+run "$home"; expect_ok "install before the Codex gate removal"
+plant_codex_gate "$home"
+jq '.hooks.PreToolUse += [{matcher: "Bash", hooks: [{type: "command", command: "echo mine"}]}]' "$claude/settings.json" >"$work/s.json" && mv "$work/s.json" "$claude/settings.json"
+printf '["/repo"]\n' >"$claude/b-agentic/codex-approved-repos.json"
+run "$home"; expect_ok "upgrade that removes the Codex gate"
+for file in "${codex_files[@]}"; do
+  [ ! -e "$claude/b-agentic/$file" ] || fail "the upgrade left $file"
+  [ "$(jq -r --arg k "b-agentic/$file" '.files[$k] == null' "$claude/b-agentic/install.json")" = true ] || fail "the manifest still records $file"
+done
+[ "$(codex_hooks "$home")" = 0 ] || fail "the upgrade left the Codex hook in settings"
+[ "$(jq '[.settings.hooks[] | select(.hook.command | contains("b-codex-guard"))] | length' "$claude/b-agentic/install.json")" = 0 ] || fail "the manifest still records the Codex hook"
+[ "$(jq -c '[.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[].command]' "$claude/settings.json")" = '["echo mine"]' ] || fail "the user's Bash hook was lost: $(cat "$claude/settings.json")"
+[ "$(cat "$claude/b-agentic/codex-approved-repos.json")" = '["/repo"]' ] || fail "the user's approval store was touched"
+before=$(tree "$home")
+run "$home"; expect_ok "second upgrade after the Codex gate removal"
+[ "$before" = "$(tree "$home")" ] || fail "a re-run after removing the Codex gate changed files"
+
+home=$(fresh_home codex-retire-uninstall)
+claude="$home/.claude"
+run "$home"; expect_ok "install before the uninstall over the Codex gate"
+plant_codex_gate "$home"
+printf '["/repo"]\n' >"$claude/b-agentic/codex-approved-repos.json"
+run "$home" --uninstall; expect_ok "uninstall over the Codex gate"
+for file in "${codex_files[@]}"; do
+  [ ! -e "$claude/b-agentic/$file" ] || fail "uninstall left $file"
+done
+[ "$(codex_hooks "$home")" = 0 ] || fail "uninstall left the Codex hook in settings"
+[ -f "$claude/b-agentic/codex-approved-repos.json" ] || fail "uninstall removed the user's approval store"
+
+# An edited helper is kept with a warning, and an edited hook entry keeps its script.
+home=$(fresh_home codex-retire-edited)
+claude="$home/.claude"
+run "$home"; expect_ok "install before the edited Codex gate upgrade"
+plant_codex_gate "$home"
+printf 'my own edit\n' >"$claude/b-agentic/bin/b-codex-review.mjs"
+jq '(.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[0]) |= (.timeout = 5)' "$claude/settings.json" >"$work/s.json" && mv "$work/s.json" "$claude/settings.json"
+run "$home"; expect_ok "upgrade over an edited Codex gate"
+[ -f "$claude/b-agentic/bin/b-codex-review.mjs" ] || fail "an edited retired helper was removed"
+grep -Fq 'modified since install' <<<"$err" || fail "no warning for the kept edited helper: $err"
+[ "$(codex_hooks "$home")" = 1 ] || fail "the user-edited Codex hook was lost"
+[ -f "$claude/b-agentic/hooks/b-codex-guard.mjs" ] || fail "the script of a kept hook was deleted, leaving a dangling hook"
+echo "install probe passed: codex-retire"
 
 # --- identical unmanaged kernel content is not ownership -------------------------------------------
 home=$(fresh_home kernel-source)
@@ -1287,12 +1312,12 @@ chmod 700 "$doctor_bin/b-state"
 mv "$doctor_bin/b-snapshot" "$work/b-snapshot.saved"
 doctor_flags "a missing wrapper" "b-agentic/bin/b-snapshot (wrapper missing)"
 mv "$work/b-snapshot.saved" "$doctor_bin/b-snapshot"
-cp -p "$doctor_bin/b-codex-review" "$work/b-codex-review.saved"
-sed 's#^exec [^ ]*#exec /nonexistent/bun#' "$work/b-codex-review.saved" >"$doctor_bin/b-codex-review"
-doctor_flags "a wrapper whose bun is gone" "b-agentic/bin/b-codex-review (bun path not executable)"
-sed 's#^exec [^ ]*#exec bun#' "$work/b-codex-review.saved" >"$doctor_bin/b-codex-review"
-doctor_flags "a wrapper with a bare bun" "b-agentic/bin/b-codex-review (no absolute bun path)"
-cp -p "$work/b-codex-review.saved" "$doctor_bin/b-codex-review"
+cp -p "$doctor_bin/b-snapshot" "$work/b-snapshot.saved"
+sed 's#^exec [^ ]*#exec /nonexistent/bun#' "$work/b-snapshot.saved" >"$doctor_bin/b-snapshot"
+doctor_flags "a wrapper whose bun is gone" "b-agentic/bin/b-snapshot (bun path not executable)"
+sed 's#^exec [^ ]*#exec bun#' "$work/b-snapshot.saved" >"$doctor_bin/b-snapshot"
+doctor_flags "a wrapper with a bare bun" "b-agentic/bin/b-snapshot (no absolute bun path)"
+cp -p "$work/b-snapshot.saved" "$doctor_bin/b-snapshot"
 mv "$doctor_bin/b_run.py" "$work/b_run.py.saved"
 doctor_flags "a missing b_run.py" "b-agentic/bin/b_run.py"
 mv "$work/b_run.py.saved" "$doctor_bin/b_run.py"
@@ -1910,9 +1935,9 @@ runpath "$home" "$nobun_path" -y --statusline-only; expect_refused "status line 
 [ "$before" = "$(tree "$home")" ] || fail "a refused dry-run or status-line install must write nothing"
 
 runpath "$home" "$bun_dir:$nobun_path" -y; expect_ok "install with bun"
-[ "$(hook_cmds "$home" | grep -c "^$real_bun $flags \"")" = 8 ] || fail "seven hooks and the status line must run the absolute bun path with the hardening flags: $(hook_cmds "$home")"
+[ "$(hook_cmds "$home" | grep -c "^$real_bun $flags \"")" = 7 ] || fail "six hooks and the status line must run the absolute bun path with the hardening flags: $(hook_cmds "$home")"
 if hook_cmds "$home" | grep -Eq '(^|[ ;])node( |$)'; then fail "no managed command may use node: $(hook_cmds "$home")"; fi
-[ "$(jq -r '[.hooks[][].hooks[]] | length' "$claude/settings.json")" = 8 ] || fail "managed hooks plus the user's own: $(jq -c .hooks "$claude/settings.json")"
+[ "$(jq -r '[.hooks[][].hooks[]] | length' "$claude/settings.json")" = 7 ] || fail "managed hooks plus the user's own: $(jq -c .hooks "$claude/settings.json")"
 [ "$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Read") | .hooks[] | select(.command == "echo mine") | .command' "$claude/settings.json")" = "echo mine" ] || fail "the user's own hook must survive"
 before=$(tree "$home")
 runpath "$home" "$bun_dir:$nobun_path" -y; expect_ok "second bun install"
@@ -1941,9 +1966,9 @@ hardened=$(cd "$trap_repo" && "$real_bun" --no-env-file --config=/dev/null probe
 [ -z "$hardened" ] || fail "--no-env-file must keep the repository's .env out of the process (got '$hardened')"
 [ ! -e "$work/PRELOAD-RAN" ] || fail "--config=/dev/null must keep the repository's preload from running"
 
-# The five short wrappers (ADR-028): owner-executable, each naming the absolute bun with the hardening flags (b-run
+# The three short wrappers (ADR-028): owner-executable, each naming the absolute bun with the hardening flags (b-run
 # runs python3 -I -B), and runnable from the trap repository with no bun on PATH without loading its preload.
-for wrapper in b-state b-run b-snapshot b-codex-review b-codex-guard; do
+for wrapper in b-state b-run b-snapshot; do
   [ -x "$claude/b-agentic/bin/$wrapper" ] || fail "the $wrapper wrapper must be executable"
   if [ "$wrapper" = b-run ]; then
     grep -Fq 'exec python3 -I -B ' "$claude/b-agentic/bin/$wrapper" || fail "b-run must run python3 -I -B"
@@ -1953,14 +1978,10 @@ for wrapper in b-state b-run b-snapshot b-codex-review b-codex-guard; do
 done
 rc=0; ( cd "$trap_repo" && HOME="$home" PATH="$nobun_path" "$claude/b-agentic/bin/b-run" schema spec >/dev/null 2>&1 ) || rc=$?
 [ "$rc" = 0 ] || fail "b-run must run with no bun on PATH (exit $rc)"
-rc=0; ( cd "$trap_repo" && HOME="$home" PATH="$nobun_path" "$claude/b-agentic/bin/b-codex-review" --available >/dev/null 2>&1 ) || rc=$?
-[ "$rc" = 4 ] || fail "b-codex-review must report the missing Codex plugin with exit 4 (exit $rc)"
 rc=0; ( cd "$trap_repo" && HOME="$home" PATH="$nobun_path" "$claude/b-agentic/bin/b-state" check >/dev/null 2>&1 ) || rc=$?
 [ "$rc" = 3 ] || fail "b-state must run outside a worktree and refuse with exit 3 (exit $rc)"
 rc=0; ( cd "$trap_repo" && HOME="$home" PATH="$nobun_path" "$claude/b-agentic/bin/b-snapshot" >/dev/null 2>&1 ) || rc=$?
 [ "$rc" = 2 ] || fail "b-snapshot must run outside a worktree and refuse with exit 2 (exit $rc)"
-rc=0; ( cd "$trap_repo" && HOME="$home" PATH="$nobun_path" "$claude/b-agentic/bin/b-codex-guard" --check >/dev/null 2>&1 ) || rc=$?
-[ "$rc" = 3 ] || fail "b-codex-guard --check must run outside a worktree and refuse with exit 3 (exit $rc)"
 [ ! -e "$work/PRELOAD-RAN" ] || fail "a wrapper ran the repository's bunfig.toml preload"
 
 # Skills call the wrappers by path, so a wrapper path b-agentic does not own is refused before anything is written
@@ -2025,8 +2046,8 @@ JSON
   jq --arg form "$old_form" "$rewrite"' (.settings.hooks[].hook.command) |= old | (.settings.statusLine[].command) |= old' "$claude/b-agentic/install.json" >"$work/install.new" && cp "$work/install.new" "$claude/b-agentic/install.json"
   hook_cmds "$home" | grep -Fq "$real_bun" && fail "the rewrite to the old form did not take ($old_form)"
   runpath "$home" "$bun_dir:$nobun_path" -y; expect_ok "install over the old form ($old_form)"
-  [ "$(hook_cmds "$home" | grep -c "^$real_bun $flags \"")" = 8 ] || fail "the recorded $old_form entries must swap to the bun form: $(hook_cmds "$home")"
-  [ "$(jq -r '[.hooks[][].hooks[]] | length' "$claude/settings.json")" = 8 ] || fail "the swap must replace, not add ($old_form): $(jq -c .hooks "$claude/settings.json")"
+  [ "$(hook_cmds "$home" | grep -c "^$real_bun $flags \"")" = 7 ] || fail "the recorded $old_form entries must swap to the bun form: $(hook_cmds "$home")"
+  [ "$(jq -r '[.hooks[][].hooks[]] | length' "$claude/settings.json")" = 7 ] || fail "the swap must replace, not add ($old_form): $(jq -c .hooks "$claude/settings.json")"
   [ "$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Read") | .hooks[] | select(.command == "echo mine") | .command' "$claude/settings.json")" = "echo mine" ] || fail "the user's own hook must survive the swap ($old_form)"
 done
 

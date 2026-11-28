@@ -183,7 +183,7 @@ ok "$repo" s1 advance verify
 refused "$repo" s1 advance review          # no passing checks yet
 ok "$repo" s1 record check --cmd "make test" --exit 0
 ok "$repo" s1 advance review --trigger "workflow policy"
-ok "$repo" s1 record review --verdict "READY FOR PR" --gate codex --trigger "workflow policy"
+ok "$repo" s1 record review --verdict "READY FOR PR" --gate reviewer --gate-reason "reviewer gate" --trigger "workflow policy"
 ok "$repo" s1 advance qa
 refused "$repo" s1 advance commit          # no QA verdict yet
 refused "$repo" s1 record qa --verdict "QA PASS"      # qa.md is not written yet

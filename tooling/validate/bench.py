@@ -24,7 +24,6 @@ BIN = ROOT / "claude" / "bin"
 # (ADR-018); the snapshot CLI is a Bun script.
 TARGETS = {
     ("path-guard", "bun"): 15,
-    ("codex-guard", "bun"): 17,
     ("statusline", "bun"): 20,
     ("snapshot", "bun"): 45,
     ("snapshot", "node"): 70,
@@ -35,7 +34,6 @@ TARGETS = {
 BUN_FLAGS = ["--no-env-file", "--config=/dev/null"]
 
 PATH_GUARD_INPUT = {"tool_name": "Read", "tool_input": {"file_path": "/repo/src/app.ts"}}
-CODEX_GUARD_INPUT = {"tool_name": "Bash", "cwd": "/tmp", "tool_input": {"command": "rtk git status --short"}}
 VERIFY_GATE_INPUT = {
     "hook_event_name": "PostToolUse",
     "session_id": "bench",
@@ -143,7 +141,6 @@ def main():
 
         hook_cases = {
             "path-guard": (HOOKS / "b-path-guard.mjs", PATH_GUARD_INPUT),
-            "codex-guard": (HOOKS / "b-codex-guard.mjs", {**CODEX_GUARD_INPUT, "cwd": str(repo)}),
             "verify-gate": (HOOKS / "b-verify-gate.mjs", VERIFY_GATE_INPUT),
             "statusline": (BIN / "b-statusline.mjs", STATUSLINE_INPUT),
         }

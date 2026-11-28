@@ -86,7 +86,6 @@ printf 'k\n' >"$prot/secrets.json"
 git -C "$prot" add secrets.json
 printf 'e\n' >"$prot/.env.example"
 compare "protected untracked and tracked paths" "$prot"
-compare "--check-protected" "$prot" --check-protected
 
 del="$work/deleted"
 make_repo "$del"

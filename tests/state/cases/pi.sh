@@ -72,13 +72,13 @@ ok "$repoPR" s1 record check --cmd "make test" --exit 0
 ok "$repoPR" s1 advance review --trigger "workflow policy"
 ok "$repoPR" s1 check
 claude_gate_line=$(jq -r '.next[] | select(contains("record review"))' <<<"$out")
-[ "$claude_gate_line" = '~/.claude/b-agentic/bin/b-state record review --verdict "<verdict>" --gate codex|reviewer [--gate-reason R]' ] || fail "Claude Code keeps its review line: $claude_gate_line"
+[ "$claude_gate_line" = '~/.claude/b-agentic/bin/b-state record review --verdict "<verdict>" --gate reviewer --gate-reason R' ] || fail "Claude Code names only the reviewer gate: $claude_gate_line"
 pi_ok "$repoPR" s1 check
 [ "$(jq -r '.next[] | select(contains("record review"))' <<<"$out")" = '~/.pi/agent/b-agentic/bin/b-state record review --verdict "<verdict>" --gate reviewer --gate-reason R' ] \
   || fail "Pi names only the reviewer gate: $out"
 before=$(snap "$repoPR")
 pi_invalid "$repoPR" s1 record review --verdict "READY FOR PR" --gate codex
-grep -Fq 'Pi has no Codex gate' "$work/err" || fail "--gate codex is invalid on Pi with the reason: $(cat "$work/err")"
+grep -Fq 'ADR-043' "$work/err" || fail "--gate codex is invalid on Pi with the reason: $(cat "$work/err")"
 pi_invalid "$repoPR" s1 record review --verdict "READY FOR PR" --gate reviewer
 grep -Fq 'why the reviewer gate ran' "$work/err" || fail "a reviewer gate needs its reason on Pi: $(cat "$work/err")"
 [ "$before" = "$(snap "$repoPR")" ] || fail "a Pi gate refusal must not change the state"
@@ -91,5 +91,6 @@ pi_usage=$(B_AGENTIC_HELPER_DIR="$pi_dir" "${js[@]}" "$cli" help)
 grep -Fq 'record step S-n [--by worker|main]' <<<"$claude_usage" || fail "Claude Code usage keeps --by worker|main"
 grep -Fq 'record step S-n [--by worker|main]' <<<"$pi_usage" || fail "Pi usage keeps --by worker|main"
 ! grep -Fq 'worktree add' <<<"$claude_usage$pi_usage" || fail "no usage lists a worktree command"
-! grep -Eq 'codex\|reviewer|Codex was not used' <<<"$pi_usage" || fail "Pi usage names no Codex option: $pi_usage"
+! grep -qi 'codex' <<<"$claude_usage$pi_usage" || fail "no usage names a Codex option: $claude_usage"
 grep -Fq -- '--gate reviewer --gate-reason R' <<<"$pi_usage" || fail "Pi usage names the reviewer gate"
+grep -Fq -- '--gate reviewer --gate-reason R' <<<"$claude_usage" || fail "Claude Code usage names the reviewer gate"

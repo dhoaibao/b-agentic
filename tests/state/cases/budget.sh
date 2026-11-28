@@ -97,7 +97,7 @@ no_stop "check in review without a verdict"
 [ "$(phase "$repoBs")" = review ] || fail "a pending review is not stopped"
 jq -n '{items: [{id: "R1-1", source: "review", summary: "unchecked path", disposition: "open", kind: "blocker", blocker_class: "unexpected path", escaped_from: "implement"}]}' \
   | br "$repoBs" s1 write followups >/dev/null || fail "write followups (budget)"
-st "$repoBs" s1 record review --verdict "NEEDS FIXES" --gate codex
+st "$repoBs" s1 record review --verdict "NEEDS FIXES" --gate reviewer --gate-reason "reviewer gate"
 time_stopped "record review"
 jq -e '.time_stop.review_rounds == 1 and .time_stop.open_blockers == ["R1-1"]' <<<"$out" >/dev/null || fail "the report must name the open blocker: $out"
 ok "$repoBs" s1 unblock continue --reason "more time"

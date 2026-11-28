@@ -3,6 +3,8 @@
 - Status: Accepted
 - Date: 2026-11-23
 - Supersedes: [ADR-030](ADR-030-pi-runtime-rendered-at-install.md) in part (the opt-in secondary-runtime framing and the four-weeks-unused kill criterion) and the "only as an opt-in runtime" wording in [ADR-001](ADR-001-b-agentic-design-record.md)
+- Superseded in part by [ADR-043](ADR-043-remove-codex-review-gate.md): the Codex gate
+  is no longer a Claude Code extra; `b-reviewer` reviews on both runtimes.
 - Superseded in part by [ADR-042](ADR-042-remove-parallel-worker-steps.md): parallel
   worker steps were removed, so `parallel_steps` is no longer a main-flow feature or a
   dispatch to adapt. The rest of this record, `parallel_checks` included, stands.

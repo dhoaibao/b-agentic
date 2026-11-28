@@ -13,7 +13,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-# The probes run with bun; the fake Codex plugin's own script needs node.
+# The probes run with bun; the Pi guard cases also run under node.
 for tool in bun node; do
   command -v "$tool" >/dev/null 2>&1 || { printf 'error: %s is required to run the validation suite\n' "$tool" >&2; exit 1; }
 done
@@ -109,7 +109,7 @@ trap 'abort_probes "interrupted (SIGINT)"; exit 130' INT
 trap 'abort_probes "terminated (SIGTERM)"; exit 143' TERM
 trap 'abort_probes "timed out after ${probe_timeout}s"; exit 124' USR1
 
-# The state probe is CPU-bound (about 40 s alone) and hooks-cli mostly waits on real timeouts. The
+# The state probe is CPU-bound (about 40 s alone). The
 # install probes are long step-by-step scripts with short hang limits (60-110 s alone) and were
 # starved at low priority on CI runners, so all of these run at normal priority and only the short
 # probes yield.
@@ -117,7 +117,7 @@ start_probe() { # NAME COMMAND...
   local name=$1 low_priority
   shift
   case "$name" in
-    state | hooks-cli | claude-install | pi-install | all-install) low_priority=0 ;;
+    state | claude-install | pi-install | all-install) low_priority=0 ;;
     *) low_priority=1 ;;
   esac
   if [ "$low_priority" = 0 ] || ! command -v nice >/dev/null 2>&1; then
@@ -177,10 +177,8 @@ finish_probes() {
   fi
 }
 
-# Claude Code runs everything below with bun (ADR-018). The hooks probe is two processes: the hook
-# sections, and the slow verdict mapper and review wrapper on their own.
-start_probe hooks env HOOKS_PROBE_PART=hooks bash "$ROOT_DIR/tests/hooks/hooks-probe.sh"
-start_probe hooks-cli env HOOKS_PROBE_PART=cli bash "$ROOT_DIR/tests/hooks/hooks-probe.sh"
+# Claude Code runs everything below with bun (ADR-018).
+start_probe hooks bash "$ROOT_DIR/tests/hooks/hooks-probe.sh"
 start_probe snapshot bash "$ROOT_DIR/tests/snapshot/cli-probe.sh"
 start_probe statusline bash "$ROOT_DIR/tests/statusline/statusline-probe.sh"
 start_probe state bash "$ROOT_DIR/tests/state/state-probe.sh"

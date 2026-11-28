@@ -7,8 +7,7 @@ gates, and keeps the main session responsible for worktree changes (an approved
 `b-flow` step may be applied by a `b-worker`). It
 installs an always-loaded kernel, skills (also `/b-*` commands in Claude Code),
 read-only specialist agents, safety hooks, and managed MCP configuration.
-Changed-code review runs through Codex (`openai/codex-plugin-cc`) and falls back
-to the read-only `b-reviewer` subagent when Codex is unavailable.
+Changed-code review runs in the read-only `b-reviewer` subagent.
 
 - [Operational reference](REFERENCE.md) — install, lifecycle, safety, review gate, MCP, and validation.
 - [Configuration layout](claude/configs/README.md) for Claude Code — managed paths and ownership boundaries.
@@ -76,11 +75,8 @@ and changed-code review to read-only subagents, and may hand approved `b-flow`
 `b-worker`. A change that touches security, permissions, contracts,
 configuration, or workflow policy is frozen as a fingerprinted candidate (`b-snapshot`) and
 reviewed independently; the main session recomputes the fingerprint afterward
-and voids the review if the candidate moved. On Claude Code that reviewer is
-Codex, run through a wrapper (`b-codex-review`) that checks for secrets
-before anything is sent to OpenAI, falling back to the read-only `b-reviewer`
-subagent in a fresh context when Codex is unavailable. On Pi the review gate is
-`b-reviewer`.
+and voids the review if the candidate moved. On both runtimes that reviewer is
+the read-only `b-reviewer` subagent in a fresh context.
 
 ## Skills
 

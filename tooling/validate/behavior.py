@@ -918,9 +918,7 @@ def validate_codegraph_usage_regression(errors: list[str]) -> None:
 
 # ADR-028: only the wrappers under ~/.claude/b-agentic/bin are runnable commands. b-flow maps the source file names
 # to them in its own text; any other skill or the kernel naming one fails with exit 127 when typed literally.
-SHORT_HELPER_NAME = re.compile(
-    r"(?<![\w./-])(?:b_run\.py|b-state\.mjs|b-candidate-snapshot\.mjs|b-codex-review\.mjs)(?![\w-])"
-)
+SHORT_HELPER_NAME = re.compile(r"(?<![\w./-])(?:b_run\.py|b-state\.mjs|b-candidate-snapshot\.mjs)(?![\w-])")
 LONG_HELPER_FORM = re.compile(r"python3 -I -B|bun --no-env-file")
 WRAPPER_PATH = re.compile(r"~/\.claude/b-agentic/bin/([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)")
 
@@ -1053,11 +1051,8 @@ def validate_generated_delegation_boundaries(skills: list[dict], errors: list[st
             if has_boundary:
                 errors.append(f"delegation boundary: main-session skill {name} must not carry a delegation boundary")
             continue
-        gate = skill.get("primary_gate")
         for clause in (
-            f"`{name}` runs the {gate['label']} gate first, from the main session as the Steps direct;"
-            if gate
-            else f"`{name}` runs only in the `{execution.get('agent')}` subagent.",
+            f"`{name}` runs only in the `{execution.get('agent')}` subagent.",
             "even for a quick, small, or single-lookup request",
             "never fall back to self-execution",
             "do not delegate again",
@@ -1287,16 +1282,8 @@ def validate_cross_skill_contracts(errors: list[str]) -> None:
         },
         "skills/b-review/prompt.md": {
             "required": (
-                "The main session first runs the Codex gate (OpenAI Codex through the `openai/codex-plugin-cc` plugin); it uses the `b-reviewer` subagent only when Codex is unavailable or the user chooses it after a refused or void Codex run",
-                "as the only way to run Codex (it enforces the gate, runs the plugin, and normalizes the result with `b-codex-verdict`)",
-                "Run the gate with the wrapper, as a harness background command (`run_in_background`) from the repository: `~/.claude/b-agentic/bin/b-codex-review --scope working-tree --round <n> --focus-file <path>`",
-                "do not call the plugin's script or `/codex:*` commands directly for a gate review, and never use `--background`",
-                "First probe the plugin with `~/.claude/b-agentic/bin/b-codex-review --available`; exit 4 (`status: unavailable`) means Codex cannot run, so skip the preflight entirely",
-                "probe exit 2 (a broken `B_AGENTIC_CODEX_COMPANION` override) is a refusal, so report it and ask the user",
-                "Exit 4 (`status: unavailable`: the Codex plugin is not installed, or it exited non-zero, for example signed out, over its usage limit, or crashed) is the only automatic fallback",
-                "are not verdicts and never fall back on their own: report the reason and ask the user, who may rerun or choose `b-reviewer`",
-                "Sending the candidate to Codex (OpenAI) needs no per-repository approval (ADR-021), so no approval question is asked.",
-                "its `f0` must equal the fingerprint recorded at step 1, and `unchanged` must be `true`",
+                "The main session runs the `b-reviewer` subagent.",
+                "Main session, before the handoff:",
                 "never replace the independent review with a self-review.",
                 "call it with the named `b-reviewer` subagent type, never a forked context",
                 "never the implementer's rationale or a verdict to confirm",
@@ -1316,7 +1303,7 @@ def validate_cross_skill_contracts(errors: list[str]) -> None:
                 "For a re-review, the handoff carries prior finding IDs, dispositions, correction paths, and the main session's sibling-sweep scope and regression-check results",
                 "After 3 consecutive `NEEDS FIXES` rounds, stop and ask the user.",
                 "Corrections must return as a reverified, frozen candidate for another review.",
-                "It also carries each fixed blocker's violated invariant and listed ways, with a request to check those lists for a missing way: the packet `b-run handoff review` renders for a `b-flow` run already holds that request, so add it yourself to a focus you write by hand, and classify a reported missing way as the Rules and this step allow.",
+                "Also check each fixed blocker's stated invariant and listed ways (in a `b-flow` packet, its `Reason` and `Sweep` lines) for a missing way",
                 "In an indexed project, use `codegraph_explore` (read-only) on changed symbols to find callers or tests the candidate did not update",
             ),
         },
@@ -1378,7 +1365,7 @@ def validate_cross_skill_contracts(errors: list[str]) -> None:
             "required": (
                 "user-authorized, project-confined task permits necessary local reads of proprietary source, not external disclosure",
                 "Likely secrets, customer data, private stack traces, internal URLs, and protected material still require explicit permission",
-                "External transmission of private or proprietary material requires explicit approval, except a `b-review` Codex gate run that passes its secret guard",
+                "External transmission of private or proprietary material requires explicit approval.",
                 "Claude Code exposes MCP tools as `mcp__<server>__<tool>`",
             ),
         },

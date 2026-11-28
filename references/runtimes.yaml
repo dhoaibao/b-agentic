@@ -63,34 +63,9 @@
       },
       "glossary": [
         {
-          "from": "The main session first runs the Codex gate (OpenAI Codex through the `openai/codex-plugin-cc` plugin); it uses the `b-reviewer` subagent only when Codex is unavailable or the user chooses it after a refused or void Codex run.",
-          "to": "The main session runs the `b-reviewer` subagent."
-        },
-        {
-          "from": "The `b-reviewer` subagent stands in only when the wrapper exits 4 (Codex unavailable) or the user chooses it after a refusal or void Codex run; call it with",
-          "to": "The `b-reviewer` subagent runs the review; call it with"
-        },
-        {
-          "from": "Reviewer steps (`b-reviewer` child; reached only through the fallback rules above):",
-          "to": "Reviewer steps (`b-reviewer` child):"
-        },
-        {
-          "from": "which gate ran: Codex with the guard result, or `b-reviewer` with the reason Codex was not used",
-          "to": "which gate ran: `b-reviewer`"
-        },
-        {
           "from": "start each as its own harness background command (`run_in_background`), edit nothing while one runs, wait for every completion notification, then record them one at a time",
           "to": "issue one `bash` tool call per check, all in one assistant message with no other tool call (Pi runs the tool calls of one message at the same time), edit nothing while they run, then record them one at a time"
         },
-        {
-          "from": "its Codex gate runs first, needs no approval, and a guard refusal or wrapper exit 2/3 is a stop where the user may choose `b-reviewer`, and only exit 4 falls back to it on its own.",
-          "to": "the independent review is the read-only `b-reviewer`."
-        },
-        {
-          "from": "--gate codex|reviewer [--gate-reason R] [--trigger T]`: `codex` when the Codex wrapper gave the verdict, `reviewer` with `--gate-reason` naming why Codex was not used (for example exit 4).",
-          "to": "--gate reviewer --gate-reason \"Pi runtime: reviewer gate only\" [--trigger T]`."
-        },
-        {"from": "; a spec carries no Codex consent, because Codex needs no approval (ADR-021)", "to": ""},
         {"from": "Claude Code asks for approval before it runs", "to": "the permission system asks for approval before it runs"},
         {"from": "Claude Code entry configured", "to": "Pi MCP entry configured"},
         {"from": "~/.claude/b-agentic/", "to": "~/.pi/agent/b-agentic/"},
@@ -115,7 +90,6 @@
       ],
       "kernel_overrides": [
         {"from": "Claude Code Workflow Kernel", "to": "Pi Workflow Kernel"},
-        {"from": ", except a `b-review` Codex gate run that passes its secret guard", "to": ""},
         {"from": "Claude Code exposes MCP tools as", "to": "Pi exposes MCP tools as"}
       ],
       "forbidden_tokens": [

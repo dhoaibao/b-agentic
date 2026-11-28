@@ -3,10 +3,10 @@
 [Back to the public overview](README.md)
 
 This reference defines b-agentic's equal main-flow runtimes: the default
-`./install.sh` runtime Claude Code (with Codex as the primary reviewer and the
-read-only `b-reviewer` subagent as fallback;
+`./install.sh` runtime Claude Code (with the read-only `b-reviewer` subagent as
+the reviewer;
 [ADR-003](docs/decisions/ADR-003-subagent-review-gate.md),
-[ADR-007](docs/decisions/ADR-007-codex-first-review-gate.md)) and the
+[ADR-043](docs/decisions/ADR-043-remove-codex-review-gate.md)) and the
 [Pi runtime](#pi-runtime) ([ADR-030](docs/decisions/ADR-030-pi-runtime-rendered-at-install.md),
 [ADR-032](docs/decisions/ADR-032-equal-runtimes-three-tier-support.md)). It covers
 installation, the permission boundary, the review gate, MCP configuration, and
@@ -84,9 +84,8 @@ installers write their own binaries (outside `~/.claude`), and `rtk init -g
   reinstall Bun. A re-install swaps only the entries the manifest recorded (plain `node` or the earlier
   bun-or-node form) and never your own hooks; an unrecorded `node` entry for a managed script is kept and
   reported.
-  The skills and kernel call five short wrappers in `~/.claude/b-agentic/bin/` instead of the long runtime commands
-  ([ADR-028](docs/decisions/ADR-028-short-helper-wrappers.md)): `b-state`, `b-run` (`python3 -I -B`), `b-snapshot`, `b-codex-review`,
-  and `b-codex-guard` (the secret preflight). Each is a one-line `sh` script, installed owner-executable, that runs its target with
+  The skills and kernel call three short wrappers in `~/.claude/b-agentic/bin/` instead of the long runtime commands
+  ([ADR-028](docs/decisions/ADR-028-short-helper-wrappers.md)): `b-state`, `b-run` (`python3 -I -B`), and `b-snapshot`. Each is a one-line `sh` script, installed owner-executable, that runs its target with
   the same hardening flags and the absolute Bun path; they are owned by the manifest and removed on uninstall.
   `b-run` and `b-state` print their usage on `help`, `--help` or `-h` (exit 0), a wrong command or argument exits 2 and names the valid ones, a run outside a git worktree exits 3 naming the folder, and the commands they print (`next` lines, refusals, the path guard) are the wrapper paths ([ADR-029](docs/decisions/ADR-029-self-describing-helper-clis.md)).
 - `--update` fast-forwards the checkout (`--ref=<tag-branch-or-commit>` checks
@@ -142,7 +141,7 @@ piped bootstrap honors `--dry-run` before cloning or fetching, runs git with its
 destination overrides cleared, and refuses a source checkout whose worktree or
 git directory is under `~/.pi` or `~/.config/opencode`. Claude Code rewrites `~/.claude.json` while it
 runs, so restart it after an install. The installer reports missing tools (`rtk`,
-`codegraph`, `bunx`, `claude`, and `codex` for the optional Codex gate), and on
+`codegraph`, `bunx`, and `claude`), and on
 an interactive full install (`--runtime=claude`, not `-y`, `--dry-run`,
 `--uninstall`, or `--statusline-only`), offers post-sync `[y/N]` prompts for
 missing `claude` (`curl -fsSL https://claude.ai/install.sh | bash`), `rtk`
@@ -153,10 +152,7 @@ does not report its `settings.json` hook), and `codegraph`
 If `curl` is missing, it warns and skips those prompts; failures warn without
 affecting b-agentic's install or exit status. See
 [install prerequisites](docs/runbooks/install-prerequisites.md) for the manual
-steps (`bun`, `node`, `git`, `codex`, and offline setup). The Codex review gate on Claude Code needs the `codex` CLI, the
-`openai/codex-plugin-cc` plugin, and a Codex login, which the installer prints but
-never runs; without them `b-review` falls back to the `b-reviewer` subagent, which needs
-none of these.
+steps (`bun`, `node`, `git`, and offline setup).
 
 ## Pi runtime
 
@@ -167,8 +163,8 @@ feature model ([ADR-030](docs/decisions/ADR-030-pi-runtime-rendered-at-install.m
 described in [pi/README.md](pi/README.md)). Features are classified in
 `references/capabilities.yaml` and ADR-032 as `shared` (Tier 1, identical across
 both), `adapted` (Tier 2, runtime-specific adapters under shared parity
-contracts), or `exclusive` (Tier 3 extras needing no parity: Claude-only Codex
-plugin, status line, `NotebookEdit`, and piped self-update; Pi-only Dracula
+contracts), or `exclusive` (Tier 3 extras needing no parity: Claude-only
+status line, `NotebookEdit`, and piped self-update; Pi-only Dracula
 theme, subagent config, classifier, and `/b-*` prompt templates):
 
 ```bash
@@ -279,7 +275,7 @@ theme, subagent config, classifier, and `/b-*` prompt templates):
 - The Pi review gate is the read-only `b-reviewer` subagent (`adapted` Tier 2);
   `b-worker` steps are supported via `subagent`
   ([ADR-031](docs/decisions/ADR-031-pi-worker-steps.md)). Claude-only and
-  Pi-only extras (`b-statusline`, `NotebookEdit`, Codex gate on Claude;
+  Pi-only extras (`b-statusline` and `NotebookEdit` on Claude;
   `dracula` theme and classifier config on Pi) stay `exclusive` Tier 3 extras
   with no parity requirement ([ADR-032](docs/decisions/ADR-032-equal-runtimes-three-tier-support.md)).
 - Known limits are in ADR-030's and ADR-032's Consequences. Under the
@@ -352,114 +348,22 @@ the agent call overrides them, `CLAUDE_CODE_EFFORT_LEVEL` overrides the effort, 
 
 ## Review gate
 
-On Claude Code, `b-review` runs Codex first, as the independent reviewer,
-through the [`openai/codex-plugin-cc`](https://github.com/openai/codex-plugin-cc)
-plugin, which you install yourself:
+On both runtimes the independent review is the read-only `b-reviewer` subagent
+([ADR-043](docs/decisions/ADR-043-remove-codex-review-gate.md),
+[ADR-003](docs/decisions/ADR-003-subagent-review-gate.md)). If it is unavailable,
+fails, or returns no verdict, main reports the gap and asks; a self-review never
+substitutes. The sequence is:
 
-```text
-/plugin marketplace add openai/codex-plugin-cc
-/plugin install codex@openai-codex
-/codex:setup
-```
-
-Then sign in to Codex and keep the plugin's review gate (a Stop hook) disabled.
-When Codex is unavailable, `b-review` falls back to the read-only `b-reviewer`
-subagent ([ADR-007](docs/decisions/ADR-007-codex-first-review-gate.md),
-[ADR-003](docs/decisions/ADR-003-subagent-review-gate.md)).
-
-### Codex gate (Claude Code)
-
-The gate sequence is:
-
-0. Probe the plugin: `~/.claude/b-agentic/bin/b-codex-review --available`
-   only looks for the plugin script and runs nothing: exit 0 means found, exit 4
-   (`status: unavailable`) means Codex cannot run, so main skips steps 2 and 3
-   and goes straight to the `b-reviewer` fallback. Exit 2 means a broken `B_AGENTIC_CODEX_COMPANION` override and is
-   reported as a refusal. The probe cannot tell whether you are signed in or have
-   quota left; those failures still surface as exit 4 from the real run at step 3.
-1. Freeze the candidate: `~/.claude/b-agentic/bin/b-snapshot`
-   gives HEAD, SHA-256 digests of the staged and unstaged binary diffs, sorted
-   untracked paths with type and content digest, and one `fingerprint` (F0). It
-   covers the whole repository, lists protected paths and submodules without
-   hashing or diffing them, excludes git-ignored files unless named with
-   `--include-ignored`, and refuses when a repository clean/process filter would
-   run or the repository is a partial clone. A tracked file that git is told to
-   skip (`assume-unchanged`, or `skip-worktree` while the file exists on disk)
-   is listed in `index_flags` and makes the snapshot incomplete, because both
-   diffs would omit its edits; the index is never modified. Exit 0 is complete,
-   3 incomplete, 2 refused.
-2. Early preflight: `~/.claude/b-agentic/bin/b-codex-guard --check
-[--base <ref>]` refuses when a likely-secret path is tracked, staged, or
-   untracked-and-not-ignored, when a submodule or embedded repository hides
-   paths, when an untracked non-ignored symlink exists (the plugin follows it
-   and would send its target; stage, ignore, or remove it), when a `--base` range
-   (merge-base..HEAD and every commit inside it) touches a likely-secret path
-   or a submodule. There is no per-repository approval
-   ([ADR-021](docs/decisions/ADR-021-codex-gate-without-repo-approval.md)): a
-   repository that passes these checks goes to Codex (OpenAI) without a question,
-   as it goes to Claude. `--approve` and `--revoke` no longer exist, and the
-   `codex-approved-repos.json` file an older install wrote is no longer read.
-3. Run the gate with the wrapper, from the repository, with nothing editing:
-   `~/.claude/b-agentic/bin/b-codex-review --scope working-tree --round
-<n> --focus-file <path>` (or `--base <ref>` instead of `--scope working-tree`
-   for committed changes since that ref; `--include-ignored <path>` as at step
-   1; `--kind native` is refused because its output has no verdict contract).
-   The wrapper reruns the secret gate, resolves a `--base` once and
-   gives the plugin that commit id, so a ref that moves during the run cannot
-   change the reviewed range, freezes the candidate (`f0`), finds the
-   plugin's `codex-companion.mjs` under `~/.claude/plugins` (or
-   `B_AGENTIC_CODEX_COMPANION`), runs the review in the foreground with an
-   argument vector, freezes again (`f1`), and maps the result. It prints JSON:
-   `f0`, `f1`, `unchanged`, `base` (`ref`, `oid`, `merge_base`; null for a
-   working-tree review), `timed_out`, `truncated`, the raw plugin output, and
-   `mapped`. Exit 0 is a completed review. Exit 3 is a void one: the candidate
-   changed or could not be re-snapshotted, the run hit `--timeout-minutes` (30 by
-   default, at most 35791; stopped with SIGTERM, then SIGKILL after
-   `--kill-grace-seconds`, and its pipes closed by the wrapper if a descendant
-   still holds them) or
-   the 8 MB output cap, or the result was unmappable or finding-less. Exit 2 is a
-   refusal or failure, including an incomplete snapshot before the plugin runs.
-   Exit 4 means Codex is unavailable: the plugin script was not found, or the
-   plugin exited non-zero (signed out, over its usage limit, crashed); the JSON
-   then carries `status: "unavailable"` and `unavailable_reason`. A run that was
-   cut short is never mapped, whatever status it exited with. Claude Code kills
-   a foreground Bash command after at most 10 minutes, so main launches the
-   wrapper as a background command (`run_in_background`) and waits for its
-   completion notification, editing nothing; the wrapper's own timeout then
-   decides a long run.
-4. Main checks that `f0` equals the step-1 fingerprint and `unchanged` is true,
-   and recomputes the fingerprint itself; a difference voids the review.
-5. `mapped` carries finding IDs `R<round>-<n>` and a provisional verdict (the
-   same mapping `b-codex-verdict.mjs` applies to saved output). Main classifies
-   against the blocker taxonomy and owns the final `Verdict:` line.
-
-The `b-codex-guard` PreToolUse hook is a tripwire for accidental direct calls to
-the plugin script, not the boundary: it applies the same checks to plain
-spellings and refuses background, implicit-target, or ambiguously spelled
-reviews (repeated `--base`/`--scope`/`--wait`, single-dash options, `--`, since
-the plugin keeps the last repeat; and any option other than `--wait`, `--scope`,
-and `--base`, since a value option such as `--model` can swallow the target
-option), but deliberately
-obfuscated spellings (ANSI-C quoting, brace or glob expansion, names built at run
-time) are out of scope.
-
-Codex's read-only sandbox can read every workspace file and Codex has no ignore
-mechanism, so ignored secret files remain an accepted residual risk, as do
-secrets that exist only in history outside the reviewed range and secrets copied
-under innocent names (the scan reads path names, not content). Plugin command
-syntax and result shape come from its documentation and are not exercised live by
-this repository's checks.
-
-### Fallback: the `b-reviewer` subagent
-
-Only these cases reach `b-reviewer`: the wrapper exits 4 (Codex unavailable; main
-tells you in one line and continues with the same baseline, round, and F0), or you
-choose it after a refused (exit 2) or void (exit 3) Codex run. A refusal or void run never falls back on
-its own, because that would route around the protection that stopped it. If
-`b-reviewer` is also unavailable, fails, or returns no verdict, main reports the
-gap and asks; a self-review never substitutes. The sequence is:
-
-1. Freeze the candidate as F0 (as above).
+1. Freeze the candidate as F0: `~/.claude/b-agentic/bin/b-snapshot` gives HEAD,
+   SHA-256 digests of the staged and unstaged binary diffs, sorted untracked paths
+   with type and content digest, and one `fingerprint`. It covers the whole
+   repository, lists protected paths and submodules without hashing or diffing
+   them, excludes git-ignored files unless named with `--include-ignored`, and
+   refuses when a repository clean/process filter would run or the repository is a
+   partial clone. A tracked file that git is told to skip (`assume-unchanged`, or
+   `skip-worktree` while the file exists on disk) is listed in `index_flags` and
+   makes the snapshot incomplete, because both diffs would omit its edits; the
+   index is never modified. Exit 0 is complete, 3 incomplete, 2 refused.
 2. Handoff: main calls the `Agent` tool with `subagent_type: b-reviewer` and
    passes the baseline (branch, HEAD, ahead/behind, status), the review target
    (the working tree, or a base ref resolved to a commit id so it cannot move
@@ -487,7 +391,7 @@ gap and asks; a self-review never substitutes. The sequence is:
    and offers a design change, a narrower scope, a deferral with a recorded known
    limit, or more patching. A deferral pauses delivery: the finding stays a
    blocker until a fix, a user-approved scope change that removes it, or evidence
-   that it no longer blocks. Both rules are prompt guidance, apply to either gate
+   that it no longer blocks. Both rules are prompt guidance, apply
    on both runtimes, and no helper enforces them; the design question writes no
    run state, so a resumed session relies on stating the judgment again.
    For every fixed blocker, main also states the invariant it violated, lists the
@@ -500,21 +404,26 @@ gap and asks; a self-review never substitutes. The sequence is:
    A re-review checks each list for a missing way, which is a blocker only with
    evidence and within the blocker classes and the limit on new blockers in
    already-reviewed code. When the prior review lists a fixed blocker, the
-   `b-run handoff review` packet prints that request, since Codex reads only the
-   focus text; a focus written by hand needs it added. This too is prompt
+   `b-run handoff review` packet prints that request. This too is prompt
    guidance: no helper checks a list, and whether the rule reduces recurring
    blockers is unproven.
 
-In a `b-flow` run the verdict is recorded with `record review --gate codex|reviewer`;
-a `reviewer` gate also records why Codex was not used (`--gate-reason`, for example
-the wrapper's exit 4). The gate shows in the run state, its history, and the QA
-packet (`Review gate:`), and runs recorded before this existed read `not recorded`.
+In a `b-flow` run the verdict is recorded with
+`record review --gate reviewer --gate-reason R`. The gate shows in the run state,
+its history, and the QA packet (`Review gate:`). A run reviewed by the removed Codex
+gate still reads `codex`, and runs recorded before gates existed read `not recorded`.
 
-Trade-offs of the fallback:
+Upgrading from a release with the Codex gate: restart Claude Code after installing.
+An unrecorded Codex verdict cannot be recorded, so run that round again with
+`b-reviewer`. A direct `/codex:*` call is no longer checked for likely-secret paths,
+and b-agentic leaves the Codex CLI, the plugin, `~/.codex`, and any
+`codex-approved-repos.json` untouched.
+
+Trade-offs of the subagent review:
 
 - The reviewer may share the main session's model family, so some blind spots
   can correlate; the independence comes from a fresh context, a separate review
-  prompt, and a read-only role. Nothing is sent to another vendor.
+  prompt, and a read-only role. Review sends nothing to another vendor on Claude Code.
 - Read-only is instructed, not sandboxed: the tool list omits
   `Edit`, `Write`, `NotebookEdit`, and nested delegation, but shell access can
   still mutate state.
@@ -552,7 +461,7 @@ forms (`git -C <dir> clean -fd`), flag clusters outside the generated list (`rm 
 `git restore`, `find -delete`). The
 `b-path-guard` hook applies the exact path rules to the file tools (including the
 `*.env.example` allowance that deny rules cannot express). Hooks:
-`b-path-guard` runs before file tools; `b-codex-guard` is a tripwire on Bash for direct calls to the Codex plugin (see [Review gate](#review-gate)); `b-alexandria-guard` runs before `firecrawl_scrape`, which is auto-allowed by name but whose `alexandria` argument runs the billed provider lookups that `alexandria_library_read`, `people_company_search`, and `people_company_enrich` keep behind a prompt. Permission rules cannot match an argument, so the hook answers `ask` when that argument is present, stays silent otherwise, prints a fixed reason that never echoes the input, and fails closed (`onFailure: block`; input it cannot parse asks). Whether the prompt also reaches a subagent such as `b-researcher` is not exercised live; `b-verify-gate` tracks
+`b-path-guard` runs before file tools; `b-alexandria-guard` runs before `firecrawl_scrape`, which is auto-allowed by name but whose `alexandria` argument runs the billed provider lookups that `alexandria_library_read`, `people_company_search`, and `people_company_enrich` keep behind a prompt. Permission rules cannot match an argument, so the hook answers `ask` when that argument is present, stays silent otherwise, prints a fixed reason that never echoes the input, and fails closed (`onFailure: block`; input it cannot parse asks). Whether the prompt also reaches a subagent such as `b-researcher` is not exercised live; `b-verify-gate` tracks
 edits and, when the main session edited a non-prose file after its last non-inspection shell
 command, blocks the first stop once with the verify and review reminder (which also asks the agent to map each confirmed `AC-n` criterion to its check result or a stated gap).
 `B_AGENTIC_GATE_MODE=observe` logs what it would have blocked without blocking, `off` disables it, and anything else (the default) enforces; decisions append to
@@ -567,9 +476,7 @@ The file-tool
 guard sets `onFailure: "block"` (Claude Code 2.1.295 or later), so a guard that crashes, times out, or
 cannot start blocks the call, as does hook input it cannot read before its 5-second deadline, while malformed input still fails open by design. To recover from a
 guard that fails closed (for example a missing `bun` or hook script), repair or reinstall: Bash is
-not fail-closed and still works. The Bash Codex tripwire deliberately sets no `onFailure`: it runs
-on every Bash call, so a broken copy that blocked Bash would also block its own repair; the
-wrapper, not the hook, is the boundary. Older Claude Code versions' handling of the unknown key is undocumented.
+not fail-closed and still works. Older Claude Code versions' handling of the unknown key is undocumented.
 Managed Claude Code rules allow `Edit`, `Write`, and `Bash` without a path scope, so
 they do not prompt for outside-project writes; any native prompt comes from Claude
 Code's built-in protected-path checks, your permission mode, or your own settings, and the kernel requires approval for outside-project mutations even
@@ -580,9 +487,9 @@ own opt-in sandbox (`/sandbox`, the `sandbox.enabled` setting, off by default) i
 process and filesystem layer these rules do not provide, and its `sandbox.filesystem.denyRead`
 setting can cover secret paths that Bash-backed searches skip. With the default
 `autoAllowBashIfSandboxed`, deny rules and content-scoped asks still apply. b-agentic neither
-installs nor verifies the sandbox, and whether it leaves the Codex review gate and the Bun
-hooks working is unverified: after enabling it, run
-`~/.claude/b-agentic/bin/b-codex-review --available` and one review round. The
+installs nor verifies the sandbox, and whether it leaves the Bun
+hooks and helper wrappers working is unverified: after enabling it, run
+`~/.claude/b-agentic/bin/b-snapshot` and one review round. The
 kernel additionally
 requires approval for other destructive, privileged, ambiguous, protected, or
 external/shared actions.

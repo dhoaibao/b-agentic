@@ -7,6 +7,11 @@
 Refinements update this record in place. A reversed decision gets a new ADR
 with `Supersedes: ADR-001`, and the superseded area is noted here.
 
+[ADR-043](ADR-043-remove-codex-review-gate.md) removes the Codex review gate: every
+passage below about the Codex gate, its wrapper, verdict mapper, guard hook, approval,
+prerequisite, or plugin commands is history, and `b-review` runs only in the
+read-only `b-reviewer` subagent. It supersedes the ADR-007 and ADR-021 notes below.
+
 [ADR-021](ADR-021-codex-gate-without-repo-approval.md) supersedes the Codex approval passages under "Safety and
 approval design" (the standing per-repository approval, `b-codex-guard --approve`, and the
 Bash-hook tripwire on the approval store): the Codex gate has no per-repository approval,
@@ -284,9 +289,10 @@ Claude Code can drop this context for `startup` and `fork` sources, so the
 pointer is best effort and the run files stay the record.
 
 Evidence: [`tooling/generate/registry_sync.py`](../../tooling/generate/registry_sync.py),
-[`claude/hooks/b-codex-guard.mjs`](../../claude/hooks/b-codex-guard.mjs) (removed by
+the former Codex guard hook (removed by
 [ADR-003](ADR-003-subagent-review-gate.md), restored as a Bash tripwire by
-[ADR-007](ADR-007-codex-first-review-gate.md)),
+[ADR-007](ADR-007-codex-first-review-gate.md), and removed again by
+[ADR-043](ADR-043-remove-codex-review-gate.md)),
 [`claude/hooks/b-verify-gate.mjs`](../../claude/hooks/b-verify-gate.mjs),
 [`claude/hooks/b-spec-context.mjs`](../../claude/hooks/b-spec-context.mjs),
 [`claude/hooks/b-run-context.mjs`](../../claude/hooks/b-run-context.mjs),

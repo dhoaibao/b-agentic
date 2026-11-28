@@ -3,8 +3,9 @@
 ## Repository Purpose
 
 b-agentic is a slim personal workflow kernel with equal main-flow parity across
-Claude Code (default `./install.sh` runtime, with Codex or `b-reviewer` as the
-independent reviewer) and Pi (`./install.sh --runtime=pi`, with `b-reviewer`;
+Claude Code (default `./install.sh` runtime) and Pi (`./install.sh --runtime=pi`),
+with `b-reviewer` as the independent reviewer on both
+([ADR-043](docs/decisions/ADR-043-remove-codex-review-gate.md);
 [ADR-030](docs/decisions/ADR-030-pi-runtime-rendered-at-install.md),
 [ADR-032](docs/decisions/ADR-032-equal-runtimes-three-tier-support.md)). It ships
 the always-loaded kernel, skills that double as commands, managed MCP

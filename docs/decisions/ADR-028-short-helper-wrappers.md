@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-19
+- Superseded in part by [ADR-043](ADR-043-remove-codex-review-gate.md): the two Codex wrappers were removed; `b-state`, `b-run`, and `b-snapshot` remain
 - Supersedes: none; refines [ADR-018](ADR-018-bun-only-runtime.md) (its rule that every documented command is the long `bun --no-env-file --config=/dev/null <script>` form)
 - Refined by: [ADR-029](ADR-029-self-describing-helper-clis.md) (the wrapped helpers print usage, name the valid commands and the fix in their errors, and print the wrapper paths in `next` lines and refusals, replacing the unchanged hint names of this decision)
 
@@ -25,7 +26,7 @@ shebang cannot carry the flags (Linux passes one argument; `env -S` finds Bun th
 
 - Five one-line `sh` wrappers are installed next to the helpers in `~/.claude/b-agentic/bin/`: `b-state`,
   `b-run` (`python3 -I -B` on `b_run.py`), `b-snapshot` (`b-candidate-snapshot.mjs`), `b-codex-review`, and
-  `b-codex-guard` (`hooks/b-codex-guard.mjs`, used for `--check`). Each is `exec <runtime> <flags>
+  `b-codex-guard` (the former guard hook, used for `--check`). Each is `exec <runtime> <flags>
 "${0%/*}/<target>" "$@"`, so arguments, stdin, and the exit code pass through.
 - Skills, the kernel, the registry, and the docs name `~/.claude/b-agentic/bin/<name>` followed by its
   arguments as one token, never through a variable. `b-flow` maps the shorthand `b-state.mjs <command>` and

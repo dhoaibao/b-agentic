@@ -99,7 +99,7 @@ SCENARIOS = (
     (
         "fix invariant ways",
         "b-review",
-        "Main session, every fixed blocker (whichever gate, standalone or in a `b-flow` run): state the invariant it violated, list the ways that invariant can be broken, looking at least for another input or environment form, another entry or exit path, state changing midway, and old data or configuration, and check each; the search for similar code sites stays. A simple blocker may list only one or two ways. In a `b-flow` run the invariant goes in the follow-up's `reason` line and the ways, very briefly, in its `sweep` line. A re-review also checks the list: a missing way is a blocker only with evidence and only within the blocker classes and the limit on new blockers in already-reviewed code; verdict rules do not change.",
+        "Main session, every fixed blocker (standalone or in a `b-flow` run): state the invariant it violated, list the ways that invariant can be broken, looking at least for another input or environment form, another entry or exit path, state changing midway, and old data or configuration, and check each; the search for similar code sites stays. A simple blocker may list only one or two ways. In a `b-flow` run the invariant goes in the follow-up's `reason` line and the ways, very briefly, in its `sweep` line. A re-review also checks the list: a missing way is a blocker only with evidence and only within the blocker classes and the limit on new blockers in already-reviewed code; verdict rules do not change.",
     ),
     (
         "reviewer missing way",
@@ -224,12 +224,8 @@ def validate(runtime: str, texts: dict[str, str], skills: list[dict]) -> list[st
         agent = execution["agent"]
         if f"`{name}` -> `{agent}`." not in texts["kernel"]:
             errors.append(f"{runtime}: routing contract missing for {name}")
-        gate = skill.get("primary_gate")
-        gate = gate if gate and runtime in gate["runtimes"] else None
         for clause in (
-            f"`{name}` runs the {gate['label']} gate first, from the main session as the Steps direct;"
-            if gate
-            else f"`{name}` runs only in the `{agent}` subagent.",
+            f"`{name}` runs only in the `{agent}` subagent.",
             "never fall back to self-execution",
             "do not delegate again",
         ):

@@ -93,7 +93,7 @@ def helper_dir() -> str:
 
 
 def on_pi() -> bool:
-    # Mirrors onPi() in b-state-core.mjs: Pi has no Codex gate.
+    # Mirrors onPi() in b-state-core.mjs.
     return helper_dir() != DEFAULT_HELPER_DIR
 
 
@@ -1326,7 +1326,7 @@ def _packet_commit(root: Path, state: dict, data: dict) -> list[str]:
 
 
 def _review_gate(review: dict) -> str:
-    """The gate that gave the verdict, and why Codex was not used; legacy runs name none."""
+    """The gate that gave the verdict and its reason; legacy runs name codex or none."""
     gate = review.get("gate") or ""
     if not gate:
         return "not recorded"
@@ -1373,7 +1373,7 @@ def _packet_review_qa(which: str, root: Path, state: dict, data: dict) -> list[s
         ]
         blockers = [i for i in data.get("followups", {}).get("items", []) if i.get("kind") == "blocker"]
         if any(i["disposition"] == "fixed" for i in blockers):
-            # The Codex gate reads only this packet, never b-review, so the request travels in it.
+            # The packet is the reviewer's brief for this run, so the request travels in it.
             out.append(MISSING_WAY_REQUEST)
         for i in blockers:
             out.append(f"- {i['id']} {i['disposition']}: {i['summary']}")

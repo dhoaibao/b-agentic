@@ -23,8 +23,8 @@ export function helperDir(env = process.env) {
   return value.replace(/\/+$/, "") || DEFAULT_HELPER_DIR;
 }
 
-// Pi runs the helpers when a runtime overrides the wrapper folder. Pi has no Codex gate
-// and uses PI_SESSION_ID for locks. b_run_lib.py mirrors it as on_pi().
+// Pi runs the helpers when a runtime overrides the wrapper folder, and uses
+// PI_SESSION_ID for locks. b_run_lib.py mirrors it as on_pi().
 export function onPi(env = process.env) {
   return helperDir(env) !== DEFAULT_HELPER_DIR;
 }
@@ -67,8 +67,8 @@ export const REVIEW_VERDICTS = [
   "NEEDS FIXES",
 ];
 
-// The review gate that ran: OpenAI Codex through the plugin, or the read-only
-// b-reviewer subagent (ADR-021).
+// The review gates a stored run may name. Only the read-only b-reviewer subagent
+// is recorded now; codex stays so older runs remain readable (ADR-043).
 export const REVIEW_GATES = ["codex", "reviewer"];
 
 export const QA_VERDICTS = ["QA PASS", "QA FAIL", "QA BLOCKED"];

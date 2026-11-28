@@ -33,13 +33,7 @@ import {
   cmdUnblock,
   applyTimeStop,
 } from "./b-state-commands.mjs";
-import {
-  helperDir,
-  invalid,
-  onPi,
-  Refused,
-  SHOW_HISTORY,
-} from "./b-state-core.mjs";
+import { helperDir, invalid, Refused, SHOW_HISTORY } from "./b-state-core.mjs";
 import { repoRoot } from "./b-state-git.mjs";
 import { cmdRecord } from "./b-state-record.mjs";
 import {
@@ -62,22 +56,6 @@ export {
 } from "./b-state-core.mjs";
 export { worktreeTree } from "./b-state-git.mjs";
 export { captureCommitPlan, captureStep } from "./b-state-gates.mjs";
-
-// Pi has no Codex gate: its usage names only the reviewer gate.
-const PI_USAGE = new Map([
-  [
-    "  record review (--verdict V --gate codex|reviewer [--gate-reason R] [--trigger T]",
-    "  record review (--verdict V --gate reviewer --gate-reason R [--trigger T]",
-  ],
-  [
-    "                                      the gate that ran; a reviewer gate needs the",
-    "                                      Pi has only the reviewer gate, so it always needs",
-  ],
-  [
-    "                                      reason Codex was not used, a codex gate has none",
-    "                                      the reason it ran, and a codex gate is refused",
-  ],
-]);
 
 const USAGE = [
   `Usage: ${helperDir()}/b-state <command> [args] [--run ID] [--owner NAME]`,
@@ -104,10 +82,10 @@ const USAGE = [
   "                                      after approval (not clarify or blocked time),",
   "                                      check, advance or record stops the run",
   "  record check --cmd C --exit N [--include-ignored P]...",
-  "  record review (--verdict V --gate codex|reviewer [--gate-reason R] [--trigger T]",
+  "  record review (--verdict V --gate reviewer --gate-reason R [--trigger T]",
   "                 | --low-risk REASON)",
-  "                                      the gate that ran; a reviewer gate needs the",
-  "                                      reason Codex was not used, a codex gate has none",
+  "                                      reviewer is the only gate, and a verdict needs",
+  "                                      the reason it ran",
   "  record qa --verdict V",
   "  record ac AC-n pass|fail|gap|waived",
   "  record commit SHA",
@@ -120,9 +98,7 @@ const USAGE = [
   "  lock [--takeover] | unlock          take or release the run lock",
   "  help, --help, -h                    print this usage and exit 0 (reads and writes nothing)",
   "Exit: 0 done or help, 3 refused or not ok, 2 invalid input or state (a wrong command included).",
-]
-  .map((line) => (onPi() ? (PI_USAGE.get(line) ?? line) : line))
-  .join("\n");
+].join("\n");
 
 const COMMANDS = [
   "init",

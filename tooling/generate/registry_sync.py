@@ -37,9 +37,9 @@ STATE_CORE_PATH = CLAUDE_DIR / "bin" / "b-state-core.mjs"
 ARTIFACTS_PATH = ROOT / "references" / "artifacts.yaml"
 ARTIFACT_KINDS = ("spec", "plan", "qa", "followups")
 B_REVIEW_PROMPT_PATH = ROOT / "skills" / "b-review" / "prompt.md"
-# Both b-review blocker-class sentences ("... is one of: a, b, or c.") list the classes in the same order as the enum.
+# The b-review blocker-class sentence ("... is one of: a, b, or c.") lists the classes in the same order as the enum.
 BLOCKER_CLASS_SENTENCE = re.compile(r"is one of: ([^.]+)\.")
-BLOCKER_CLASS_SENTENCES = 2
+BLOCKER_CLASS_SENTENCES = 1
 # A prompt line that starts with this marker is emitted only for the named runtimes (marker removed).
 RUNTIME_MARKER = re.compile(r"^<!-- runtime: ([a-z]+(?:,[a-z]+)*) --> ")
 # A bare marker line opens a block that closes at the closing line; the lines between them are emitted
@@ -489,21 +489,6 @@ def validate_skills(skills: list[dict[str, Any]], agents: dict[str, dict[str, An
             if not isinstance(execution, dict) or execution.get("mode") != "subagent":
                 errors.append(f"{label}.handoff: only subagent skills may define a handoff")
             non_empty_string_list(handoff, f"{label}.handoff", errors)
-        gate = skill.get("primary_gate")
-        if gate is not None:
-            if not isinstance(execution, dict) or execution.get("mode") != "subagent":
-                errors.append(f"{label}.primary_gate: only subagent skills may define a primary gate")
-            if not isinstance(gate, dict) or set(gate) != {"runtimes", "label", "note"}:
-                errors.append(f"{label}.primary_gate: expected runtimes, label, and note")
-            else:
-                if (
-                    not isinstance(gate["runtimes"], list)
-                    or not gate["runtimes"]
-                    or not set(gate["runtimes"]) <= set(RUNTIMES)
-                ):
-                    errors.append(f"{label}.primary_gate.runtimes: expected a non-empty subset of {sorted(RUNTIMES)}")
-                ensure_string(gate["label"], f"{label}.primary_gate.label", errors)
-                ensure_string(gate["note"], f"{label}.primary_gate.note", errors)
         phase = ensure_string(skill.get("phase"), f"{label}.phase", errors)
         if phase and phase not in PHASES:
             errors.append(f"{label}.phase: expected {sorted(PHASES)}")
@@ -687,13 +672,13 @@ def validate_snapshot_cli() -> list[str]:
 
 
 def blocker_class_errors(classes: Any, prompt: str, label: str) -> list[str]:
-    """Require the blocker_class enum to equal both blocker-class sentences of the b-review prompt (ADR-010)."""
+    """Require the blocker_class enum to equal the blocker-class sentence of the b-review prompt (ADR-010)."""
     sentences = BLOCKER_CLASS_SENTENCE.findall(prompt)
-    # One sentence per reviewer path (Codex gate and b-reviewer): a reworded or missing one must not go unchecked.
+    # The reviewer step carries the sentence: a reworded or missing one must not go unchecked.
     if len(sentences) != BLOCKER_CLASS_SENTENCES:
         return [
             f"{label}: expected {BLOCKER_CLASS_SENTENCES} blocker class sentences "
-            f"(Codex gate and reviewer) matching the blocker_class enum, found {len(sentences)}"
+            f"(reviewer step) matching the blocker_class enum, found {len(sentences)}"
         ]
     errors = []
     for found in sentences:
@@ -1145,12 +1130,6 @@ def render_mcp_operations_table(policy: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def primary_gate(skill: dict[str, Any], runtime: str) -> dict[str, Any] | None:
-    """The gate a delegated skill tries first on this runtime, with its subagent as the fallback."""
-    gate = skill.get("primary_gate")
-    return gate if gate and runtime in gate["runtimes"] else None
-
-
 def render_delegation(skills: list[dict[str, Any]], runtime: str = "claude") -> str:
     delegated = [skill for skill in skills if skill["execution"]["mode"] == "subagent"]
     lines = [
@@ -1158,7 +1137,6 @@ def render_delegation(skills: list[dict[str, Any]], runtime: str = "claude") -> 
         f"{RUNTIMES[runtime]['delegation_unavailable']} Skill -> agent:",
     ]
     lines.extend(f"  - `{skill['name']}` -> `{skill['execution']['agent']}`." for skill in delegated)
-    lines.extend(f"  - {gate['note']}" for gate in (primary_gate(skill, runtime) for skill in delegated) if gate)
     lines.append("- All other skills run in the main session.")
     return "\n".join(lines)
 
@@ -1172,20 +1150,13 @@ def render_delegation_boundary(skill: dict[str, Any], runtime: str = "claude") -
     config = RUNTIMES[runtime]
     editing = ", ".join(f"`{tool}`" for tool in config["editing_tools"])
     check = config["profile_check"].format(agent=agent, editing=editing, name=name)
-    gate = primary_gate(skill, runtime)
-    if gate:
-        intro = f"`{name}` runs the {gate['label']} gate first, from the main session as the Steps direct; it runs in the `{agent}` subagent only when that gate is unavailable or the user chooses it after a refused or void run."
-        main_line = f"- Main session: reading this file prepares both paths. The {gate['label']} gate is not your own review, and the Steps say when it counts as unavailable or when the user may choose the subagent. Only then gather the parent-owned evidence below and {check}. Do not do this skill's work with your own tools, even for a quick, small, or single-lookup request. If the subagent is unavailable or fails, or its result notes an unknown agent type or `general-purpose` fallback (discard that result), report the gap and ask the user; never fall back to self-execution. Evaluate the returned result before any user-facing or worktree action."
-    else:
-        intro = f"`{name}` runs only in the `{agent}` subagent."
-        main_line = f"- Main session: reading this file prepares the handoff; it never authorizes running the steps below yourself. Gather the parent-owned evidence and {check}. Do not do this skill's work with your own tools, even for a quick, small, or single-lookup request. If the subagent is unavailable or fails, or its result notes an unknown agent type or `general-purpose` fallback (discard that result), report the gap and ask the user; never fall back to self-execution. Evaluate the returned result before any user-facing or worktree action."
     lines = [
         DELEGATION_BOUNDARY_HEADING,
         "",
-        intro,
+        f"`{name}` runs only in the `{agent}` subagent.",
         "",
-        main_line,
-        f"- `{agent}` child: execute the {'reviewer steps below only (never the ' + gate['label'] + ' gate)' if gate else 'steps below'} read-only, return this skill's Output format to the main session, and do not delegate again.",
+        f"- Main session: reading this file prepares the handoff; it never authorizes running the steps below yourself. Gather the parent-owned evidence and {check}. Do not do this skill's work with your own tools, even for a quick, small, or single-lookup request. If the subagent is unavailable or fails, or its result notes an unknown agent type or `general-purpose` fallback (discard that result), report the gap and ask the user; never fall back to self-execution. Evaluate the returned result before any user-facing or worktree action.",
+        f"- `{agent}` child: execute the steps below read-only, return this skill's Output format to the main session, and do not delegate again.",
     ]
     handoff = skill.get("handoff", [])
     if handoff:
@@ -1389,10 +1360,6 @@ def render_hooks() -> dict[str, Any]:
             {
                 "matcher": "Read|Edit|Write|NotebookEdit|Grep|Glob",
                 "hooks": [{"type": "command", "command": hook_command("b-path-guard.mjs"), "onFailure": "block"}],
-            },
-            {
-                "matcher": "Bash",
-                "hooks": [{"type": "command", "command": hook_command("b-codex-guard.mjs")}],
             },
             {
                 # Permission rules match tool names only, so the alexandria argument of the auto-allowed
@@ -2394,11 +2361,8 @@ def validate_regressions(
         has_boundary = f"\n{DELEGATION_BOUNDARY_HEADING}\n" in rendered
         if skill["execution"]["mode"] == "subagent":
             agent_name = skill["execution"]["agent"]
-            gate = primary_gate(skill, "claude")
             required = (
-                f"`{skill['name']}` runs the {gate['label']} gate first, from the main session as the Steps direct;"
-                if gate
-                else f"`{skill['name']}` runs only in the `{agent_name}` subagent.",
+                f"`{skill['name']}` runs only in the `{agent_name}` subagent.",
                 "even for a quick, small, or single-lookup request",
                 "never fall back to self-execution",
                 "$ARGUMENTS",

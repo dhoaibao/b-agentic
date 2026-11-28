@@ -1,6 +1,7 @@
 # ADR-021: Codex review gate without a per-repository approval
 
-- Status: Accepted
+- Status: Superseded
+- Superseded by: [ADR-043](ADR-043-remove-codex-review-gate.md); the Codex files named below were removed
 - Date: 2026-11-17
 - Supersedes: ADR-007 in part (the per-repository Codex approval and the approval question); ADR-001 in part (the Codex approval passages under "Safety and approval design"); ADR-009 in part (the Codex consent in the approval round); ADR-012 in part (the quick-run consent `codex: reviewer`)
 
@@ -23,7 +24,7 @@ friction without adding protection.
 ## Decision
 
 - There is no per-repository approval for Codex. A repository that passes the secret
-  checks goes to Codex (OpenAI) with no question. The guard ([`claude/hooks/b-codex-guard.mjs`](../../claude/hooks/b-codex-guard.mjs)) loses `--approve`,
+  checks goes to Codex (OpenAI) with no question. The guard hook loses `--approve`,
   `--revoke`, the approval store helpers, the `B_AGENTIC_STATE_DIR` override, the
   approval reason, and the Bash-hook `ask` tripwire for the approval. `--approve` and
   `--revoke` are now unknown arguments (exit 2).
@@ -62,9 +63,7 @@ friction without adding protection.
   `next` hints name the flag. Runs recorded before this ADR load with an empty gate.
 - Running `install.sh` is required before the installed kernel, guard, and state CLI change.
 
-Evidence: [`claude/hooks/b-codex-guard.mjs`](../../claude/hooks/b-codex-guard.mjs),
-[`claude/bin/b-codex-review.mjs`](../../claude/bin/b-codex-review.mjs),
-[`claude/bin/b-state-record.mjs`](../../claude/bin/b-state-record.mjs),
+Evidence: [`claude/bin/b-state-record.mjs`](../../claude/bin/b-state-record.mjs),
 [`skills/b-review/prompt.md`](../../skills/b-review/prompt.md),
 [`skills/b-flow/prompt.md`](../../skills/b-flow/prompt.md), and
 [`tests/hooks/hooks-probe.sh`](../../tests/hooks/hooks-probe.sh).

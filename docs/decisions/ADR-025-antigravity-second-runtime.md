@@ -228,7 +228,7 @@ Gemini-class models following the long skills.
 Evidence: [`claude/hooks/b-path-guard.mjs`](../../claude/hooks/b-path-guard.mjs),
 [`claude/hooks/b-verify-gate.mjs`](../../claude/hooks/b-verify-gate.mjs),
 [`claude/bin/b-state-store.mjs`](../../claude/bin/b-state-store.mjs),
-[`claude/bin/b-codex-review.mjs`](../../claude/bin/b-codex-review.mjs), and
+the former Codex review wrapper, and
 [`references/mcp_operations.yaml`](../../references/mcp_operations.yaml).
 
 - Installer decisions (run 3): `agy` Auto mode needs a terminal sandbox that some hosts lack (Ubuntu with

@@ -11,7 +11,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SETTINGS_HOOKS = (
     "b-path-guard.mjs",
-    "b-codex-guard.mjs",
     "b-alexandria-guard.mjs",
     "b-verify-gate.mjs",
     "b-spec-context.mjs",
@@ -23,8 +22,6 @@ BUN_PREFIX = 'exec bun --no-env-file --config=/dev/null "${0%/*}/'
 WRAPPER_LINES = {
     "b-state": BUN_PREFIX + 'b-state.mjs" "$@"',
     "b-snapshot": BUN_PREFIX + 'b-candidate-snapshot.mjs" "$@"',
-    "b-codex-review": BUN_PREFIX + 'b-codex-review.mjs" "$@"',
-    "b-codex-guard": BUN_PREFIX + '../hooks/b-codex-guard.mjs" "$@"',
     "b-run": 'exec python3 -I -B "${0%/*}/b_run.py" "$@"',
 }
 
@@ -115,7 +112,7 @@ def main() -> int:
             errors.append(f"claude/hooks/{script}: missing hook script")
         if not any(command.endswith(f'/{script}"') for command in commands):
             errors.append(f"claude/configs/settings.template.json: no hook runs {script}")
-    for script in ("b-candidate-snapshot.mjs", "b-protected.mjs", "b-codex-verdict.mjs", "b-codex-review.mjs"):
+    for script in ("b-candidate-snapshot.mjs", "b-protected.mjs"):
         if not (ROOT / "claude" / "bin" / script).is_file():
             errors.append(f"claude/bin/{script}: missing CLI")
     for name, line in WRAPPER_LINES.items():

@@ -391,7 +391,7 @@ function validate(state) {
   }
   if (state.review.verdict && !REVIEW_VERDICTS.includes(state.review.verdict))
     fail("review.verdict");
-  // The gate that ran and, for the subagent, why Codex was not used.
+  // The gate that ran and, for the reviewer, why; a legacy codex gate has no reason.
   if (
     !["", ...REVIEW_GATES].includes(state.review.gate) ||
     typeof state.review.gate_reason !== "string" ||

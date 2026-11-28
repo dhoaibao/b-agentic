@@ -28,7 +28,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.4.4"
-      # Node stays for the Codex plugin's own script (the hooks probe fakes it).
+      # Node stays for the Pi guard cases (tests/pi/guard-cases.mjs).
       - uses: actions/setup-node@v7
         with:
           node-version: "22"

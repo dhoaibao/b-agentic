@@ -459,11 +459,6 @@
       "name": "b-review",
       "execution": {"mode": "subagent", "agent": "b-reviewer"},
       "contract": {"role": "phase", "phases": ["review"], "evidence": "the round's findings in `followups.md`, then the verdict and gate (`b-state.mjs record review --gate`)", "parallel_safe": true},
-      "primary_gate": {
-        "runtimes": ["claude"],
-        "label": "Codex",
-        "note": "`b-review` first runs Codex (openai/codex-plugin-cc) through `b-codex-review` from the main session; `b-reviewer` runs when that wrapper exits 4 (Codex unavailable) or by the user's choice after a refused or void run."
-      },
       "handoff": [
         "baseline (branch, HEAD, ahead/behind, git status) and the review target: the working tree, or a base ref the main session resolved to a commit id",
         "the review round number (1 for a first review; it prefixes finding IDs), acceptance criteria, fresh required-check results, the kernel risk triggers that apply, and the exact candidate paths",
