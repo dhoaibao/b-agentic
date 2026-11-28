@@ -281,10 +281,37 @@ export function render(
   return parts.join("   ");
 }
 
+// Stdin may be non-blocking with no data yet (EAGAIN), so the read retries,
+// sleeping, until a deadline; any other read error or the deadline throws. The
+// probe keeps this reader identical across the hooks and the status line.
+const STDIN_DEADLINE_MS = 5000;
+function readStdin() {
+  const chunks = [];
+  const buffer = Buffer.alloc(65536);
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  const deadline = performance.now() + STDIN_DEADLINE_MS;
+  for (;;) {
+    let length;
+    try {
+      length = readSync(0, buffer, 0, buffer.length, null);
+    } catch (error) {
+      if (error?.code === "EOF") break;
+      if (error?.code !== "EAGAIN" || performance.now() >= deadline) {
+        throw error;
+      }
+      Atomics.wait(pause, 0, 0, 10);
+      continue;
+    }
+    if (length === 0) break;
+    chunks.push(Buffer.from(buffer.subarray(0, length)));
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 function main() {
   let input;
   try {
-    input = JSON.parse(readFileSync(0, "utf8"));
+    input = JSON.parse(readStdin());
   } catch {
     return;
   }

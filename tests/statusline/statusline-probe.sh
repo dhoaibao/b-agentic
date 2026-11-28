@@ -204,6 +204,54 @@ grep -Eq 'run done|plan on disk|context high' <<<"$(hint_line hint-huge 900000 9
 [ "$(printf '{"model":{"display_name":"Sonnet"}}' | "${js[@]}" "$cli" | plain)" = "Sonnet" ] || fail "model only"
 [ -z "$(printf 'not json' | "${js[@]}" "$cli")" ] || fail "invalid input must print nothing"
 
+# Non-blocking stdin that is late still gets the same line; stdin that is never
+# written ends silently at the deadline, without spinning.
+python3 -I - "$work/full.json" "${js[@]}" "$cli" <<'PY' || fail "the status line must read non-blocking stdin under a deadline"
+import os, pathlib, re, resource, subprocess, sys, time
+
+payload, argv = pathlib.Path(sys.argv[1]).read_bytes(), sys.argv[2:]
+
+
+def start():
+    read_end, write_end = os.pipe()
+    os.set_blocking(read_end, False)
+    line = subprocess.Popen(argv, stdin=read_end, stdout=subprocess.PIPE)
+    os.close(read_end)
+    return line, write_end
+
+
+def cpu():
+    usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return usage.ru_utime + usage.ru_stime
+
+
+# The time to reset counts down between runs, so it is masked before comparing.
+def stable(out):
+    return re.sub(rb"\d+[dhm]( \d+[hm])?", b"T", out)
+
+
+expected = subprocess.run(argv, input=payload, stdout=subprocess.PIPE, check=True).stdout
+before = cpu()
+line, write_end = start()
+time.sleep(0.5)
+os.write(write_end, payload)
+os.close(write_end)
+out, _ = line.communicate(timeout=15)
+spent = cpu() - before
+if line.returncode != 0 or not out.strip() or stable(out) != stable(expected) or spent >= 0.8:
+    sys.exit(f"late: exit {line.returncode}, cpu {spent:.2f}s, stdout {out!r}")
+
+before = cpu()
+began = time.monotonic()
+line, write_end = start()
+out, _ = line.communicate(timeout=15)
+waited = time.monotonic() - began
+os.close(write_end)
+spent = cpu() - before
+if line.returncode != 0 or out or not 4 <= waited < 12 or spent >= 0.8:
+    sys.exit(f"never written: exit {line.returncode}, after {waited:.1f}s, cpu {spent:.2f}s, stdout {out!r}")
+PY
+
 # A reader never writes: the run leaves the work directory unchanged.
 before=$(find "$work" -type f | sort | xargs sha256sum)
 "${js[@]}" "$cli" <"$work/full.json" >/dev/null

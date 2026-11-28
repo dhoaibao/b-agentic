@@ -7,8 +7,8 @@
 // `Status: approved` line (at most 5, newest first, 2000 characters). It never
 // injects file content, never writes, creates or follows symlinks, and skips
 // likely-secret names. With no specs folder, no approved spec, another event or
-// source, malformed input, or any error it prints nothing and exits 0, so it
-// can never wedge a session.
+// source, malformed input, input it cannot read before its deadline, or any
+// error it prints nothing and exits 0, so it can never wedge a session.
 //
 // Contract: stdin is the hook JSON; stdout is the JSON
 // `{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"..."}}`
@@ -27,7 +27,6 @@ import {
   lstatSync,
   openSync,
   readdirSync,
-  readFileSync,
   readSync,
   realpathSync,
 } from "node:fs";
@@ -129,10 +128,37 @@ export function buildContext(specs) {
   return `${intro}${list}${tail}${outro}`.slice(0, MAX_CHARS);
 }
 
+// Stdin may be non-blocking with no data yet (EAGAIN), so the read retries,
+// sleeping, until a deadline; any other read error or the deadline throws. The
+// probe keeps this reader identical across the hooks and the status line.
+const STDIN_DEADLINE_MS = 5000;
+function readStdin() {
+  const chunks = [];
+  const buffer = Buffer.alloc(65536);
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  const deadline = performance.now() + STDIN_DEADLINE_MS;
+  for (;;) {
+    let length;
+    try {
+      length = readSync(0, buffer, 0, buffer.length, null);
+    } catch (error) {
+      if (error?.code === "EOF") break;
+      if (error?.code !== "EAGAIN" || performance.now() >= deadline) {
+        throw error;
+      }
+      Atomics.wait(pause, 0, 0, 10);
+      continue;
+    }
+    if (length === 0) break;
+    chunks.push(Buffer.from(buffer.subarray(0, length)));
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 function main() {
   let event;
   try {
-    event = JSON.parse(readFileSync(0, "utf8"));
+    event = JSON.parse(readStdin());
   } catch {
     return 0;
   }

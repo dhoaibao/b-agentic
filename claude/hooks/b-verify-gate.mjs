@@ -11,7 +11,8 @@
 // Wired as a PostToolUse hook (Edit|Write|NotebookEdit|Bash) that tracks the
 // state and a Stop hook that emits the reminder. Contract: stdin is the hook
 // JSON; exit 2 with a stderr reason blocks the stop, any other exit lets it
-// finish. It fails open on malformed input and unreadable state.
+// finish. It fails open on malformed input, input it cannot read before its
+// deadline, and unreadable state.
 //
 // B_AGENTIC_GATE_MODE selects `enforce` (default), `observe` (log what would
 // have been blocked, never block), or `off` (do nothing). Decisions are logged
@@ -24,6 +25,7 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  readSync,
   realpathSync,
   rmSync,
   writeSync,
@@ -381,10 +383,37 @@ export function handle(event) {
   return { code: 0 };
 }
 
+// Stdin may be non-blocking with no data yet (EAGAIN), so the read retries,
+// sleeping, until a deadline; any other read error or the deadline throws. The
+// probe keeps this reader identical across the hooks and the status line.
+const STDIN_DEADLINE_MS = 5000;
+function readStdin() {
+  const chunks = [];
+  const buffer = Buffer.alloc(65536);
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  const deadline = performance.now() + STDIN_DEADLINE_MS;
+  for (;;) {
+    let length;
+    try {
+      length = readSync(0, buffer, 0, buffer.length, null);
+    } catch (error) {
+      if (error?.code === "EOF") break;
+      if (error?.code !== "EAGAIN" || performance.now() >= deadline) {
+        throw error;
+      }
+      Atomics.wait(pause, 0, 0, 10);
+      continue;
+    }
+    if (length === 0) break;
+    chunks.push(Buffer.from(buffer.subarray(0, length)));
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 function main() {
   let event;
   try {
-    event = JSON.parse(readFileSync(0, "utf8"));
+    event = JSON.parse(readStdin());
   } catch {
     return 0;
   }

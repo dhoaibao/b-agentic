@@ -5,10 +5,10 @@
 // cannot match an argument. This hook asks the user when that argument is present and is silent otherwise.
 //
 // Contract: stdin is the hook JSON; stdout carries a permissionDecision "ask" and exit is 0. The registered
-// hook sets `onFailure: "block"`, so a crash or timeout blocks the call, and input it cannot parse asks.
-// It reads only the tool name and whether the key exists, and prints a fixed reason, never the tool input,
-// which can hold private queries.
-import { readFileSync, realpathSync } from "node:fs";
+// hook sets `onFailure: "block"`, so a crash or timeout blocks the call, and input it cannot parse, or cannot
+// read before its deadline, asks. It reads only the tool name and whether the key exists, and prints a fixed
+// reason, never the tool input, which can hold private queries.
+import { readSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 export const GUARDED_TOOL = "mcp__firecrawl__firecrawl_scrape";
@@ -25,10 +25,37 @@ export function needsAsk(event) {
   return Object.hasOwn(input, "alexandria") && input.alexandria != null;
 }
 
+// Stdin may be non-blocking with no data yet (EAGAIN), so the read retries,
+// sleeping, until a deadline; any other read error or the deadline throws. The
+// probe keeps this reader identical across the hooks and the status line.
+const STDIN_DEADLINE_MS = 5000;
+function readStdin() {
+  const chunks = [];
+  const buffer = Buffer.alloc(65536);
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  const deadline = performance.now() + STDIN_DEADLINE_MS;
+  for (;;) {
+    let length;
+    try {
+      length = readSync(0, buffer, 0, buffer.length, null);
+    } catch (error) {
+      if (error?.code === "EOF") break;
+      if (error?.code !== "EAGAIN" || performance.now() >= deadline) {
+        throw error;
+      }
+      Atomics.wait(pause, 0, 0, 10);
+      continue;
+    }
+    if (length === 0) break;
+    chunks.push(Buffer.from(buffer.subarray(0, length)));
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 function main() {
   let event;
   try {
-    event = JSON.parse(readFileSync(0, "utf8"));
+    event = JSON.parse(readStdin());
   } catch {
     event = null;
   }

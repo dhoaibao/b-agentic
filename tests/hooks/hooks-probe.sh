@@ -703,14 +703,14 @@ PY
 echo "hooks probe passed: run-context"
 
 # --- hook stdin ----------------------------------------------------------------
-# Non-blocking stdin that is late, split, or never written: the path guard judges
-# the whole payload or blocks, the Codex guard and run context fail open, and
-# every wait ends at the deadline without spinning.
-python3 -I - "$pathguard" "$codexguard" "$runctx" "${js[@]}" <<'PY' || fail "hooks must read non-blocking stdin under a deadline"
+# Non-blocking stdin that is late, split, or never written: each hook judges the
+# whole payload; at the deadline the path guard blocks, the Alexandria guard asks,
+# and the others fail open; every wait ends there without spinning.
+python3 -I - "$pathguard" "$codexguard" "$runctx" "$verifygate" "$specctx" "$alexguard" "$work/p1" "${js[@]}" <<'PY' || fail "hooks must read non-blocking stdin under a deadline"
 import json, os, resource, subprocess, sys, time
 
-pathguard, codexguard, runctx = sys.argv[1:4]
-js = sys.argv[4:]
+pathguard, codexguard, runctx, verifygate, specctx, alexguard, project = sys.argv[1:8]
+js = sys.argv[8:]
 failures = []
 
 
@@ -758,6 +758,42 @@ def late(label, script, tool_input, code, reason=b"", tool="Read", split=False):
         failures.append(f"{label}: delivered {delivered}, exit {got}, cpu {spent:.2f}s, stderr {err[:300]!r}")
 
 
+def delayed(label, script, event, code, out=b"", err=b"", split=False):
+    data = json.dumps(event).encode()
+    parts = [data[: len(data) // 2], data[len(data) // 2 :]] if split else [data]
+    before = cpu()
+    hook, write_end = start(script)
+    delivered = True
+    try:
+        for part in parts:
+            time.sleep(0.5)
+            os.write(write_end, part)
+    except BrokenPipeError:
+        delivered = False
+    os.close(write_end)
+    got, stdout, stderr = finish(hook)
+    spent = cpu() - before
+    wrong_out = out not in stdout if out else bool(stdout)
+    if not delivered or got != code or wrong_out or err not in stderr or spent >= 0.8:
+        failures.append(f"{label}: delivered {delivered}, exit {got}, cpu {spent:.2f}s, stdout {stdout[:300]!r}, stderr {stderr[:300]!r}")
+
+
+edit = {"hook_event_name": "PostToolUse", "tool_name": "Edit", "session_id": "late-stdin", "cwd": "/repo", "tool_input": {"file_path": "/repo/src/app.ts"}}
+delayed("verify gate, late Edit", verifygate, edit, 0)
+delayed("verify gate, late Stop after a late Edit", verifygate, {"hook_event_name": "Stop", "session_id": "late-stdin"}, 2, err=b"b-agentic verify gate")
+compact = {"hook_event_name": "SessionStart", "source": "compact", "cwd": project}
+delayed("spec context, late compact", specctx, compact, 0, out=b"docs/specs/export.md")
+delayed("spec context, split compact", specctx, compact, 0, out=b"docs/specs/export.md", split=True)
+
+
+def scrape(extra):
+    return {"tool_name": "mcp__firecrawl__firecrawl_scrape", "tool_input": dict({"url": "https://example.com"}, **extra)}
+
+
+delayed("alexandria guard, late plain scrape", alexguard, scrape({}), 0)
+delayed("alexandria guard, split plain scrape", alexguard, scrape({}), 0, split=True)
+delayed("alexandria guard, late alexandria scrape", alexguard, scrape({"alexandria": {}}), 0, out=b'"permissionDecision":"ask"')
+
 secret = {"file_path": "/nonexistent-dir/.env"}
 plain = {"file_path": "/repo/src/app.ts"}
 late("path guard, late secret Read", pathguard, secret, 2, b"likely-secret path")
@@ -787,8 +823,40 @@ spent = cpu() - before
 if spent >= 1.5:
     failures.append(f"never-written waits must be idle: cpu {spent:.2f}s")
 
+before = cpu()
+began = time.monotonic()
+waiting = [
+    ("verify gate", start(verifygate), b""),
+    ("spec context", start(specctx), b""),
+    ("alexandria guard", start(alexguard), b'"permissionDecision":"ask"'),
+]
+for label, (hook, write_end), expected in waiting:
+    got, out, err = finish(hook)
+    waited = time.monotonic() - began
+    os.close(write_end)
+    wrong_out = expected not in out if expected else bool(out)
+    if got != 0 or wrong_out or err or not 4 <= waited < 12:
+        failures.append(f"{label}, never written: exit {got}, after {waited:.1f}s, stdout {out!r}, stderr {err[:300]!r}")
+spent = cpu() - before
+if spent >= 1.5:
+    failures.append(f"never-written waits must be idle: cpu {spent:.2f}s")
+
 if failures:
     sys.exit("\n".join(failures))
+PY
+# The hooks and the status line each carry their own copy of the reader, so the copies must not drift.
+python3 -I - "$root"/claude/hooks/b-{path-guard,codex-guard,run-context,verify-gate,spec-context,alexandria-guard}.mjs "$root/claude/bin/b-statusline.mjs" <<'PY' || fail "every stdin reader copy must be identical"
+import pathlib, re, sys
+
+reader = re.compile(r"^const STDIN_DEADLINE_MS = .*?^function readStdin\(\) \{.*?^\}$", re.M | re.S)
+copies = {}
+for name in sys.argv[1:]:
+    found = reader.findall(pathlib.Path(name).read_text())
+    if len(found) != 1 or "readFileSync(0" in pathlib.Path(name).read_text():
+        sys.exit(f"{name}: expected one stdin reader and no direct stdin read")
+    copies.setdefault(found[0], []).append(name)
+if len(copies) != 1:
+    sys.exit("stdin readers differ: " + " | ".join(", ".join(names) for names in copies.values()))
 PY
 echo "hooks probe passed: hook-stdin"
 
