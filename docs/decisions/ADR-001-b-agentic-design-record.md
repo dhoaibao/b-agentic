@@ -329,10 +329,11 @@ user's decision because browser testing is prompt-heavy; `browser_tabs` `new`
 and `browser_navigate` can reach any URL, and `browser_evaluate` runs page-context
 JavaScript. `browser_file_upload`, `browser_drop`, and `browser_run_code_unsafe`
 stay `external-mutation` because they read local files or run MCP-side code.
-The auto-allowed Playwright reads and `browser_take_screenshot` accept a `filename`
-that the MCP writes inside the workspace, which no permission rule or hook
-sees; b-browser forbids that argument (screenshots only under the approved
-evidence root), and the prompt-only enforcement is an accepted residual risk.
+The auto-allowed Playwright reads, `browser_evaluate`, and `browser_take_screenshot`
+accept a `filename` that the MCP writes inside the workspace, which no permission rule
+or hook sees; b-browser forbids that argument on every auto-allowed tool that accepts
+it (screenshots only under the approved evidence root), and the prompt-only
+enforcement is an accepted residual risk.
 Unrestricted navigation also reaches localhost and intranet services, and a
 prompt-injected page could steer the auto-allowed click, type, and evaluate
 tools there; the isolated headless profile limits stored-credential exposure,
