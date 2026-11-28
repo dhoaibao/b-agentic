@@ -2,9 +2,12 @@
 
 - Status: Accepted
 - Date: 2026-11-28
-- Supersedes: [ADR-016](ADR-016-parallel-worker-steps.md), and
+- Supersedes: [ADR-016](ADR-016-parallel-worker-steps.md);
   [ADR-031](ADR-031-pi-worker-steps.md) in part (parallel worker steps and their
-  worktrees on Pi)
+  worktrees on Pi);
+  [ADR-032](ADR-032-equal-runtimes-three-tier-support.md) in part (`parallel_steps` as
+  a main-flow feature); and [ADR-039](ADR-039-run-time-budget-stop.md) in part (the
+  time stop's wait for a run worktree)
 
 ## Context
 

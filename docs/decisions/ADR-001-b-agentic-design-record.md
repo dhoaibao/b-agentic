@@ -23,7 +23,7 @@ non-goal under Consequences, the single-runtime statement in Context, and the
 Pi as an opt-in second runtime that installs under `~/.pi/agent`. The passages
 below describe the default Claude Code runtime; ADR-011 recorded the Pi one, and
 [ADR-019](ADR-019-opencode-second-runtime.md) replaced Pi with OpenCode (`~/.config/opencode`).
-[ADR-020](ADR-020-claude-code-only-again.md) then removed OpenCode, and [ADR-027](ADR-027-antigravity-runtime-removed.md) removed Antigravity. [ADR-030](ADR-030-pi-runtime-rendered-at-install.md) (with worker and parallel worktree steps in [ADR-031](ADR-031-pi-worker-steps.md)) restored Pi rendered at install time under `~/.pi/agent`, and [ADR-032](ADR-032-equal-runtimes-three-tier-support.md) elevates Claude Code and Pi to equal main-flow runtimes under the three-tier feature model while keeping Claude Code as the default install; the passages below describe the default Claude Code runtime.
+[ADR-020](ADR-020-claude-code-only-again.md) then removed OpenCode, and [ADR-027](ADR-027-antigravity-runtime-removed.md) removed Antigravity. [ADR-030](ADR-030-pi-runtime-rendered-at-install.md) (with worker steps in [ADR-031](ADR-031-pi-worker-steps.md); [ADR-042](ADR-042-remove-parallel-worker-steps.md) later removed parallel worker steps on both runtimes) restored Pi rendered at install time under `~/.pi/agent`, and [ADR-032](ADR-032-equal-runtimes-three-tier-support.md) elevates Claude Code and Pi to equal main-flow runtimes under the three-tier feature model while keeping Claude Code as the default install; the passages below describe the default Claude Code runtime.
 
 Superseded in part by [ADR-002](ADR-002-dual-runtime-support.md): the
 single-runtime statement in Context, the `~/.claude`-only boundary under

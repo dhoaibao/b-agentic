@@ -3,6 +3,8 @@
 - Status: Accepted
 - Date: 2026-11-27
 - Supersedes: none; refines [ADR-009](ADR-009-b-flow-automatic-run.md) (the bounds of a run) and [ADR-035](ADR-035-local-run-stats.md) (the stored fields)
+- Superseded in part by [ADR-042](ADR-042-remove-parallel-worker-steps.md): the time
+  stop no longer waits for a worktree of the run, and no longer reads the worktree list.
 
 ## Context
 

@@ -77,7 +77,7 @@ and changed-code review to read-only subagents, and may hand approved `b-flow`
 configuration, or workflow policy is frozen as a fingerprinted candidate (`b-snapshot`) and
 reviewed independently; the main session recomputes the fingerprint afterward
 and voids the review if the candidate moved. On Claude Code that reviewer is
-Codex, run through a wrapper (`b-codex-guard`) that checks for secrets
+Codex, run through a wrapper (`b-codex-review`) that checks for secrets
 before anything is sent to OpenAI, falling back to the read-only `b-reviewer`
 subagent in a fresh context when Codex is unavailable. On Pi the review gate is
 `b-reviewer`.
