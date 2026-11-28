@@ -8,6 +8,8 @@
 #   ./install.sh --statusline-only                        install only the Claude Code status line (a later
 #                                                         full install upgrades it; --uninstall removes it)
 #   ./install.sh --update                                 fast-forward the checkout, then sync
+#   ./install.sh --update --ref=TAG                       fetch, check out a tag, branch, or commit, then sync
+#                                                         (B_AGENTIC_REF=TAG is the same as --ref=TAG)
 #   ./install.sh --uninstall                              remove what the manifest recorded
 #   ./install.sh --runtime=pi [--dry-run] [--force] [-y]  install, sync, or (--uninstall) remove the Pi runtime
 #                                                         under ~/.pi/agent (ADR-030); npm packages stay Pi-managed
@@ -17,6 +19,8 @@
 #
 # From a checkout the script installs that checkout. When piped, it clones the
 # source to B_AGENTIC_DIR (default ~/.b-agentic-claude, never ~/.b-agentic) first.
+# A requested ref or --update is applied or refused, never ignored: both are refused with --uninstall
+# and in a source that is not a git checkout, and a ref also needs --update unless the source is B_AGENTIC_DIR.
 # --dry-run changes nothing, including the clone and the fetch. Unless you accept an interactive [y/N] prompt after
 # sync (skipped under -y, --dry-run, --uninstall, --statusline-only, non-terminal stdout, or no /dev/tty), the script
 # runs no vendor installers. A Claude Code sync touches only ~/.claude and ~/.claude.json, and never anything under
@@ -44,6 +48,8 @@ REPO_URL="${B_AGENTIC_REPO:-https://github.com/dhoaibao/b-agentic.git}"
 CLONE_DIR="${B_AGENTIC_DIR:-$HOME/.b-agentic-claude}"
 REF="${B_AGENTIC_REF:-}"
 UPDATE=0
+# UPDATE_FLAG is set only by a typed --update; a piped run against an existing clone sets UPDATE by itself.
+UPDATE_FLAG=0
 DRY_RUN=0
 UNINSTALL=0
 YES=0
@@ -66,7 +72,7 @@ note() {
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --update) UPDATE=1 ;;
+    --update) UPDATE=1; UPDATE_FLAG=1 ;;
     --dry-run) DRY_RUN=1; PASSTHROUGH+=("$1") ;;
     --uninstall) UNINSTALL=1; PASSTHROUGH+=("$1") ;;
     -y|--yes) YES=1; PASSTHROUGH+=("$1") ;;
@@ -165,6 +171,28 @@ else
     if [ "$DRY_RUN" -eq 1 ] || [ "$UNINSTALL" -eq 1 ]; then
       die "no b-agentic source checkout at $SOURCE_DIR; --dry-run and --uninstall do not clone"
     fi
+    # With a ref or --update, clone only into a path that does not exist yet, rather than guess
+    # whether git can use what is there. The entry checked is the one the path names: trailing
+    # slashes dropped, the parents resolved as the filesystem does, the last name not followed.
+    if [ -n "$REF" ] || [ "$UPDATE_FLAG" -eq 1 ]; then
+      python3 -I - "$SOURCE_DIR" <<'PY' || die "--update, --ref, or B_AGENTIC_REF without an existing clone needs a destination that does not exist yet, and $SOURCE_DIR does; choose another B_AGENTIC_DIR, or run without them"
+import os
+import sys
+
+path = sys.argv[1]
+while True:
+    trimmed = path.rstrip("/").removesuffix("/.")
+    if trimmed == path:
+        break
+    path = trimmed
+head, name = os.path.split(path)
+if name in ("", ".", ".."):
+    raise SystemExit(1)
+# realpath follows a symlink before applying "..", and collapses a missing parent's "..",
+# which is what the path means once mkdir -p has made that parent.
+raise SystemExit(os.path.lexists(os.path.join(os.path.realpath(head or "."), name)))
+PY
+    fi
     note "Cloning source: $REPO_URL -> $SOURCE_DIR"
     mkdir -p "$(dirname "$SOURCE_DIR")"
     sgit clone --quiet -- "$REPO_URL" "$SOURCE_DIR"
@@ -176,6 +204,17 @@ else
 fi
 
 refuse_protected_dir "$SOURCE_DIR"
+
+# Refuse, before any git call or write, a ref or --update that the block below would not apply.
+if [ -n "$REF" ] || [ "$UPDATE_FLAG" -eq 1 ]; then
+  requested="--update"
+  [ -z "$REF" ] || requested="--ref or B_AGENTIC_REF"
+  [ "$UNINSTALL" -eq 0 ] || die "$requested has no effect with --uninstall; run --uninstall without it"
+  [ -e "$SOURCE_DIR/.git" ] || die "$requested needs a git checkout, and $SOURCE_DIR is not one; run without it"
+  if [ "$UPDATE" -eq 0 ] && [ "$SOURCE_DIR" != "$CLONE_DIR" ]; then
+    die "--ref or B_AGENTIC_REF from a local checkout needs --update, which fetches and checks out the ref; add --update, or run without the ref"
+  fi
+fi
 
 if [ -e "$SOURCE_DIR/.git" ] && [ "$UNINSTALL" -eq 0 ]; then
   if [ "$UPDATE" -eq 1 ] || { [ -n "$REF" ] && [ "$SOURCE_DIR" = "$CLONE_DIR" ]; }; then

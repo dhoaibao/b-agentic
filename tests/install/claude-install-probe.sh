@@ -1002,6 +1002,144 @@ piped "$home" --update --dry-run; expect_ok "piped update dry-run"
 [ "$(git -C "$clone" rev-parse HEAD)" = "$head_before" ] || fail "an update dry-run advanced the checkout"
 piped "$home" --update; expect_ok "piped update"
 [ -f "$clone/NEXT.md" ] || fail "an update did not fast-forward the checkout"
+# --- bootstrap: a requested ref or --update is applied or refused, never ignored ------------------
+home=$(fresh_home bootstrap-ref)
+untouched=$(tree "$home")
+refused_ref() { # <label> <expected message part>: the last run was refused and HOME is unchanged
+  expect_refused "$1"
+  grep -Fq -- "$2" <<<"$err" || fail "$1: unexpected message: $err"
+  [ "$untouched" = "$(tree "$home")" ] && [ ! -e "$home/.claude" ] || fail "$1 wrote under HOME"
+}
+# A clone of the probe source stands for a local checkout that is not B_AGENTIC_DIR; its origin is
+# then broken, so a refusal that still ran a fetch would fail with another message.
+localsrc="$work/localsrc"
+git clone -q "$srcrepo" "$localsrc"
+git -C "$localsrc" remote set-url origin "$work/no-such-origin"
+local_run() { # <env assignment or -> [args...]
+  local assign=$1
+  shift
+  [ "$assign" != - ] || assign=B_AGENTIC_REF=
+  rc=0
+  out=$(env -u CLAUDE_CONFIG_DIR HOME="$home" B_AGENTIC_DIR="$work/unused-clone" "$assign" bash "$localsrc/install.sh" "$@" 2>"$work/stderr") || rc=$?
+  err=$(cat "$work/stderr")
+}
+local_head=$(git -C "$localsrc" rev-parse HEAD)
+local_run - --ref=main; refused_ref "a local ref without --update" "needs --update"
+local_run - --dry-run --ref=main; refused_ref "a local dry-run ref without --update" "needs --update"
+local_run - --statusline-only --ref=main; refused_ref "a local status line ref without --update" "needs --update"
+local_run B_AGENTIC_REF=main; refused_ref "a local B_AGENTIC_REF without --update" "needs --update"
+local_run - --uninstall --ref=main; refused_ref "a ref with --uninstall" "no effect with --uninstall"
+local_run - --uninstall --update; refused_ref "--update with --uninstall" "--update has no effect with --uninstall"
+local_run - --dry-run --update --ref=main; expect_ok "a local update dry-run with a ref"
+grep -Fq "would update the source checkout: $localsrc to main" <<<"$out" || fail "a local update dry-run must name the ref: $out"
+[ "$local_head" = "$(git -C "$localsrc" rev-parse HEAD)" ] || fail "a refused or dry run moved the checkout"
+rm -rf "$localsrc/.git"
+local_run - --ref=main; refused_ref "a ref in a source without .git" "needs a git checkout"
+local_run - --update; refused_ref "--update in a source without .git" "--update needs a git checkout"
+local_run - --dry-run; expect_ok "a plain dry-run from a source without .git"
+# Live ref installs: the tag lives on a side branch and changes one managed skill, so the
+# installed content, not only the checkout commit, shows that the requested ref was synced.
+clone_branch=$(git -C "$clone" symbolic-ref --short HEAD)
+src_branch=$(git -C "$srcrepo" symbolic-ref --short HEAD)
+git -C "$srcrepo" checkout -q -b probe-side
+printf '\nprobe-ref-marker\n' >>"$srcrepo/skills/b-plan/SKILL.md"
+git -C "$srcrepo" -c user.email=probe@example.invalid -c user.name=probe commit -qam marked
+git -C "$srcrepo" tag probe-ref
+git -C "$srcrepo" checkout -q "$src_branch"
+marked=$(git -C "$srcrepo" rev-parse probe-ref)
+synced_ref() { # <label> <checkout> <home>: the last run checked out the tag and installed its content
+  expect_ok "$1"
+  [ "$(git -C "$2" rev-parse HEAD)" = "$marked" ] || fail "$1 did not check out the ref"
+  grep -Fq probe-ref-marker "$3/.claude/skills/b-plan/SKILL.md" || fail "$1 did not sync the content of the ref"
+}
+checkout_run() { # <home> <checkout used as B_AGENTIC_DIR or not> <script dir> [args...]
+  local home=$1 clone_dir=$2 dir=$3
+  shift 3
+  rc=0
+  out=$(env -u CLAUDE_CONFIG_DIR HOME="$home" B_AGENTIC_DIR="$clone_dir" B_AGENTIC_REF= bash "$dir/install.sh" "$@" 2>"$work/stderr") || rc=$?
+  err=$(cat "$work/stderr")
+}
+livesrc="$work/livesrc"
+git clone -q "$srcrepo" "$livesrc"
+git -C "$livesrc" tag -d probe-ref >/dev/null
+livehome=$(fresh_home bootstrap-ref-local)
+checkout_run "$livehome" "$work/unused-clone" "$livesrc" --update --ref=probe-ref
+synced_ref "a local checkout with --update and a ref" "$livesrc" "$livehome"
+for flags in "" --update; do
+  clonedir="$work/clonedir$flags"
+  git clone -q "$srcrepo" "$clonedir"
+  git -C "$clonedir" tag -d probe-ref >/dev/null
+  livehome=$(fresh_home "bootstrap-ref-clonedir$flags")
+  checkout_run "$livehome" "$clonedir" "$clonedir" ${flags:+"$flags"} --ref=probe-ref
+  synced_ref "the clone directory with a ref ${flags:-alone}" "$clonedir" "$livehome"
+done
+livehome=$(fresh_home bootstrap-ref-fresh)
+keep_clone=$clone
+clone="$work/fresh-ref-clone"
+piped "$livehome" --ref=probe-ref
+synced_ref "a piped fresh clone with a ref" "$clone" "$livehome"
+clone=$keep_clone
+# Piped with no clone: a ref or --update needs a destination that does not exist yet, refused
+# before any git call. The shim records any call, so a refusal from git itself would fail here.
+shim="$work/gitshim"
+mkdir -p "$shim" "$work/occupied" "$work/newline-name" "$work/empty-dest"
+printf '#!/bin/sh\n: >"%s"\nexit 99\n' "$work/git-called" >"$shim/git"
+chmod +x "$shim/git"
+printf 'keep\n' >"$work/occupied/file"
+: >"$work/newline-name/"$'\n'
+printf 'keep\n' >"$work/plainfile"
+ln -s "$work/no-such-target" "$work/dangling"
+# alias/.. is physically $work/phys, not $work: only a lookup that follows the link finds these.
+mkdir -p "$work/phys/inner" "$work/alias-fresh"
+ln -s "$work/phys/inner" "$work/alias"
+ln -s "$work/no-such-target" "$work/phys/linked-dangling"
+livehome=$(fresh_home bootstrap-ref-occupied)
+occupied_before=$(tree "$livehome")
+keep_clone=$clone
+keep_path=$PATH
+PATH="$shim:$PATH"
+for clone in "$work/occupied" "$work/newline-name" "$work/empty-dest" "$work/empty-dest/" "$work/plainfile" \
+  "$work/dangling" "$work/dangling/" "$work/dangling//" "$work/dangling/." "$work/alias/../linked-dangling" \
+  "$work/alias/../linked-dangling/" "$work/nothere/../occupied" "$work/nothere/../dangling" "$work/nothere/.."; do
+  for flag in --ref=probe-ref --update; do
+    piped "$livehome" "$flag"
+    expect_refused "piped $flag into $clone"
+    grep -Fq "needs a destination that does not exist yet" <<<"$err" || fail "piped $flag into $clone: unexpected message: $err"
+  done
+done
+PATH=$keep_path
+clone=$keep_clone
+[ ! -e "$work/git-called" ] || fail "a refused piped run called git"
+[ ! -e "$work/nothere" ] || fail "a refused piped run created a parent folder"
+[ "$occupied_before" = "$(tree "$livehome")" ] && [ ! -e "$livehome/.claude" ] || fail "a refused piped run wrote under HOME"
+[ "$(ls -A "$work/occupied")" = file ] && [ -z "$(ls -A "$work/empty-dest")" ] && [ ! -e "$work/no-such-target" ] || fail "a refused piped run changed the destination"
+# The reverse case: the textual form of this path exists, the entry it names does not, so the run
+# reaches the clone. The shim stops it there; the later checkout check does not support such a path.
+livehome=$(fresh_home bootstrap-ref-alias)
+clone="$work/alias/../alias-fresh"
+PATH="$shim:$PATH"
+piped "$livehome" --ref=probe-ref
+PATH=$keep_path
+clone=$keep_clone
+[ -e "$work/git-called" ] || fail "a missing destination behind a symlink and .. was refused before the clone: $err"
+rm -f "$work/git-called"
+# Without a ref or --update an empty destination is still cloned into, as before.
+livehome=$(fresh_home bootstrap-empty)
+clone="$work/empty-dest"
+piped "$livehome"; expect_ok "a plain piped install into an empty destination"
+clone=$keep_clone
+# Piped: a ref alone is applied to the existing clone, and a plain uninstall still works although
+# the run turns the update setting on by itself.
+grep -Fq probe-ref-marker "$home/.claude/skills/b-plan/SKILL.md" 2>/dev/null && fail "the marker was installed before the ref was asked for"
+piped "$home" --ref=probe-ref
+synced_ref "a piped existing clone with a ref" "$clone" "$home"
+piped "$home" --uninstall --ref=probe-ref; expect_refused "piped uninstall with a ref"
+piped "$home" --uninstall --update; expect_refused "piped uninstall with --update"
+[ -f "$home/.claude/skills/b-plan/SKILL.md" ] || fail "a refused piped uninstall removed files"
+piped "$home" --uninstall; expect_ok "plain piped uninstall"
+[ ! -e "$home/.claude/skills/b-plan/SKILL.md" ] || fail "a plain piped uninstall left files"
+# The later cases update this clone again, which needs it back on its branch.
+git -C "$clone" checkout -q "$clone_branch"
 home=$(fresh_home bootstrap-pi)
 pi_before=$(tree "$home/.pi")
 rc=0

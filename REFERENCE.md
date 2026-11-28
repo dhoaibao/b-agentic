@@ -92,6 +92,14 @@ installers write their own binaries (outside `~/.claude`), and `rtk init -g
 - `--update` fast-forwards the checkout (`--ref=<tag-branch-or-commit>` checks
   out a ref) and then syncs. A plain run is already idempotent: unchanged
   inputs write nothing.
+- A requested ref (`--ref` or `B_AGENTIC_REF`) or `--update` is applied or refused
+  before any git call or write, never ignored. Both are refused with `--uninstall`
+  and in a source that is not a git checkout. A piped run with no existing clone also
+  refuses them when `B_AGENTIC_DIR` already exists in any form, an empty folder
+  included. From a local checkout other than
+  `B_AGENTIC_DIR`, a ref needs `--update`. A piped run updates its existing clone by
+  itself, so it takes a ref alone and a plain piped `--uninstall` still works. Unset
+  an exported `B_AGENTIC_REF` before a run that should not check it out.
 - `--force` replaces a managed file you modified, or a same-named file b-agentic
   did not install, after a backup. Without it such files are kept with a warning.
 - `--uninstall` removes only recorded, unmodified assets and entries and keeps
