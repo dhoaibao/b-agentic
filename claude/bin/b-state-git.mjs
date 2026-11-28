@@ -8,7 +8,6 @@ import {
   copyFileSync,
   fstatSync,
   lstatSync,
-  mkdirSync,
   mkdtempSync,
   openSync,
   readlinkSync,
@@ -231,23 +230,10 @@ export async function dirtyBaseline(root) {
 export async function worktreeTree(
   root,
   includeIgnored = [],
-  { between = async () => {}, hardened = false } = {},
+  { between = async () => {} } = {},
 ) {
   const dir = mkdtempSync(join(tmpdir(), "b-state-"));
   const env = { ...process.env, GIT_INDEX_FILE: join(dir, "index") };
-  // A worker's tree is built from files the worker may have written beside the
-  // configuration it can reach: no file system monitor and no repository hook
-  // (post-index-change runs on every index write) may run before the scope check.
-  if (hardened) {
-    mkdirSync(join(dir, "hooks"));
-    Object.assign(env, {
-      GIT_CONFIG_COUNT: "2",
-      GIT_CONFIG_KEY_0: "core.fsmonitor",
-      GIT_CONFIG_VALUE_0: "false",
-      GIT_CONFIG_KEY_1: "core.hooksPath",
-      GIT_CONFIG_VALUE_1: join(dir, "hooks"),
-    });
-  }
   const namesOf = (bytes) => bytes.toString("utf8").split("\0").filter(Boolean);
   const refuseProtected = (names) => {
     if (names.some((name) => isProtected(name))) {

@@ -66,9 +66,10 @@ because it had not been used for real work.
   main tree before you remove it with `git worktree remove`.
 - An unfinished run that listed parallel steps and has no such worktree continues with
   its worker steps one at a time.
-- Three items may now be unused and were kept because that was not established: the
-  `hardened` option of `worktreeTree`, the `b-run worker-profile` folder walk outside
-  the repository, and the Pi `subagent_launch` permission.
+- Two items may now be unused and were kept because that was not established: the
+  `b-run worker-profile` folder walk outside the repository, and the Pi
+  `subagent_launch` permission. The `hardened` option of `worktreeTree` was later found
+  to have no caller and was removed.
 
 Evidence: [`claude/bin/b-state.mjs`](../../claude/bin/b-state.mjs),
 [`claude/bin/b-state-record.mjs`](../../claude/bin/b-state-record.mjs),
