@@ -1,5 +1,6 @@
 // The record command of the b-state CLI: check, step, review, QA, criterion and commit results.
 // Imports the core, git, store and gates modules.
+import { randomBytes } from "node:crypto";
 import { isProtected } from "./b-candidate-snapshot.mjs";
 import {
   AC_ID,
@@ -22,6 +23,7 @@ import {
   artifactsOk,
   branchAllowed,
   CANDIDATE_MOVED,
+  captureReviewTree,
   captureStep,
   checksOwed,
   checksPass,
@@ -38,7 +40,12 @@ import {
   stepDelta,
   workerSteps,
 } from "./b-state-gates.mjs";
-import { gitOr, isAncestor } from "./b-state-git.mjs";
+import {
+  gitOr,
+  isAncestor,
+  reviewRefName,
+  writeReviewRef,
+} from "./b-state-git.mjs";
 import { saveState } from "./b-state-store.mjs";
 
 // `capture` is how a step's tree is captured; the probes replace it to change
@@ -226,6 +233,28 @@ export async function cmdRecord(
           `write this round's follow-ups with ${helperDir()}/b-run write followups first (ids R${round}-<n>)`,
         );
       }
+      // The reviewer's own report is kept too (ADR-044): without it nothing shows
+      // whether the main session dropped, demoted, or promoted a finding.
+      const reported = (art.artifacts.reviews ?? []).some(
+        (report) =>
+          report.round === round && report.fingerprint === fingerprint,
+      );
+      if (!reported) {
+        throw refuse(
+          `keep this round's reviewer report with ${helperDir()}/b-run write review first (verbatim, on stdin)`,
+        );
+      }
+      // The tree and its ref come before any state change: when either fails the
+      // verdict is refused and the state is not written.
+      const tree = await captureReviewTree(root, state, fingerprint);
+      const refKey = state.review.ref_key || randomBytes(8).toString("hex");
+      await writeReviewRef(
+        root,
+        reviewRefName(root, state.run_id, refKey, round),
+        tree,
+      );
+      state.review.ref_key = refKey;
+      state.review.trees[round] = tree;
       state.review.required = true;
       state.review.trigger = args.trigger
         ? text(args.trigger, "--trigger")
@@ -264,6 +293,7 @@ export async function cmdRecord(
               ? { gate_reason: state.review.gate_reason }
               : {}),
             fingerprint,
+            tree: state.review.trees[state.review.round],
           }
         : { reason: state.review.low_risk_exception, fingerprint },
     );

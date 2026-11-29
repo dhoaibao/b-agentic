@@ -55,7 +55,10 @@ validation, and shipping. Changes that route to `b-implement`, `b-frontend`,
 `.b-agentic/runs/`: a **quick** run for a small, clear change (request is the
 approval; never commits) or a **full** run (clarify, one user approval,
 implement, verify, review, QA, and commit only under recorded consent; never
-pushes or opens a PR). Each finished run also leaves one numbers-only line
+pushes or opens a PR). A reviewed run also keeps each reviewer report, and a
+snapshot of each reviewed candidate behind a private `refs/b-agentic/` git ref
+that `b-run prune --apply` removes with the run ([details](REFERENCE.md)). Each
+finished run also leaves one numbers-only line
 (counts, durations, review and QA outcomes; no text, paths, or commands) in a
 local file, `~/.claude/b-agentic/run-stats.jsonl` (Pi: `~/.pi/agent/b-agentic/`).
 It is on by default, never leaves your machine, and creating `run-stats.off`

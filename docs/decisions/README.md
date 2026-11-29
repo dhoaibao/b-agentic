@@ -45,7 +45,8 @@ ADRs: why a choice was made over its alternatives. See
 [ADR-040](ADR-040-precompiled-run-cli.md) for shipping the run CLI as a launcher and a module with checked-hash bytecode, refining ADR-010 and ADR-028, and
 [ADR-041](ADR-041-tablepro-optional-component.md) for bringing TablePro back as an optional component, superseding ADR-008 in part, and
 [ADR-042](ADR-042-remove-parallel-worker-steps.md) for removing parallel worker steps, superseding ADR-016, and ADR-031, ADR-032, and ADR-039 in part, and
-[ADR-043](ADR-043-remove-codex-review-gate.md) for removing the Codex review gate, superseding ADR-007 and ADR-021, and ADR-001, ADR-028, and ADR-032 in part.
+[ADR-043](ADR-043-remove-codex-review-gate.md) for removing the Codex review gate, superseding ADR-007 and ADR-021, and ADR-001, ADR-028, and ADR-032 in part, and
+[ADR-044](ADR-044-keep-review-round-evidence.md) for keeping each review round's report and snapshot, superseding ADR-009 and ADR-010 in part and refining ADR-024.
 
 ## Naming
 

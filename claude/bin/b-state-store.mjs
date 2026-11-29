@@ -400,6 +400,16 @@ function validate(state) {
     (state.review.gate === "reviewer") !== (state.review.gate_reason !== "")
   )
     fail("review.gate");
+  // The per-round snapshots and the review voids (ADR-044).
+  if (
+    !isObj(state.review.trees) ||
+    !Object.entries(state.review.trees).every(
+      ([round, tree]) => /^[1-9]\d*$/.test(round) && TREE_ID.test(tree),
+    )
+  )
+    fail("review.trees");
+  if (!/^([0-9a-f]{16})?$/.test(state.review.ref_key)) fail("review.ref_key");
+  if (!isInt(state.review.voids)) fail("review.voids");
   if (state.qa.verdict && !QA_VERDICTS.includes(state.qa.verdict))
     fail("qa.verdict");
   if (
@@ -463,6 +473,10 @@ export function loadState(dir) {
     if (state.review && typeof state.review === "object") {
       state.review.gate ??= "";
       state.review.gate_reason ??= "";
+      // Nor does a run made before ADR-044 keep snapshots or count voids.
+      state.review.trees ??= {};
+      state.review.ref_key ??= "";
+      state.review.voids ??= 0;
     }
     // A run made before the history existed starts one from here.
     // Nor a step cursor: only `implement` asks for it, so a run already past
@@ -576,6 +590,9 @@ export function freshState(runId, root, baseline) {
       fingerprint: "",
       gate: "",
       gate_reason: "",
+      trees: {},
+      ref_key: "",
+      voids: 0,
     },
     ac: {},
     qa: { round: 0, verdict: "", fingerprint: "", artifact_rev: 0 },

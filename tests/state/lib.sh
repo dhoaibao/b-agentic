@@ -51,6 +51,10 @@ write_artifacts() { # REPO N [SCOPE]
 }
 # apply_steps REPO: record the one step of plan_json; verify is refused until every step is recorded.
 apply_steps() { ok "$1" s1 record step S-1; }
+# keep_report REPO: keep a reviewer report for the round under review; a verdict needs one (ADR-044).
+keep_report() {
+  printf 'probe findings\n\nVerdict: READY FOR PR\n' | br "$1" s1 write review >/dev/null || fail "write review ($1)"
+}
 write_qa() { # REPO N VERDICT RESULT
   jq -n --argjson n "$2" --arg verdict "$3" --arg result "$4" '{rows: [range(1; $n + 1) | {ac: "AC-\(.)", evidence: "automated", command: "make test", result: $result}],
     regression_scope: "all", not_covered: [], verdict: $verdict}' | br "$1" s1 write qa >/dev/null || fail "write qa ($1)"

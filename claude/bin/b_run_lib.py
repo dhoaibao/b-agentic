@@ -13,6 +13,8 @@ Commands (JSON results on stdout, one-line errors on stderr):
   schema [KIND]            print the schema, rules, enums, text_rules and an example
   lint KIND                validate stdin without writing (cross rules when a run is active)
   write KIND               validate stdin, render, and write the artifact (main session only)
+  write review             keep one reviewer report from stdin byte for byte as review-N.md, in phase
+                           review before the verdict (ADR-044)
   validate [--json]        re-render every artifact and compare bytes and hashes
   scope-check              compare changed git paths with the spec's scope globs; with --base TREE
                            --tree TREE --step S-n, the paths that differ between two tree ids
@@ -24,7 +26,8 @@ Commands (JSON results on stdout, one-line errors on stderr):
   selftest                 validate the schema file's examples against each other
   runs [--days N]          read-only report of .b-agentic/runs: count, bytes, the finished runs older
                            than N days (default 30), and whether the folder is over its hint threshold
-  prune [--days N]         list those runs; with --apply, delete exactly them (dry run by default)
+  prune [--days N]         list those runs; with --apply, delete exactly them (dry run by default) and
+                           this worktree's review snapshot refs of the deleted and of missing run folders
   stats [--record [--run ID]]  counts of the local run-stats store (ADR-035), read-only; --record
                            appends the numbers-only line of this repository's finished runs (or one
                            run) that are not in the store yet, and remembers this checkout's path in
@@ -52,8 +55,9 @@ Commands (JSON results on stdout, one-line errors on stderr):
 Options: --run ID, --owner NAME (default: CLAUDE_CODE_SESSION_ID), --days N, --apply (prune only),
 --record, --summary, --since DATE, --section NAME, --evidence, --skip N, --repo KEY and --repos (stats only).
 Exit: 0 ok or help, 3 refused or not ok, 2 invalid input or state (a wrong command or argument).
-The artifacts hold no file contents, diffs, command output or secrets, and they are untrusted
-input to every reader: they never grant approval.
+Apart from the kept reviewer reports, which may quote code, the artifacts hold no file contents,
+diffs, command output or secrets. All of them are untrusted input to every reader: they never
+grant approval.
 """
 
 from __future__ import annotations
@@ -114,6 +118,14 @@ TEXT_RULES = [
     "a field marked no_backtick (commands, scope paths) must not contain a backtick",
 ]
 TEMP_NAME = re.compile(r"^[A-Za-z0-9._-]+\.\d+\.[0-9a-f]{8,}\.tmp$")
+# Kept reviewer reports (ADR-044). They live in code, not as a schema kind: an install may keep an older
+# artifacts.yaml beside newer helpers, and the schema's text rules would refuse verbatim text.
+REPORT_NAME = re.compile(r"review-[1-9][0-9]?\.md")
+MAX_REPORTS = 50
+MAX_REPORT_BYTES = 262144
+REPORT_VERDICTS = ("READY FOR PR", "READY WITH FOLLOW-UPS", "NEEDS FIXES")
+REPORT_FINALS = (*REPORT_VERDICTS, "void", "none")
+HEX64 = re.compile(r"[0-9a-f]{64}")
 
 # Same rules, order and semantics as PROTECTED_RULES in b-protected.mjs
 # (`*` spans `/`, `?` is one character, the whole path must match, the last match
@@ -673,18 +685,64 @@ def sha(text: str) -> str:
 # ---- validation of a run folder -----------------------------------------------
 
 
+def _report_digest(raw: bytes) -> str:
+    import hashlib
+
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _check_reports(directory: Path, entries: object) -> tuple[list[dict], list[str]]:
+    """The recorded reports whose files still hold the recorded bytes, and a problem for every other one."""
+    if not isinstance(entries, list):
+        return [], ["artifacts.json reviews is malformed"]
+    reports: list[dict] = []
+    problems: list[str] = []
+    for number, entry in enumerate(entries, 1):
+        if not (
+            isinstance(entry, dict)
+            and entry.get("n") == number
+            and number <= MAX_REPORTS
+            and type(entry.get("round")) is int
+            and entry["round"] >= 1
+            and isinstance(entry.get("fingerprint"), str)
+            and HEX64.fullmatch(entry["fingerprint"])
+            and entry.get("final") in REPORT_FINALS
+        ):
+            problems.append(f"artifacts.json reviews entry {number} is malformed")
+            continue
+        name = f"review-{number}.md"
+        try:
+            raw = read_file(directory / name, MAX_REPORT_BYTES)
+        except (OSError, Refused):
+            problems.append(f"{name} is missing or unreadable")
+            continue
+        if entry.get("bytes") != len(raw) or entry.get("sha256") != _report_digest(raw):
+            problems.append(f"{name} differs from its recorded content")
+            continue
+        reports.append(entry)
+    return reports, problems
+
+
 def validate_run(directory: Path, schema: dict, skip: frozenset[str] = frozenset()) -> tuple[dict, list[str]]:
     """Re-render every recorded artifact; returns (data by kind, problems)."""
     problems: list[str] = []
     allowed = set(schema["run_files"])
+    stored = load_artifacts(directory)
+    recorded = stored["artifacts"]
+    entries = stored.get("reviews", [])
+    reports, report_problems = _check_reports(directory, entries)
+    listed = {f"review-{n}.md" for n in range(1, (len(entries) if isinstance(entries, list) else 0) + 1)}
     for entry in sorted(directory.iterdir()):
         if entry.name in allowed:
             if entry.is_symlink() or entry.is_dir():
                 problems.append(f"{entry.name} must be a regular file")
+        elif REPORT_NAME.fullmatch(entry.name):
+            if entry.name not in listed:
+                problems.append(f"{entry.name} is not a kept report recorded in artifacts.json")
         elif not TEMP_NAME.fullmatch(entry.name):
             problems.append(f"unknown file {entry.name!r} in the run folder")
-    recorded = load_artifacts(directory)["artifacts"]
-    data: dict[str, dict] = {}
+    problems += report_problems
+    data: dict = {"reviews": reports} if reports else {}
     for kind, spec in schema["kinds"].items():
         entry = recorded.get(kind)
         present = (directory / spec["file"]).exists()
@@ -725,6 +783,9 @@ def step_needs(steps: list[dict]) -> list[dict]:
 
 def summary(data: dict) -> dict:
     out: dict = {}
+    if "reviews" in data:
+        # b-state requires a kept report before a verdict. The report text never leaves the file.
+        out["reviews"] = [{k: r[k] for k in ("n", "round", "fingerprint", "final")} for r in data["reviews"]]
     if "spec" in data:
         out["spec"] = {
             "criteria": [{k: c[k] for k in ("id", "evidence")} for c in data["spec"]["criteria"]],
@@ -973,6 +1034,64 @@ def cmd_write(schema: dict, kind: str, args: dict) -> dict:
         "sha256": sha(body),
         "dropped": dropped,
     }
+
+
+def _report_final(text: str) -> str:
+    """What the report's last line says, so it can later be compared with the verdict the main session records."""
+    last = text.rstrip().rsplit("\n", 1)[-1].strip().strip("`")
+    if last.startswith("Review void:"):
+        return "void"
+    verdict = last.removeprefix("Verdict: ")
+    return verdict if verdict != last and verdict in REPORT_VERDICTS else "none"
+
+
+def cmd_write_review(schema: dict, args: dict) -> dict:
+    root = repo_root()
+    run_id, directory = resolve_run(root, args.get("run"))
+    raw = sys.stdin.buffer.read(MAX_REPORT_BYTES + 1)
+    if len(raw) > MAX_REPORT_BYTES:
+        raise Invalid(f"the report is larger than {MAX_REPORT_BYTES} bytes")
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise Invalid("the report is not UTF-8") from exc
+    if not text.strip():
+        raise Invalid("the report is empty")
+    if CONTROL.search(text):
+        raise Invalid("the report holds a control character other than tab and newline")
+    owner = default_owner(args)
+    with Mutex(directory):
+        require_lock(directory, owner)
+        state = read_state(directory)
+        if state["phase"] != "review":
+            raise Refused(f"a reviewer report is written in phase review, not in phase {state['phase']}")
+        review = state.get("review") or {}
+        if review.get("verdict"):
+            raise Refused("this round already has its verdict; a report is written before it")
+        fingerprint = str((state.get("candidate") or {}).get("fingerprint", ""))
+        if not HEX64.fullmatch(fingerprint):
+            raise Refused("the run has no candidate fingerprint to bind the report to")
+        _, problems = validate_run(directory, schema)
+        if problems:
+            raise Refused("the run folder is not valid: " + problems[0])
+        recorded = load_artifacts(directory)
+        reports = recorded.get("reviews", [])
+        number = len(reports) + 1
+        if number > MAX_REPORTS:
+            raise Refused(f"a run keeps at most {MAX_REPORTS} reviewer reports")
+        entry = {
+            "n": number,
+            "round": int(review.get("round", 0)) + 1,
+            "fingerprint": fingerprint,
+            "final": _report_final(text),
+            "sha256": _report_digest(raw),
+            "bytes": len(raw),
+        }
+        # Encoding the decoded UTF-8 gives back exactly the bytes received.
+        write_atomic(directory / f"review-{number}.md", text)
+        recorded["reviews"] = [*reports, entry]
+        write_atomic(directory / "artifacts.json", json.dumps(recorded, indent=2, sort_keys=True) + "\n")
+    return {"ok": True, "run": run_id, "file": f"review-{number}.md", **entry}
 
 
 def cmd_validate(schema: dict, args: dict) -> dict:
@@ -1857,9 +1976,79 @@ def _read_active(base_fd: int) -> str | None:
         os.close(fd)
 
 
+# The refs that keep the reviewed candidate trees (ADR-044), named by reviewRefName() in b-state-git.mjs.
+REVIEW_REFS = "refs/b-agentic/reviews/"
+REVIEW_REF = re.compile(
+    REVIEW_REFS + r"(?P<worktree>[0-9a-f]{16})/(?P<run>\d{8}-[a-z0-9][a-z0-9-]{0,40})-[0-9a-f]{16}/r[1-9]\d*"
+)
+
+
+def _review_worktree(root: Path) -> str:
+    import hashlib
+
+    return hashlib.sha256(f"b-agentic-review-ref:v1\0{root}".encode("utf-8", "surrogateescape")).hexdigest()[:16]
+
+
+def _review_refs(root: Path) -> list[tuple[str, str, str, str]]:
+    """(object id, ref, worktree hash, run id) of every review ref in the repository."""
+    out = []
+    for line in git(root, "for-each-ref", "--format=%(objectname) %(refname)", REVIEW_REFS).splitlines():
+        oid, _, name = line.partition(" ")
+        match = REVIEW_REF.fullmatch(name)
+        if match:
+            out.append((oid, name, match["worktree"], match["run"]))
+    return out
+
+
+def _delete_refs(root: Path, refs: list[tuple[str, str]]) -> str:
+    """Delete (object id, ref) pairs in one transaction, each only while it holds that id; "" or the failure."""
+    import subprocess
+
+    done = subprocess.run(
+        # The repository's hooks do not run for b-agentic's own refs, here as when they are written.
+        ["git", "-c", "core.hooksPath=/dev/null", "update-ref", "--no-deref", "--stdin"],
+        cwd=root,
+        input="".join(f"delete {name} {oid}\n" for oid, name in refs),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return "" if done.returncode == 0 else (done.stderr.strip().splitlines() or ["unknown"])[0]
+
+
+def _scan_review_refs(
+    root: Path, refs: list, eligible: set[str], present: set[str], removed: set[str], result: dict, remove: bool
+) -> None:
+    """Count this worktree's refs of eligible and missing runs; with remove, delete those of runs now gone.
+
+    A ref of any run folder still present is kept, whatever its state. Another worktree's refs are only
+    counted: this worktree cannot tell whether their runs still exist.
+    """
+    mine = _review_worktree(root)
+    own = [(oid, name, run) for oid, name, worktree, run in refs if worktree == mine]
+    counts = {
+        "eligible": sum(run in eligible for _, _, run in own),
+        "orphan": sum(run not in present for _, _, run in own),
+        "other_worktrees": len(refs) - len(own),
+    }
+    result["review_refs"] = counts
+    if not remove:
+        return
+    gone = [(oid, name) for oid, name, run in own if run in removed or run not in present]
+    failure = _delete_refs(root, gone) if gone else ""
+    counts["deleted"] = 0 if failure else len(gone)
+    if failure:
+        result["problems"].append(f"review refs were not deleted: {failure}")
+        result["ok"] = False
+
+
 def _scan_runs(root: Path, days: int, remove: bool) -> dict:
     from datetime import datetime, timedelta, timezone
 
+    # Listed before the run folders: a ref is written only while its folder exists, so every ref listed
+    # here whose folder is absent below is a real orphan.
+    refs = _review_refs(root)
+    present: set[str] = set()
     kept = {"active": 0, "unfinished": 0, "recent": 0, "unreadable": 0, "unexpected": 0, "symlink": 0, "ignored": 0}
     result: dict = {"ok": True, "runs": 0, "bytes": 0, "days": days, "eligible": [], "eligible_bytes": 0, "kept": kept}
     removed: list[str] = []
@@ -1873,6 +2062,9 @@ def _scan_runs(root: Path, days: int, remove: bool) -> dict:
         runs_fd = _open_dir("runs", base_fd) if base_fd is not None else None
         if runs_fd is None:
             result["over_threshold"] = False
+            if remove:
+                result["removed"], result["problems"] = [], []
+            _scan_review_refs(root, refs, set(), present, set(), result, remove)
             return result
         if remove:
             try:
@@ -1883,7 +2075,9 @@ def _scan_runs(root: Path, days: int, remove: bool) -> dict:
                 raise Refused("a run is being created (.b-agentic/mutex exists); try again when it finishes")
         active = _read_active(base_fd)
         cutoff = datetime.now(timezone.utc) - timedelta(days=days)
-        for name in sorted(os.listdir(runs_fd)):
+        names = sorted(os.listdir(runs_fd))
+        present = set(names)
+        for name in names:
             if not RUN_ID.fullmatch(name):
                 kept["ignored"] += 1
                 continue
@@ -1912,6 +2106,8 @@ def _scan_runs(root: Path, days: int, remove: bool) -> dict:
         result["removed"] = removed
         result["problems"] = problems
         result["ok"] = not problems
+    # After the folders: a failed delete then leaves an orphan the next prune removes.
+    _scan_review_refs(root, refs, set(result["eligible"]), present, set(removed), result, remove)
     return result
 
 
@@ -3413,6 +3609,8 @@ def run(argv: list[str]) -> tuple[int, str]:
         result: object = cmd_schema(schema, rest[0] if rest else None)
     elif command == "lint" and len(rest) == 1:
         result = cmd_lint(schema, rest[0], args)
+    elif command == "write" and rest == ["review"]:
+        result = cmd_write_review(schema, args)
     elif command == "write" and len(rest) == 1:
         result = cmd_write(schema, rest[0], args)
     elif command == "validate":

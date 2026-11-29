@@ -353,6 +353,36 @@ export async function worktreeTree(
   }
 }
 
+// The private ref that keeps a reviewed candidate's tree from git gc (ADR-044).
+// Refs are shared by every worktree of a repository, so the name carries a hash of
+// this worktree's root, which tells its own refs and orphans apart, and a per-run
+// random key, so a reused run id never meets an older run's refs. `refs/worktree/`
+// is not used: gc run from another worktree drops the objects behind it.
+// b_run_lib.py computes the same namespace when it prunes.
+export function reviewRefName(root, runId, key, round) {
+  const worktree = sha256(`b-agentic-review-ref:v1\0${root}`).slice(0, 16);
+  return `refs/b-agentic/reviews/${worktree}/${runId}-${key}/r${round}`;
+}
+
+// The ref is b-agentic's own bookkeeping, so the repository's hooks do not run: a
+// reference-transaction hook could publish candidate code or veto a verdict. An
+// existing value is overwritten: only this run uses the name, and a leftover can
+// only come from a save that failed after the ref was written.
+export async function writeReviewRef(root, ref, tree) {
+  try {
+    await git(root, [
+      "-c",
+      "core.hooksPath=/dev/null",
+      "update-ref",
+      "--no-deref",
+      ref,
+      tree,
+    ]);
+  } catch {
+    throw refuse(`cannot keep the review snapshot: git could not write ${ref}`);
+  }
+}
+
 export const isAncestor = async (root, ancestor, descendant) => {
   try {
     await git(root, ["merge-base", "--is-ancestor", ancestor, descendant]);

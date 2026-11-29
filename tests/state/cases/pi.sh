@@ -82,6 +82,7 @@ grep -Fq 'ADR-043' "$work/err" || fail "--gate codex is invalid on Pi with the r
 pi_invalid "$repoPR" s1 record review --verdict "READY FOR PR" --gate reviewer
 grep -Fq 'why the reviewer gate ran' "$work/err" || fail "a reviewer gate needs its reason on Pi: $(cat "$work/err")"
 [ "$before" = "$(snap "$repoPR")" ] || fail "a Pi gate refusal must not change the state"
+keep_report "$repoPR"
 pi_ok "$repoPR" s1 record review --verdict "READY FOR PR" --gate reviewer --gate-reason "Pi runtime: reviewer gate only"
 [ "$(jq -r '.review.gate' "$(sfile "$repoPR")")" = reviewer ] || fail "Pi records the reviewer gate"
 

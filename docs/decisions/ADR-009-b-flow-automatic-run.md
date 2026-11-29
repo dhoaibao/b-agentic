@@ -12,6 +12,10 @@ session implements; read-only specialists stay read-only and no writer worker is
 added" and "An optional writer worker would need its own ADR". An approved plan step
 may be applied by one `b-worker` child while the main session waits.
 
+[ADR-044](ADR-044-keep-review-round-evidence.md) supersedes that a run holds no file
+contents: it keeps each reviewer report, which may quote code, and a git tree of each
+reviewed candidate.
+
 [ADR-012](ADR-012-run-first-entry.md) supersedes three points below: `b-flow` is no
 longer explicit-only (change requests enter a run, as a quick or full run), a run
 without commit consent may start on a changed tree and ends at QA, and the commit

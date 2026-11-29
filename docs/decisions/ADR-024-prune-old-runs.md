@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-18
+- Refined by: [ADR-044](ADR-044-keep-review-round-evidence.md) (`prune --apply` also deletes review snapshot refs)
 - Supersedes: none; refines [ADR-010](ADR-010-run-artifact-cli.md) (the run folder's one writer) and [ADR-012](ADR-012-run-first-entry.md) (every change request enters a run)
 
 ## Context

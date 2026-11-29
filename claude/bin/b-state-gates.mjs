@@ -35,6 +35,24 @@ export async function captureCommitPlan(
   return { base: head, tree: captured, fingerprint };
 }
 
+// The tree of the candidate a review verdict belongs to, with the same re-check as
+// the commit plan so the tree and the reviewed fingerprint describe one content.
+export async function captureReviewTree(
+  root,
+  state,
+  fingerprint,
+  {
+    tree = (r) => worktreeTree(r, state.candidate.include_ignored),
+    fingerprintOf = currentFingerprint,
+  } = {},
+) {
+  const captured = await tree(root);
+  if ((await fingerprintOf(state)) !== fingerprint) {
+    throw refuse("the working tree changed while the review was captured");
+  }
+  return captured;
+}
+
 // `current` stays on the run's branch; `new:<name>` accepts <name> or the
 // numbered variant b-commit appends when <name> already exists.
 export function branchAllowed(state, branch) {

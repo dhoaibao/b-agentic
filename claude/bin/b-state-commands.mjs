@@ -583,6 +583,19 @@ export async function cmdCheck(root, dir, state, args) {
   let changed = false;
   let why = "";
   let art = null;
+  // What a review void adds to its history entry (ADR-044).
+  let voided = {};
+  // A void that takes a run out of review leaves a round that may be recorded
+  // nowhere else, so it is counted. It changes no round number or cap.
+  const countReviewVoid = () => {
+    if (state.phase !== "review") return;
+    voided = {
+      round: state.review.round + (state.review.verdict ? 0 : 1),
+      verdict: state.review.verdict,
+      fingerprint: state.candidate.fingerprint,
+    };
+    state.review.voids += 1;
+  };
   const blockedFor = (s) =>
     s.phase === "blocked" ? `${s.blocked.reason}\n${s.blocked.needs}` : null;
   const wasBlockedFor = blockedFor(state);
@@ -700,6 +713,7 @@ export async function cmdCheck(root, dir, state, args) {
         (["review", "qa", "commit"].includes(state.phase) &&
           recorded.length === 0)
       ) {
+        countReviewVoid();
         voidEvidence(state);
         state.phase = "verify";
         actions.push(
@@ -708,6 +722,7 @@ export async function cmdCheck(root, dir, state, args) {
         why = "candidate changed: evidence void";
         changed = true;
       } else if (incomplete) {
+        countReviewVoid();
         voidEvidence(state);
         state.phase = "verify";
         actions.push(
@@ -722,7 +737,8 @@ export async function cmdCheck(root, dir, state, args) {
   // so repeated checks cannot push the useful history out.
   const stillBlocked =
     wasBlockedFor !== null && wasBlockedFor === blockedFor(state) && !why;
-  if (changed && !stillBlocked) saveState(dir, state, "check", { reason: why });
+  if (changed && !stillBlocked)
+    saveState(dir, state, "check", { reason: why, ...voided });
   // The report of a time stop names the open blockers, whatever else was found.
   if (state.phase === "clarify" || timeStopped) {
     art = await artifactsPromise.catch(() => null);

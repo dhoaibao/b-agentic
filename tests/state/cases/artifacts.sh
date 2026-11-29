@@ -84,6 +84,7 @@ printf 'x\n' >"$repo22/extra.txt"                        # an out-of-scope file 
 refused "$repo22" s1 record review --verdict "READY FOR PR" --gate reviewer --gate-reason "reviewer gate"
 grep -Fq 'current candidate' "$work/err" || fail "a verdict needs fresh checks for the current candidate: $(cat "$work/err")"
 rm "$repo22/extra.txt"
+keep_report "$repo22"
 ok "$repo22" s1 record review --verdict "READY FOR PR" --gate reviewer --gate-reason "reviewer gate"
 printf 'x\n' >"$repo22/extra.txt"
 refused "$repo22" s1 advance qa
@@ -234,6 +235,7 @@ grep -Fq 'ADR-043' "$work/err" || fail "the removed codex gate must be named: $(
 [ "$before_gate" = "$(snap "$repoF")" ] || fail "a refused codex gate must not change the state"
 invalid "$repoF" s1 record review --verdict "NEEDS FIXES" --gate reviewer --gate-reason "$(printf 'two\nlines')"
 [ "$(jq -r .review.round "$(sfile "$repoF")")" = 0 ] || fail "a refused gate must record nothing"
+keep_report "$repoF"
 ok "$repoF" s1 record review --verdict "NEEDS FIXES" --gate reviewer --gate-reason "codex unavailable: usage limit"
 [ "$(jq -c '.history[-1] | [.op, .detail.verdict, .detail.round, .detail.trigger, .detail.gate, .detail.gate_reason]' "$(sfile "$repoF")")" \
   = '["record review","NEEDS FIXES",1,"approval policy","reviewer","codex unavailable: usage limit"]' ] || fail "the verdict must be recorded with its round, trigger, gate and reason"
@@ -266,6 +268,7 @@ grep -Fq 'R2-<n>' "$work/err" || fail "the missing round-2 follow-up must be nam
 grep -Fq '~/.claude/b-agentic/bin/b-run write followups' "$work/err" || fail "the missing follow-up must name the b-run wrapper: $(cat "$work/err")"
 r2_note='{"id": "R2-1", "source": "review", "summary": "docs", "disposition": "open"}'
 followups_json "[$r1_note, $r1_blocker, $r2_note]" | br "$repoF" s1 write followups >/dev/null || fail "write followups (round 2)"
+keep_report "$repoF"
 ok "$repoF" s1 record review --verdict "READY WITH FOLLOW-UPS" --gate reviewer --gate-reason "reviewer gate"
 [ "$(jq -c '[.history[] | select(.op == "record review") | .detail.verdict]' "$(sfile "$repoF")")" \
   = '["NEEDS FIXES","READY WITH FOLLOW-UPS"]' ] || fail "earlier review verdicts must stay in history"
@@ -308,6 +311,7 @@ ok "$repoGate" s1 record check --cmd "make test" --exit 0
 invalid "$repoGate" s1 record review --low-risk "docs-only" --gate reviewer
 invalid "$repoGate" s1 record review --low-risk "docs-only" --gate-reason "x"
 ok "$repoGate" s1 advance review --trigger "approval policy"
+keep_report "$repoGate"
 ok "$repoGate" s1 record review --verdict "READY FOR PR" --gate reviewer --gate-reason "wrapper exit 4"
 [ "$(jq -c '.review | [.gate, .gate_reason]' "$(sfile "$repoGate")")" = '["reviewer","wrapper exit 4"]' ] || fail "the gate and reason must be recorded"
 # Changing the tree voids the evidence, and the gate goes with the verdict it belonged to.
@@ -337,7 +341,143 @@ ok "$repoThird" s1 record check --cmd "make test" --exit 0
 ok "$repoThird" s1 advance review --trigger "approval policy"
 followups_json '[{"id": "R1-1", "source": "review", "summary": "x", "disposition": "open", "kind": "blocker", "blocker_class": "unexpected path", "escaped_from": "unknown"}]' | br "$repoThird" s1 write followups >/dev/null || fail "write followups (third)"
 jq '.attempts.review_needs_fixes = 2' "$(sfile "$repoThird")" >"$tmp2" && cp "$tmp2" "$(sfile "$repoThird")"
+keep_report "$repoThird"
 ok "$repoThird" s1 record review --verdict "NEEDS FIXES" --gate reviewer --gate-reason "codex unavailable: usage limit"
 [ "$(phase "$repoThird")" = blocked ] || fail "the third NEEDS FIXES must block"
 jq -e '.history[-1].detail | (.gate == "reviewer") and (.gate_reason == "codex unavailable: usage limit") and (.reason | contains("consecutive NEEDS FIXES"))' \
   "$(sfile "$repoThird")" >/dev/null || fail "a blocking verdict must keep its gate reason beside the block reason: $(jq -c '.history[-1]' "$(sfile "$repoThird")")"
+
+# --- the evidence of each review round: reports, snapshot refs and voids (ADR-044) --------------
+repoEv="$work/repoEv"
+make_repo "$repoEv"
+ok "$repoEv" s1 init evidence
+write_artifacts "$repoEv" 1
+ok "$repoEv" s1 approve --commit yes --branch-target current
+ok "$repoEv" s1 advance implement
+printf 'e1\n' >"$repoEv/a.txt"
+apply_steps "$repoEv"
+ok "$repoEv" s1 advance verify
+ok "$repoEv" s1 record check --cmd "make test" --exit 0
+evdir=$(dirname "$(sfile "$repoEv")")
+folder() { find "$evdir" -type f ! -name mutex -exec sha256sum {} + | sort; }
+# report_rc REPO OWNER: write the report on stdin; prints the exit status.
+report_rc() { local r=0; br "$1" "$2" write review >/dev/null 2>"$work/err" || r=$?; echo "$r"; }
+before=$(folder)
+[ "$(printf 'x\n' | report_rc "$repoEv" s1)" = 3 ] || fail "a report outside phase review must be refused"
+[ "$before" = "$(folder)" ] || fail "a refused report must change nothing"
+ok "$repoEv" s1 advance review --trigger "approval policy"
+before=$(folder)
+[ "$(printf '' | report_rc "$repoEv" s1)" = 2 ] || fail "an empty report is invalid"
+[ "$(printf ' \n\n' | report_rc "$repoEv" s1)" = 2 ] || fail "a blank report is invalid"
+[ "$(printf 'a\r\n' | report_rc "$repoEv" s1)" = 2 ] || fail "a control character is invalid"
+[ "$(printf 'a\033[31m\n' | report_rc "$repoEv" s1)" = 2 ] || fail "an escape sequence is invalid"
+[ "$(printf '\377\n' | report_rc "$repoEv" s1)" = 2 ] || fail "a report that is not UTF-8 is invalid"
+[ "$(head -c 262145 /dev/zero | tr '\0' a | report_rc "$repoEv" s1)" = 2 ] || fail "an oversized report is invalid"
+[ "$(printf 'x\n' | report_rc "$repoEv" s2)" = 3 ] || fail "a report needs the run lock"
+[ "$before" = "$(folder)" ] || fail "a refused report must change nothing"
+# A verdict is refused until the report is kept.
+state_before=$(snap "$repoEv")
+refused "$repoEv" s1 record review --verdict "READY FOR PR" --gate reviewer --gate-reason "reviewer gate"
+grep -Fq 'b-run write review' "$work/err" || fail "the refusal must name the command: $(cat "$work/err")"
+[ "$state_before" = "$(snap "$repoEv")" ] || fail "a refused verdict must leave the state"
+# Kept byte for byte, markup and surrounding blank lines included.
+printf '\n  <b>R1-1</b> finding\ttab, naïve\n\nVerdict: READY FOR PR\n\n' >"$work/report.md"
+[ "$(report_rc "$repoEv" s1 <"$work/report.md")" = 0 ] || fail "write review: $(cat "$work/err")"
+cmp -s "$work/report.md" "$evdir/review-1.md" || fail "the report must be kept byte for byte"
+[ "$(jq -c '.reviews[0] | [.n, .round, .final, .bytes, .sha256, .fingerprint]' "$evdir/artifacts.json")" \
+  = "[1,1,\"READY FOR PR\",$(wc -c <"$work/report.md"),\"$(sha256sum "$work/report.md" | cut -d' ' -f1)\",\"$(jq -r .candidate.fingerprint "$(sfile "$repoEv")")\"]" ] \
+  || fail "the report's facts must be recorded: $(jq -c .reviews "$evdir/artifacts.json")"
+[ "$(printf 'Review void: moved\n' | report_rc "$repoEv" s1)" = 0 ] || fail "a void report is kept"
+[ "$(printf 'Verdict: MAYBE\n' | report_rc "$repoEv" s1)" = 0 ] || fail "a report without a verdict line is kept"
+[ "$(jq -c '[.reviews[].final]' "$evdir/artifacts.json")" = '["READY FOR PR","void","none"]' ] || fail "the last-line kinds: $(jq -c .reviews "$evdir/artifacts.json")"
+# A ref that cannot be written refuses the verdict and leaves the state.
+real_root=$(cd "$repoEv" && pwd -P)
+ns=refs/b-agentic/reviews/$(printf 'b-agentic-review-ref:v1\0%s' "$real_root" | sha256sum | cut -c1-16)
+git -C "$repoEv" update-ref "$ns" "$(git -C "$repoEv" rev-parse 'HEAD^{tree}')"
+state_before=$(snap "$repoEv")
+refused "$repoEv" s1 record review --verdict "READY FOR PR" --gate reviewer --gate-reason "reviewer gate"
+grep -Fq 'review snapshot' "$work/err" || fail "the ref failure must be named: $(cat "$work/err")"
+[ "$state_before" = "$(snap "$repoEv")" ] || fail "a failed ref write must leave the state"
+git -C "$repoEv" update-ref -d "$ns"
+# The repository's hooks do not run for the ref.
+printf '#!/bin/sh\ntouch "%s/hook-ran"\n' "$work" >"$repoEv/.git/hooks/reference-transaction"
+chmod +x "$repoEv/.git/hooks/reference-transaction"
+ok "$repoEv" s1 record review --verdict "READY FOR PR" --gate reviewer --gate-reason "reviewer gate"
+[ ! -e "$work/hook-ran" ] || fail "a reference-transaction hook ran for the review ref"
+rm "$repoEv/.git/hooks/reference-transaction"
+key=$(jq -r .review.ref_key "$(sfile "$repoEv")")
+tree1=$(jq -r '.review.trees["1"]' "$(sfile "$repoEv")")
+ref1="$ns/$(basename "$evdir")-$key/r1"
+[ "$(git -C "$repoEv" rev-parse "$ref1")" = "$tree1" ] || fail "the ref must hold the recorded tree: $(git -C "$repoEv" for-each-ref refs/b-agentic)"
+[ "$(git -C "$repoEv" cat-file -p "$tree1:a.txt")" = e1 ] || fail "the tree must be the reviewed candidate"
+[ "$(jq -r '.history[-1].detail.tree' "$(sfile "$repoEv")")" = "$tree1" ] || fail "history must carry the tree"
+[ "$(printf 'x\n' | report_rc "$repoEv" s1)" = 3 ] || fail "no report is written after the verdict"
+# A void after a verdict, then one before it, are both counted; the round does not move.
+attempts=$(jq -c .attempts "$(sfile "$repoEv")")
+printf 'e2\n' >"$repoEv/a.txt"
+old=$(jq -r .candidate.fingerprint "$(sfile "$repoEv")")
+ok "$repoEv" s1 check
+[ "$(jq -c '[.review.voids, .review.round, .phase]' "$(sfile "$repoEv")")" = '[1,1,"verify"]' ] || fail "a void after the verdict: $(jq -c .review "$(sfile "$repoEv")")"
+[ "$(jq -c '.history[-1].detail | [.round, .verdict, .fingerprint]' "$(sfile "$repoEv")")" = "[1,\"READY FOR PR\",\"$old\"]" ] || fail "the void entry: $(jq -c '.history[-1]' "$(sfile "$repoEv")")"
+ok "$repoEv" s1 record check --cmd "make test" --exit 0
+ok "$repoEv" s1 advance review --trigger "approval policy"
+printf 'e3\n' >"$repoEv/a.txt"
+old=$(jq -r .candidate.fingerprint "$(sfile "$repoEv")")
+ok "$repoEv" s1 check
+[ "$(jq -c '[.review.voids, .review.round]' "$(sfile "$repoEv")")" = '[2,1]' ] || fail "a void before the verdict: $(jq -c .review "$(sfile "$repoEv")")"
+[ "$(jq -c '.history[-1].detail | [.round, has("verdict"), .fingerprint]' "$(sfile "$repoEv")")" = "[2,false,\"$old\"]" ] || fail "the unrecorded round entry: $(jq -c '.history[-1]' "$(sfile "$repoEv")")"
+[ "$attempts" = "$(jq -c .attempts "$(sfile "$repoEv")")" ] || fail "a void must not move the attempts"
+# gc run from a linked worktree keeps the reviewed tree, and log does not show it.
+git -C "$repoEv" worktree add -q --detach "$work/linked-ev" HEAD
+git -C "$work/linked-ev" gc -q --prune=now
+git -C "$repoEv" cat-file -e "$tree1^{tree}" || fail "gc from a linked worktree dropped the reviewed tree"
+git -C "$repoEv" fsck --no-progress >/dev/null 2>"$work/fsck.err" || fail "fsck after gc: $(cat "$work/fsck.err")"
+if git -C "$repoEv" log --all --format=%T | grep -Fq "$tree1"; then fail "log --all must list no review tree"; fi
+git -C "$repoEv" worktree remove --force "$work/linked-ev"
+# A kept report that was edited, or a report nobody recorded, invalidates the run.
+cp "$evdir/review-1.md" "$work/report.keep"
+printf 'more\n' >>"$evdir/review-1.md"
+if br "$repoEv" s1 validate >"$work/validate.json" 2>/dev/null; then fail "an edited report must be invalid"; fi
+grep -Fq 'review-1.md differs' "$work/validate.json" || fail "the edit must be named: $(cat "$work/validate.json")"
+cp "$work/report.keep" "$evdir/review-1.md"
+printf 'x\n' >"$evdir/review-9.md"
+if br "$repoEv" s1 validate >"$work/validate.json" 2>/dev/null; then fail "an unrecorded report must be invalid"; fi
+grep -Fq 'review-9.md is not a kept report' "$work/validate.json" || fail "the stray report must be named: $(cat "$work/validate.json")"
+rm "$evdir/review-9.md"
+br "$repoEv" s1 validate >/dev/null || fail "the restored run must validate"
+# A run made before these fields loads with no snapshots and no voids.
+jq 'del(.review.trees, .review.ref_key, .review.voids)' "$(sfile "$repoEv")" >"$tmp2" && cp "$tmp2" "$(sfile "$repoEv")"
+ok "$repoEv" s1 show
+[ "$(jq -c '.review | [.trees, .ref_key, .voids]' <<<"$out")" = '[{},"",0]' ] || fail "legacy review defaults: $out"
+
+# --- prune removes this worktree's snapshot refs with their runs, and orphans -------------------
+repoPrune="$work/repoPrune"
+make_repo "$repoPrune"
+prune_root=$(cd "$repoPrune" && pwd -P)
+pns=refs/b-agentic/reviews/$(printf 'b-agentic-review-ref:v1\0%s' "$prune_root" | sha256sum | cut -c1-16)
+other=refs/b-agentic/reviews/0123456789abcdef
+ptree=$(git -C "$repoPrune" rev-parse 'HEAD^{tree}')
+k=00000000000000aa
+mkdir -p "$repoPrune/.b-agentic/runs/20200101-old" "$repoPrune/.b-agentic/runs/20200102-open"
+printf '{"run_id":"20200101-old","phase":"done","updated_at":"2020-01-01T00:00:00Z"}\n' >"$repoPrune/.b-agentic/runs/20200101-old/state.json"
+printf 'a report\n' >"$repoPrune/.b-agentic/runs/20200101-old/review-1.md"
+printf '{"run_id":"20200102-open","phase":"verify","updated_at":"2020-01-02T00:00:00Z"}\n' >"$repoPrune/.b-agentic/runs/20200102-open/state.json"
+for ref in "$pns/20200101-old-$k/r1" "$pns/20200101-old-$k/r2" "$pns/20200102-open-$k/r1" "$pns/20200103-gone-$k/r1" "$other/20200101-old-$k/r1"; do
+  git -C "$repoPrune" update-ref "$ref" "$ptree"
+done
+review_refs() { git -C "$repoPrune" for-each-ref --format='%(refname)' refs/b-agentic | sort; }
+all_refs=$(review_refs)
+for command in runs prune; do
+  out=$(br "$repoPrune" s1 "$command") || fail "$command"
+  [ "$(jq -c .review_refs <<<"$out")" = '{"eligible":2,"orphan":1,"other_worktrees":1}' ] || fail "$command must count the refs: $out"
+  [ "$all_refs" = "$(review_refs)" ] || fail "$command without --apply must delete nothing"
+done
+bytes=$(find "$repoPrune/.b-agentic/runs" -type f -exec cat {} + | wc -c)
+[ "$(jq .bytes <<<"$out")" = "$bytes" ] || fail "report bytes are counted: $out"
+out=$(br "$repoPrune" s1 prune --apply) || fail "prune --apply: $out"
+[ "$(jq .review_refs.deleted <<<"$out")" = 3 ] || fail "prune --apply must delete the eligible and orphan refs: $out"
+[ ! -e "$repoPrune/.b-agentic/runs/20200101-old" ] || fail "a run holding reports must be removed whole"
+[ "$(review_refs)" = "$(printf '%s\n' "$other/20200101-old-$k/r1" "$pns/20200102-open-$k/r1" | sort)" ] || fail "unfinished and other-worktree refs stay: $(review_refs)"
+rm -r "$repoPrune/.b-agentic"
+out=$(br "$repoPrune" s1 prune --apply) || fail "prune without a run folder: $out"
+[ "$(review_refs)" = "$other/20200101-old-$k/r1" ] || fail "an orphan goes when no run folder is left: $(review_refs)"
