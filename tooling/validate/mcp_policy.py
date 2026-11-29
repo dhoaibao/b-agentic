@@ -437,6 +437,9 @@ def main() -> int:
         "mcp__context7__resolve-library-id",
         "mcp__notion__notion-search",
         "mcp__drawio__search_shapes",
+        "mcp__drawio__get_drawio_reference",
+        "mcp__brave_search__brave_answers",
+        "mcp__firecrawl__firecrawl_research_search_github",
         "mcp__firecrawl__alexandria_library_search",
     ):
         if name not in allow:
@@ -445,6 +448,7 @@ def main() -> int:
         errors.append("doubled tool names must not appear in permission rules")
     for name in (
         "mcp__firecrawl__firecrawl_crawl",
+        "mcp__firecrawl__firecrawl_extract",
         "mcp__firecrawl__alexandria_library_read",
         "mcp__firecrawl__people_company_search",
         "mcp__firecrawl__people_company_enrich",
