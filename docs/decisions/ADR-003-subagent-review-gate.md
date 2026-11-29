@@ -2,11 +2,13 @@
 
 - Status: Accepted
 - Date: 2026-11-04
-- Note: [ADR-008](ADR-008-claude-code-only.md) removed OpenCode, [ADR-019](ADR-019-opencode-second-runtime.md) restored it, and [ADR-020](ADR-020-claude-code-only-again.md) removed it again; the subagent gate now applies to Claude Code only.
+- Note: [ADR-008](ADR-008-claude-code-only.md) removed OpenCode, [ADR-019](ADR-019-opencode-second-runtime.md) restored it, and [ADR-020](ADR-020-claude-code-only-again.md) removed it again. [ADR-030](ADR-030-pi-runtime-rendered-at-install.md) later brought Pi back.
+- Note: [ADR-043](ADR-043-remove-codex-review-gate.md) removed the Codex gate that ADR-007 had restored; `b-reviewer` reviews on both Claude Code and Pi.
 - Supersedes: ADR-001 (the Codex review-gate passages in Context and under "Workflow and skill design", "Safety and approval design", and "Verification and change discipline") and ADR-002 (the Codex gate on OpenCode)
 
-Superseded in part by [ADR-007](ADR-007-codex-first-review-gate.md): Claude Code runs
-Codex first again and keeps `b-reviewer` as the fallback. This ADR still governs
+Superseded in part by [ADR-007](ADR-007-codex-first-review-gate.md) until
+[ADR-043](ADR-043-remove-codex-review-gate.md): in that period Claude Code ran
+Codex first again and kept `b-reviewer` as the fallback. This ADR governs
 `b-reviewer` (and, while OpenCode existed, its gate).
 
 ## Context
