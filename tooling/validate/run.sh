@@ -4,6 +4,11 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT_DIR"
 
+# How many probes run at the same time. Almost every probe is CPU-bound and the state probe runs two
+# shards of its own, so starting them all at once saturates the machine.
+probe_jobs=${B_AGENTIC_PROBE_JOBS:-3}
+[[ "$probe_jobs" =~ ^[1-9][0-9]*$ ]] || { printf 'error: B_AGENTIC_PROBE_JOBS must be a positive integer: %s\n' "$probe_jobs" >&2; exit 2; }
+
 run_release=0
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -39,7 +44,7 @@ python3 "$ROOT_DIR/tooling/validate/review_eval.py" --self-test
 python3 "$ROOT_DIR/tooling/validate/review_eval.py"
 
 # The probes below share nothing (each makes its own work folder and repositories), so they
-# run at the same time. Each one's output is kept in a log and printed in the order started;
+# can run at the same time, at most probe_jobs of them. Each one's output is kept in a log and printed in the order started;
 # a failed probe's log goes to stderr and the run fails after every probe has finished.
 probe_dir=$(mktemp -d)
 probe_names=()
@@ -109,13 +114,40 @@ trap 'abort_probes "interrupted (SIGINT)"; exit 130' INT
 trap 'abort_probes "terminated (SIGTERM)"; exit 143' TERM
 trap 'abort_probes "timed out after ${probe_timeout}s"; exit 124' USR1
 
-# The state probe is CPU-bound (about 40 s alone). The
-# install probes are long step-by-step scripts with short hang limits (60-110 s alone) and were
+# The time limit covers the whole probe phase, so it starts before the first probe: starting a probe
+# can wait for a slot, and a hung probe must not make that wait endless.
+start_timer() {
+  if [ "$probe_timeout" -gt 0 ] 2>/dev/null; then
+    (
+      exec >/dev/null 2>&1
+      sleep "$probe_timeout"
+      kill -USR1 "$$" 2>/dev/null || true
+    ) &
+    probe_timer_pid=$!
+  fi
+}
+
+# Polled because macOS bash 3.2 has no `wait -n`.
+wait_for_slot() {
+  local pid running
+  while :; do
+    running=0
+    for pid in ${probe_pids[@]+"${probe_pids[@]}"}; do
+      if kill -0 "$pid" 2>/dev/null; then running=$((running + 1)); fi
+    done
+    [ "$running" -ge "$probe_jobs" ] || return 0
+    sleep 0.2
+  done
+}
+
+# The state probe is CPU-bound (about 105 s alone). The
+# install probes are long step-by-step scripts with short hang limits (100-150 s alone) and were
 # starved at low priority on CI runners, so all of these run at normal priority and only the short
 # probes yield.
 start_probe() { # NAME COMMAND...
   local name=$1 low_priority
   shift
+  wait_for_slot
   case "$name" in
     state | claude-install | pi-install | all-install) low_priority=0 ;;
     *) low_priority=1 ;;
@@ -132,14 +164,6 @@ start_probe() { # NAME COMMAND...
 }
 finish_probes() {
   local failed=() index elapsed
-  if [ "$probe_timeout" -gt 0 ] 2>/dev/null; then
-    (
-      exec >/dev/null 2>&1
-      sleep "$probe_timeout"
-      kill -USR1 "$$" 2>/dev/null || true
-    ) &
-    probe_timer_pid=$!
-  fi
   for index in "${!probe_names[@]}"; do
     if wait "${probe_pids[index]}"; then
       elapsed=$((SECONDS - probe_starts[index]))
@@ -177,19 +201,25 @@ finish_probes() {
   fi
 }
 
-# Claude Code runs everything below with bun (ADR-018).
+# Claude Code runs everything below with bun (ADR-018). The longest probes start first, so that none
+# of them is left to run alone at the end.
+start_timer
+if [ "$run_release" -eq 1 ]; then
+  start_probe all-install bash "$ROOT_DIR/tests/install/all-install-probe.sh"
+  start_probe claude-install bash "$ROOT_DIR/tests/install/claude-install-probe.sh"
+fi
+start_probe state bash "$ROOT_DIR/tests/state/state-probe.sh"
+if [ "$run_release" -eq 1 ]; then
+  start_probe pi-install bash "$ROOT_DIR/tests/install/pi-install-probe.sh"
+fi
 start_probe hooks bash "$ROOT_DIR/tests/hooks/hooks-probe.sh"
+start_probe artifacts bash "$ROOT_DIR/tests/artifacts/artifact-probe.sh"
 start_probe snapshot bash "$ROOT_DIR/tests/snapshot/cli-probe.sh"
 start_probe statusline bash "$ROOT_DIR/tests/statusline/statusline-probe.sh"
-start_probe state bash "$ROOT_DIR/tests/state/state-probe.sh"
 start_probe pi-guard-cases node "$ROOT_DIR/tests/pi/guard-cases.mjs"
 start_probe pi-guard bash "$ROOT_DIR/tests/pi/guard-probe.sh"
-start_probe artifacts bash "$ROOT_DIR/tests/artifacts/artifact-probe.sh"
 
 if [ "$run_release" -eq 1 ]; then
-  start_probe claude-install bash "$ROOT_DIR/tests/install/claude-install-probe.sh"
-  start_probe pi-install bash "$ROOT_DIR/tests/install/pi-install-probe.sh"
-  start_probe all-install bash "$ROOT_DIR/tests/install/all-install-probe.sh"
   if command -v rtk >/dev/null 2>&1; then
     start_probe session-readiness python3 "$ROOT_DIR/tooling/validate/session_readiness.py"
   else
