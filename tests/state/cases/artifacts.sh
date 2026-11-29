@@ -385,7 +385,7 @@ printf '\n  <b>R1-1</b> finding\ttab, naïve\n\nVerdict: READY FOR PR\n\n' >"$wo
 [ "$(report_rc "$repoEv" s1 <"$work/report.md")" = 0 ] || fail "write review: $(cat "$work/err")"
 cmp -s "$work/report.md" "$evdir/review-1.md" || fail "the report must be kept byte for byte"
 [ "$(jq -c '.reviews[0] | [.n, .round, .final, .bytes, .sha256, .fingerprint]' "$evdir/artifacts.json")" \
-  = "[1,1,\"READY FOR PR\",$(wc -c <"$work/report.md"),\"$(sha256sum "$work/report.md" | cut -d' ' -f1)\",\"$(jq -r .candidate.fingerprint "$(sfile "$repoEv")")\"]" ] \
+  = "[1,1,\"READY FOR PR\",$(wc -c <"$work/report.md" | tr -d ' '),\"$(sha256sum "$work/report.md" | cut -d' ' -f1)\",\"$(jq -r .candidate.fingerprint "$(sfile "$repoEv")")\"]" ] \
   || fail "the report's facts must be recorded: $(jq -c .reviews "$evdir/artifacts.json")"
 [ "$(printf 'Review void: moved\n' | report_rc "$repoEv" s1)" = 0 ] || fail "a void report is kept"
 [ "$(printf 'Verdict: MAYBE\n' | report_rc "$repoEv" s1)" = 0 ] || fail "a report without a verdict line is kept"
@@ -472,7 +472,7 @@ for command in runs prune; do
   [ "$(jq -c .review_refs <<<"$out")" = '{"eligible":2,"orphan":1,"other_worktrees":1}' ] || fail "$command must count the refs: $out"
   [ "$all_refs" = "$(review_refs)" ] || fail "$command without --apply must delete nothing"
 done
-bytes=$(find "$repoPrune/.b-agentic/runs" -type f -exec cat {} + | wc -c)
+bytes=$(find "$repoPrune/.b-agentic/runs" -type f -exec cat {} + | wc -c | tr -d ' ')
 [ "$(jq .bytes <<<"$out")" = "$bytes" ] || fail "report bytes are counted: $out"
 out=$(br "$repoPrune" s1 prune --apply) || fail "prune --apply: $out"
 [ "$(jq .review_refs.deleted <<<"$out")" = 3 ] || fail "prune --apply must delete the eligible and orphan refs: $out"
