@@ -1145,9 +1145,12 @@ echo "install probe passed: vendor tools"
 
 # --- the kit version: counted per runtime from git, all four fields or none (ADR-036) ----------------
 # copy_source <dest>: a private copy of the tracked and untracked source tree.
+# Through a file, not a pipe: a reading tar can close a pipe at the end-of-archive marker while the
+# writing tar is still padding it, which can fail the writer with "Write error" on macOS.
 copy_source() {
   mkdir -p "$1"
-  ( cd "$root" && git ls-files -co --exclude-standard -z | while IFS= read -r -d '' file; do if [[ -e "$file" || -L "$file" ]]; then printf '%s\0' "$file"; fi; done | tar --null -T - -cf - ) | tar -xf - -C "$1"
+  ( cd "$root" && git ls-files -co --exclude-standard -z | while IFS= read -r -d '' file; do if [[ -e "$file" || -L "$file" ]]; then printf '%s\0' "$file"; fi; done | tar --null -T - -cf - ) >"$work/source.tar"
+  tar -xf "$work/source.tar" -C "$1"
 }
 # run_from <home> <source> [args...]: like run, installing from another source tree.
 run_from() {

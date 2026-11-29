@@ -38,9 +38,12 @@ run() {
   err=$(cat "$work/stderr")
 }
 # copy_source <dest>: a private copy of the tracked and untracked source tree.
+# Through a file, not a pipe: a reading tar can close a pipe at the end-of-archive marker while the
+# writing tar is still padding it, which can fail the writer with "Write error" on macOS.
 copy_source() {
   mkdir -p "$1"
-  ( cd "$root" && git ls-files -co --exclude-standard -z | while IFS= read -r -d '' file; do if [[ -e "$file" || -L "$file" ]]; then printf '%s\0' "$file"; fi; done | tar --null -T - -cf - ) | tar -xf - -C "$1"
+  ( cd "$root" && git ls-files -co --exclude-standard -z | while IFS= read -r -d '' file; do if [[ -e "$file" || -L "$file" ]]; then printf '%s\0' "$file"; fi; done | tar --null -T - -cf - ) >"$work/source.tar"
+  tar -xf "$work/source.tar" -C "$1"
 }
 # run_from <home> <source> [args...]: like run, installing from another source tree.
 run_from() {
@@ -1000,8 +1003,7 @@ run "$home" --dry-run --ref='bad ref'; expect_refused "invalid ref"
 run "$home" --dry-run; expect_ok "checkout dry-run"
 [ ! -e "$home/.claude" ] || fail "a checkout dry-run wrote files"
 srcrepo="$work/srcrepo"
-mkdir -p "$srcrepo"
-( cd "$root" && git ls-files -co --exclude-standard -z | while IFS= read -r -d '' file; do if [[ -e "$file" || -L "$file" ]]; then printf '%s\0' "$file"; fi; done | tar --null -T - -cf - ) | tar -xf - -C "$srcrepo"
+copy_source "$srcrepo"
 git -C "$srcrepo" init -q .
 git -C "$srcrepo" add -A
 git -C "$srcrepo" -c user.email=probe@example.invalid -c user.name=probe commit -qm source
