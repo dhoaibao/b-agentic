@@ -68,7 +68,8 @@ nogit="$work/nogit"
 mkdir -p "$nogit"
 for help_arg in --help -h help; do
   ok "$nogit" s1 "$help_arg"
-  grep -Fq 'b-agentic/bin/b-state' <<<"$out" || fail "help ($help_arg) must name the b-state wrapper: $out"
+  grep -Fq 'Usage: b-state <command>' <<<"$out" || fail "help ($help_arg) must name b-state alone: $out"
+  ! grep -Fq 'b-agentic/bin' <<<"$out" || fail "help ($help_arg) must name no wrapper folder: $out"
   grep -Fq 'lock [--takeover] | unlock' <<<"$out" || fail "help ($help_arg) must list every command: $out"
   ! grep -Fq 'worktree add' <<<"$out" || fail "help ($help_arg) must list no worktree command: $out"
 done
@@ -132,7 +133,7 @@ grep -Fq 'run it from inside the repository' "$work/err" || fail "the cwd refusa
 
 # --- approve needs valid, recorded artifacts; consent and branch target are validated
 refused "$repo" s1 approve --commit yes --branch-target current
-grep -Fq '~/.claude/b-agentic/bin/b-run write spec and ~/.claude/b-agentic/bin/b-run write plan' "$work/err" \
+grep -Fq 'b-run write spec and b-run write plan' "$work/err" \
   || fail "the approve refusal must name the b-run write command of each missing kind: $(cat "$work/err")"
 run_dir=$(dirname "$(sfile "$repo")")
 printf '# Spec\nhand written, no criteria\n' >"$run_dir/spec.md"
@@ -148,11 +149,11 @@ invalid "$repo" s1 approve --commit yes --branch-target "bad target"
 ok "$repo" s1 approve --commit yes --branch-target current
 [ "$(phase "$repo")" = approved ] || fail "approve phase"
 ok "$repo" s1 check
-[ "$(jq -c .next <<<"$out")" = '["~/.claude/b-agentic/bin/b-state advance implement"]' ] || fail "approved must owe advance implement: $out"
+[ "$(jq -c .next <<<"$out")" = '["b-state advance implement"]' ] || fail "approved must owe advance implement: $out"
 B_AGENTIC_HELPER_DIR='~/.pi/agent/b-agentic/bin' ok "$repo" s1 check
-[ "$(jq -c .next <<<"$out")" = '["~/.pi/agent/b-agentic/bin/b-state advance implement"]' ] || fail "the helper folder override must reach the next line: $out"
+[ "$(jq -c .next <<<"$out")" = '["b-state advance implement"]' ] || fail "the helper folder override must not reach the next line: $out"
 B_AGENTIC_HELPER_DIR='x; rm -rf y' ok "$repo" s1 check
-[ "$(jq -c .next <<<"$out")" = '["~/.claude/b-agentic/bin/b-state advance implement"]' ] || fail "an unsafe helper folder override must be ignored: $out"
+[ "$(jq -c .next <<<"$out")" = '["b-state advance implement"]' ] || fail "an unsafe helper folder override must not change the next line: $out"
 [ "$(jq -c '[.history[].op]' "$(sfile "$repo")")" = '["init","approve"]' ] || fail "every write must add one history entry"
 [ "$(jq -r '.history[1] | .from + ">" + .to + " " + (.detail.spec | length | tostring)' "$(sfile "$repo")")" = "clarify>approved 64" ] \
   || fail "the approval entry must carry the phases and the spec hash"

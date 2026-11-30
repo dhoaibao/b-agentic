@@ -109,7 +109,7 @@ def exec_command(path: Path) -> list[str]:
 
 
 def wrapper_problem(source: Path, installed: Path) -> str | None:
-    """Why an installed wrapper cannot run: skills call it by path, so a gap is exit 126 or 127, not a usage error.
+    """Why an installed wrapper cannot run: skills call it by name, so a gap is exit 126 or 127, not a usage error.
 
     The installer swaps the bare `bun` of a Bun wrapper for the absolute path it found (ADR-028); an interpreter
     the source names bare, such as python3, is resolved from PATH and left alone.

@@ -12,7 +12,6 @@ import {
   BUDGET_WINDOW_S,
   CONSENT_DRIFT,
   countedSeconds,
-  helperDir,
   invalid,
   NEXT,
   now,
@@ -119,7 +118,7 @@ export async function cmdApprove(root, dir, state, args) {
   const missing = ["spec", "plan"].filter((kind) => !art.artifacts[kind]);
   if (missing.length > 0)
     throw refuse(
-      `write the missing artifact first: ${missing.map((kind) => `${helperDir()}/b-run write ${kind}`).join(" and ")}`,
+      `write the missing artifact first: ${missing.map((kind) => `b-run write ${kind}`).join(" and ")}`,
     );
   // The consent the user approved is the spec's; the flags only repeat it.
   const specConsent = art.artifacts.spec.consent;

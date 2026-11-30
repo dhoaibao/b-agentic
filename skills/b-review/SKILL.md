@@ -30,7 +30,7 @@ Parent-owned evidence to gather and pass to the child (or state what is unavaila
 
 - baseline (branch, HEAD, ahead/behind, git status) and the review target: the working tree, or a base ref the main session resolved to a commit id
 - the review round number (1 for a first review; it prefixes finding IDs), acceptance criteria, fresh required-check results, the kernel risk triggers that apply, and the exact candidate paths
-- the frozen candidate fingerprint F0 from `~/.claude/b-agentic/bin/b-snapshot` and every relevant ignored/derived path to pass as `--include-ignored`; never the implementer's rationale or a verdict to confirm
+- the frozen candidate fingerprint F0 from `b-snapshot` and every relevant ignored/derived path to pass as `--include-ignored`; never the implementer's rationale or a verdict to confirm
 - for a re-review: prior finding IDs, dispositions, correction paths, the main session's sibling-sweep scope, and regression-check results, plus each fixed blocker's violated invariant and listed ways
 
 User arguments for the bounded task: $ARGUMENTS
@@ -57,7 +57,7 @@ User arguments for the bounded task: $ARGUMENTS
 
 ## Tool guidance
 
-- Reviewer (`b-reviewer`): use the handoff's baseline, acceptance, check results, candidate paths, and F0. Verify the candidate yourself with native `Read` and `Grep` (or `rg` where `Grep` is absent) and read-only shell commands such as `git diff`, `git status`, and `git show`; never run a mutating command, generator, or fixer. Use `~/.claude/b-agentic/bin/b-snapshot` for the candidate identity.
+- Reviewer (`b-reviewer`): use the handoff's baseline, acceptance, check results, candidate paths, and F0. Verify the candidate yourself with native `Read` and `Grep` (or `rg` where `Grep` is absent) and read-only shell commands such as `git diff`, `git status`, and `git show`; never run a mutating command, generator, or fixer. Use `b-snapshot` for the candidate identity.
 - In an indexed project, use `codegraph_explore` (read-only) on changed symbols to find callers or tests the candidate did not update. Bounded read-only research may substantiate a specific finding only.
 - Main session: never replace the independent review with a self-review. The `b-reviewer` subagent runs the review; call it with the named `b-reviewer` subagent type, never a forked context, and pass only the evidence listed in the delegation boundary, never the implementer's rationale or a verdict to confirm. If `b-reviewer` is unavailable, fails, or returns no verdict, report the gap and ask the user.
 

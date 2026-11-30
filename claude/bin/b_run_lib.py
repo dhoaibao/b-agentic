@@ -5,7 +5,7 @@ It reads JSON on stdin, validates it against references/artifacts.yaml and the
 cross-artifact rules, renders canonical markdown, and writes it atomically.
 `artifacts.json` keeps each artifact's sha256 and validated data, so `validate`
 re-renders and compares bytes instead of parsing free-form markdown. Run it as
-`~/.claude/b-agentic/bin/b-run <command>` (the wrapper that runs `python3 -I -B b_run.py`); it
+`b-run <command>` (the wrapper on the agent's PATH that runs `python3 -I -B b_run.py`); it
 needs only the standard library, and it finds the repository from the current folder.
 
 Commands (JSON results on stdout, one-line errors on stderr):
@@ -82,14 +82,14 @@ ARTIFACTS_SCHEMA = 1
 DEPENDENTS = {"spec": ["plan", "qa"], "plan": ["qa"], "qa": [], "followups": []}
 RUN_ID = re.compile(r"^\d{8}-[a-z0-9][a-z0-9-]{0,40}$")
 OWNER = re.compile(r"^[A-Za-z0-9._:-]{1,80}$")
-# Mirrors helperDir() in b-state-core.mjs: the folder of the wrapper scripts that printed commands name.
+# Mirrors helperDir() in b-state-core.mjs: the Claude Code helper folder, compared to tell the runtime.
 DEFAULT_HELPER_DIR = "~/.claude/b-agentic/bin"
 SAFE_HELPER_DIR = re.compile(r"(?:~/|/)[A-Za-z0-9._~/-]*")
 
 
 def helper_dir() -> str:
-    # B_AGENTIC_HELPER_DIR only changes printed text, and the model may copy that text into a shell,
-    # so a value that is not a ~/ or absolute path of safe characters is ignored.
+    # B_AGENTIC_HELPER_DIR only selects the runtime (see on_pi), never printed text (ADR-045); a value
+    # that is not a ~/ or absolute path of safe characters is ignored.
     value = os.environ.get("B_AGENTIC_HELPER_DIR")
     if value is None or not SAFE_HELPER_DIR.fullmatch(value):
         return DEFAULT_HELPER_DIR
@@ -1308,9 +1308,7 @@ def _packet_clarify(root: Path, state: dict, data: dict) -> list[str]:
     out = [f"Branch: {state.get('branch') or 'unknown'}", f"Baseline HEAD: {baseline.get('head') or 'unknown'}"]
     out += ["", "## Artifacts"]
     for kind in ("spec", "plan"):
-        out.append(
-            f"- {kind}.md: " + ("written" if kind in data else f"not written (`{helper_dir()}/b-run schema {kind}`)")
-        )
+        out.append(f"- {kind}.md: " + ("written" if kind in data else f"not written (`b-run schema {kind}`)"))
     if "spec" in data:
         out += ["", "## Acceptance criteria", *_criteria_lines(data["spec"])]
         out += ["", "## Scope", *_path_lines(data["spec"]["scope_paths"])]
@@ -3597,7 +3595,7 @@ def run(argv: list[str]) -> tuple[int, str]:
     positional, args = parse_args(argv)
     # Help is settled right after the arguments parse, before the schema, stdin, or the repository are touched.
     if args.get("help") or positional[:1] == ["help"]:
-        text = (__doc__ or "").strip().replace(DEFAULT_HELPER_DIR, helper_dir())
+        text = (__doc__ or "").strip()
         if on_pi():
             text = text.replace("(default: CLAUDE_CODE_SESSION_ID)", "(default: PI_SESSION_ID)")
         return 0, text + "\n"

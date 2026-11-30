@@ -30,10 +30,10 @@ run() {
   rc=0
   err=$(printf '%s' "$input" | "${js[@]}" "$script" "$@" 2>&1 >/dev/null) || rc=$?
 }
-# guard_guidance ERR LABEL: the refusal must give the whole recovery guidance with both installed wrapper paths.
+# guard_guidance ERR LABEL: the refusal must give the whole recovery guidance, naming both wrappers alone.
 guard_guidance() {
-  grep -Fq 'written only by ~/.claude/b-agentic/bin/b-run write <kind> and ~/.claude/b-agentic/bin/b-state; read them with Read' <<<"$1" \
-    || fail "$2 must name the installed b-run and b-state wrappers: $1"
+  grep -Fq 'written only by b-run write <kind> and b-state; read them with Read' <<<"$1" \
+    || fail "$2 must name b-run and b-state alone: $1"
   ! grep -Fq 'b_run.py' <<<"$1" || fail "$2 must not name the legacy script: $1"
 }
 expect() { [ "$rc" = "$1" ] || fail "$2 (exit $rc, expected $1: $err)"; }
@@ -87,15 +87,12 @@ run "$pathguard" "$(pg Edit file_path /repo/sub/.B-AGENTIC/state.json)"; expect 
 run "$pathguard" "$(pg Read file_path /repo/.B-Agentic/runs/20260101-x/spec.md)"; expect 0 "Read under .B-Agentic must pass"
 run "$pathguard" "$(pg Write file_path /repo/docs/B-Agentic-notes.md)"; expect 0 "a name that only contains b-agentic must pass"
 run "$pathguard" "$(pg Write file_path /repo/x.B-AGENTIC)"; expect 0 "a name that ends in .B-AGENTIC must pass"
-# B_AGENTIC_HELPER_DIR names the wrapper folder another runtime installs; an unsafe value is ignored.
-# shellcheck disable=SC2088 # The folder is the literal text ~/... that the guard prints, never expanded.
-B_AGENTIC_HELPER_DIR='~/.pi/agent/b-agentic/bin' run "$pathguard" "$(pg Write file_path /repo/.b-agentic/runs/20260101-x/spec.md)"; expect 2 "Write under .b-agentic must be blocked under the override"
-grep -Fq 'written only by ~/.pi/agent/b-agentic/bin/b-run write <kind> and ~/.pi/agent/b-agentic/bin/b-state; read them with Read' <<<"$err" \
-  || fail "the override folder must reach the .b-agentic refusal: $err"
-# shellcheck disable=SC2088 # Same literal ~/... text as above.
-! grep -Fq '~/.claude/b-agentic' <<<"$err" || fail "the override refusal must not name the Claude Code folder: $err"
-B_AGENTIC_HELPER_DIR='x; rm -rf y' run "$pathguard" "$(pg Write file_path /repo/.b-agentic/runs/20260101-x/spec.md)"; expect 2 "Write under .b-agentic must be blocked under an unsafe override"
-guard_guidance "$err" "the .b-agentic refusal under an unsafe override"
+# The refusal names the wrappers alone, whatever helper folder another runtime sets (ADR-045).
+# shellcheck disable=SC2088 # The folder is the literal text ~/... that a Pi wrapper sets, never expanded.
+for override in '~/.pi/agent/b-agentic/bin' 'x; rm -rf y'; do
+  B_AGENTIC_HELPER_DIR="$override" run "$pathguard" "$(pg Write file_path /repo/.b-agentic/runs/20260101-x/spec.md)"; expect 2 "Write under .b-agentic must be blocked under '$override'"
+  guard_guidance "$err" "the .b-agentic refusal under '$override'"
+done
 run "$pathguard" "$(pg Edit file_path /repo/.b-agentic/runs/20260101-x/state.json)"; expect 2 "Edit under .b-agentic must be blocked"
 run "$pathguard" "$(pg NotebookEdit notebook_path /repo/.b-agentic/n.ipynb)"; expect 2 "NotebookEdit under .b-agentic must be blocked"
 run "$pathguard" "$(pg Write file_path 'C:\\repo\\.b-agentic\\runs\\x\\plan.md')"; expect 2 "a backslash path under .b-agentic must be blocked"
@@ -535,15 +532,68 @@ if hook.returncode != 0 or b"run context" not in out or cpu >= 0.5:
 PY
 echo "hooks probe passed: run-context"
 
+# --- helper path -----------------------------------------------------------------
+helperpath="$root/claude/hooks/b-helper-path.mjs"
+envfile="$work/envfile/claude.env"
+mkdir -p "$work/envfile" "$work/hp-cwd"
+hp_in() { jq -cn --arg source "${1:-startup}" --arg ev "${2:-SessionStart}" '{hook_event_name: $ev, source: $source, cwd: "/repo"}'; }
+# hp_run JSON [env assignments...]: run the hook from an empty folder with only the given CLAUDE_ENV_FILE.
+hp_run() {
+  local input=$1
+  shift
+  rc=0
+  sout=$(cd "$work/hp-cwd" && printf '%s' "$input" | env -u CLAUDE_ENV_FILE "$@" "${js[@]}" "$helperpath" 2>&1) || rc=$?
+}
+hp_silent() { [ "$rc" = 0 ] && [ -z "$sout" ] || fail "$1 (exit $rc, output: $sout)"; }
+hp_untouched() {
+  hp_silent "$1"
+  [ ! -e "$envfile" ] && [ -z "$(ls -A "$work/hp-cwd")" ] || fail "$1: nothing may be written"
+}
+hp_run "$(hp_in)"; hp_untouched "an unset CLAUDE_ENV_FILE"
+hp_run "$(hp_in)" CLAUDE_ENV_FILE=; hp_untouched "an empty CLAUDE_ENV_FILE"
+hp_run "$(hp_in)" CLAUDE_ENV_FILE=claude.env; hp_untouched "a relative CLAUDE_ENV_FILE"
+hp_run "$(hp_in startup UserPromptSubmit)" CLAUDE_ENV_FILE="$envfile"; hp_untouched "another event"
+hp_run "$(hp_in fork)" CLAUDE_ENV_FILE="$envfile"; hp_untouched "an unlisted source"
+hp_run 'not json' CLAUDE_ENV_FILE="$envfile"; hp_untouched "malformed input"
+hp_run "$(hp_in)" CLAUDE_ENV_FILE="$work/envfile"; hp_silent "a folder as CLAUDE_ENV_FILE must fail open"
+hp_run "$(hp_in)" CLAUDE_ENV_FILE="$work/missing/claude.env"; hp_silent "an unwritable CLAUDE_ENV_FILE must fail open"
+for src in startup resume clear compact; do
+  hp_run "$(hp_in "$src")" CLAUDE_ENV_FILE="$envfile"; hp_silent "helper path $src"
+done
+[ "$(wc -l <"$envfile")" = 1 ] || fail "the PATH line must be appended once: $(cat "$envfile")"
+# Another hook's lines stay, also one without a final newline.
+printf 'export PROBE_KEPT=1' >"$envfile"
+hp_run "$(hp_in)" CLAUDE_ENV_FILE="$envfile"; hp_silent "helper path after another line"
+hp_run "$(hp_in resume)" CLAUDE_ENV_FILE="$envfile"; hp_silent "helper path again"
+[ "$(wc -l <"$envfile")" = 2 ] && [ "$(head -n 1 "$envfile")" = 'export PROBE_KEPT=1' ] \
+  || fail "the PATH line must follow the earlier line once: $(cat "$envfile")"
+# Sourced twice, the Claude Code folder is first and added once, also over a Pi folder that came first.
+cc=/home/probe/.claude/b-agentic/bin
+pi=/home/probe/.pi/agent/b-agentic/bin
+hp_shells=(sh bash)
+command -v zsh >/dev/null 2>&1 && hp_shells+=(zsh)
+for shell in "${hp_shells[@]}"; do
+  shell_path=$(command -v "$shell")
+  sourced() { env -i HOME=/home/probe PATH="$1" "$shell_path" -c '. "$1"; . "$1"; printf %s "$PATH"' probe "$envfile"; }
+  got=$(sourced /usr/bin:/bin)
+  [ "$got" = "$cc:/usr/bin:/bin" ] || fail "$shell: the helper folder must be first once: $got"
+  got=$(sourced "$pi:$cc:/usr/bin:/bin")
+  [ "$got" = "$cc:$pi:$cc:/usr/bin:/bin" ] || fail "$shell: the Claude Code folder must win over an earlier Pi folder, once: $got"
+  # PATH is emptied inside the shell: a startup file such as /etc/zsh/zshenv refills an empty one.
+  got=$(env -i HOME=/home/probe "$shell_path" -c 'PATH=; . "$1"; . "$1"; printf %s "$PATH"' probe "$envfile")
+  [ "$got" = "$cc" ] || fail "$shell: an empty PATH must gain no empty entry: $got"
+done
+echo "hooks probe passed: helper-path"
+
 # --- hook stdin ----------------------------------------------------------------
 # Non-blocking stdin that is late, split, or never written: each hook judges the
 # whole payload; at the deadline the path guard blocks, the Alexandria guard asks,
 # and the others fail open; every wait ends there without spinning.
-python3 -I - "$pathguard" "$runctx" "$verifygate" "$specctx" "$alexguard" "$work/p1" "${js[@]}" <<'PY' || fail "hooks must read non-blocking stdin under a deadline"
+python3 -I - "$pathguard" "$runctx" "$verifygate" "$specctx" "$alexguard" "$work/p1" "$helperpath" "${js[@]}" <<'PY' || fail "hooks must read non-blocking stdin under a deadline"
 import json, os, resource, subprocess, sys, time
 
-pathguard, runctx, verifygate, specctx, alexguard, project = sys.argv[1:7]
-js = sys.argv[7:]
+pathguard, runctx, verifygate, specctx, alexguard, project, helperpath = sys.argv[1:8]
+js = sys.argv[8:]
 failures = []
 
 
@@ -659,6 +709,7 @@ began = time.monotonic()
 waiting = [
     ("verify gate", start(verifygate), b""),
     ("spec context", start(specctx), b""),
+    ("helper path", start(helperpath), b""),
     ("alexandria guard", start(alexguard), b'"permissionDecision":"ask"'),
 ]
 for label, (hook, write_end), expected in waiting:
@@ -676,7 +727,7 @@ if failures:
     sys.exit("\n".join(failures))
 PY
 # The hooks and the status line each carry their own copy of the reader, so the copies must not drift.
-python3 -I - "$root"/claude/hooks/b-{path-guard,run-context,verify-gate,spec-context,alexandria-guard}.mjs "$root/claude/bin/b-statusline.mjs" <<'PY' || fail "every stdin reader copy must be identical"
+python3 -I - "$root"/claude/hooks/b-{path-guard,run-context,verify-gate,spec-context,alexandria-guard,helper-path}.mjs "$root/claude/bin/b-statusline.mjs" <<'PY' || fail "every stdin reader copy must be identical"
 import pathlib, re, sys
 
 reader = re.compile(r"^const STDIN_DEADLINE_MS = .*?^function readStdin\(\) \{.*?^\}$", re.M | re.S)

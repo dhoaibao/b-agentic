@@ -3,6 +3,8 @@
 - Status: Accepted
 - Date: 2026-11-21
 - Supersedes: none; refines [ADR-010](ADR-010-run-artifact-cli.md) (the run artifact CLI's usage contract) and [ADR-028](ADR-028-short-helper-wrappers.md) (the wrappers the model types)
+- Superseded in part by [ADR-045](ADR-045-helpers-on-agent-path.md): printed commands and help name `b-state` and
+  `b-run` without the wrapper folder
 
 ## Context
 

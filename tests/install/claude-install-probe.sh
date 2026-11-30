@@ -78,7 +78,7 @@ claude="$home/.claude"
 [ -f "$claude/agents/b-reviewer.md" ] || fail "the b-reviewer specialist must be installed"
 [ -f "$claude/agents/b-worker.md" ] || fail "the b-worker writer profile must be installed"
 cmp -s "$root/claude/agents/b-worker.md" "$claude/agents/b-worker.md" || fail "the installed b-worker profile differs from the source"
-for file in bin/b-state bin/b-run bin/b-snapshot bin/b-candidate-snapshot.mjs bin/b-protected.mjs bin/b-statusline.mjs bin/b-state.mjs bin/b_run.py bin/b_run_lib.py references/artifacts.yaml hooks/b-run-context.mjs hooks/b-path-guard.mjs hooks/b-alexandria-guard.mjs hooks/b-verify-gate.mjs hooks/b-spec-context.mjs references/kernel.template.md references/mcp_operations.yaml references/capabilities.yaml; do
+for file in bin/b-state bin/b-run bin/b-snapshot bin/b-candidate-snapshot.mjs bin/b-protected.mjs bin/b-statusline.mjs bin/b-state.mjs bin/b_run.py bin/b_run_lib.py references/artifacts.yaml hooks/b-run-context.mjs hooks/b-path-guard.mjs hooks/b-alexandria-guard.mjs hooks/b-verify-gate.mjs hooks/b-spec-context.mjs hooks/b-helper-path.mjs references/kernel.template.md references/mcp_operations.yaml references/capabilities.yaml; do
   [ -f "$claude/b-agentic/$file" ] || fail "missing b-agentic/$file"
 done
 for module in "$root"/claude/bin/b-state-*.mjs; do
@@ -103,7 +103,12 @@ grep -Fq 'Claude Code Workflow Kernel' "$claude/CLAUDE.md" || fail "kernel text 
 [ "$(jq -r '.permissions.allow | index("mcp__codegraph__codegraph_explore") != null' "$claude/settings.json")" = true ] || fail "allow rule missing"
 [ "$(jq -r '.hooks.Stop | length' "$claude/settings.json")" = 1 ] || fail "Stop hook missing"
 [ "$(jq -r '.hooks.PreToolUse | length' "$claude/settings.json")" = 2 ] || fail "PreToolUse hooks missing"
+# One group per matcher: the installer puts the run context and helper path hooks in the same group.
 [ "$(jq -r '.hooks.SessionStart | length' "$claude/settings.json")" = 2 ] || fail "SessionStart hooks missing"
+jq -e '[.hooks.SessionStart[].hooks[].command | select(test("^/[^ ]*bun --no-env-file --config=/dev/null \"\\$HOME/[.]claude/b-agentic/hooks/b-helper-path[.]mjs\"$"))] | length == 1' "$claude/settings.json" >/dev/null \
+  || fail "the helper path hook must run the long form with an absolute bun"
+[ "$(jq -r '[.hooks.SessionStart[] | select(.hooks[].command | contains("b-helper-path.mjs")) | .matcher] | .[0]' "$claude/settings.json")" = 'startup|resume|clear|compact' ] || fail "the helper path hook matcher"
+[ "$(jq -r '[.hooks.SessionStart[].hooks[] | select(.command | contains("b-helper-path.mjs"))] | length' "$claude/settings.json")" = 1 ] || fail "the helper path hook must run exactly once"
 [ "$(jq -r '[.hooks.SessionStart[] | select(.hooks[].command | contains("b-spec-context.mjs")) | .matcher] | .[0]' "$claude/settings.json")" = compact ] || fail "the spec context hook must match only compact"
 [ "$(jq -r '[.hooks.SessionStart[] | select(.hooks[].command | contains("b-run-context.mjs")) | .matcher] | .[0]' "$claude/settings.json")" = 'startup|resume|clear|compact' ] || fail "the run context hook matcher"
 [ "$(jq -r '[.hooks.SessionStart[].hooks[] | select(.command | contains("b-run-context.mjs"))] | length' "$claude/settings.json")" = 1 ] || fail "the run context hook must run exactly once"
@@ -1937,9 +1942,9 @@ runpath "$home" "$nobun_path" -y --statusline-only; expect_refused "status line 
 [ "$before" = "$(tree "$home")" ] || fail "a refused dry-run or status-line install must write nothing"
 
 runpath "$home" "$bun_dir:$nobun_path" -y; expect_ok "install with bun"
-[ "$(hook_cmds "$home" | grep -c "^$real_bun $flags \"")" = 7 ] || fail "six hooks and the status line must run the absolute bun path with the hardening flags: $(hook_cmds "$home")"
+[ "$(hook_cmds "$home" | grep -c "^$real_bun $flags \"")" = 8 ] || fail "seven hooks and the status line must run the absolute bun path with the hardening flags: $(hook_cmds "$home")"
 if hook_cmds "$home" | grep -Eq '(^|[ ;])node( |$)'; then fail "no managed command may use node: $(hook_cmds "$home")"; fi
-[ "$(jq -r '[.hooks[][].hooks[]] | length' "$claude/settings.json")" = 7 ] || fail "managed hooks plus the user's own: $(jq -c .hooks "$claude/settings.json")"
+[ "$(jq -r '[.hooks[][].hooks[]] | length' "$claude/settings.json")" = 8 ] || fail "managed hooks plus the user's own: $(jq -c .hooks "$claude/settings.json")"
 [ "$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Read") | .hooks[] | select(.command == "echo mine") | .command' "$claude/settings.json")" = "echo mine" ] || fail "the user's own hook must survive"
 before=$(tree "$home")
 runpath "$home" "$bun_dir:$nobun_path" -y; expect_ok "second bun install"
@@ -2048,8 +2053,8 @@ JSON
   jq --arg form "$old_form" "$rewrite"' (.settings.hooks[].hook.command) |= old | (.settings.statusLine[].command) |= old' "$claude/b-agentic/install.json" >"$work/install.new" && cp "$work/install.new" "$claude/b-agentic/install.json"
   hook_cmds "$home" | grep -Fq "$real_bun" && fail "the rewrite to the old form did not take ($old_form)"
   runpath "$home" "$bun_dir:$nobun_path" -y; expect_ok "install over the old form ($old_form)"
-  [ "$(hook_cmds "$home" | grep -c "^$real_bun $flags \"")" = 7 ] || fail "the recorded $old_form entries must swap to the bun form: $(hook_cmds "$home")"
-  [ "$(jq -r '[.hooks[][].hooks[]] | length' "$claude/settings.json")" = 7 ] || fail "the swap must replace, not add ($old_form): $(jq -c .hooks "$claude/settings.json")"
+  [ "$(hook_cmds "$home" | grep -c "^$real_bun $flags \"")" = 8 ] || fail "the recorded $old_form entries must swap to the bun form: $(hook_cmds "$home")"
+  [ "$(jq -r '[.hooks[][].hooks[]] | length' "$claude/settings.json")" = 8 ] || fail "the swap must replace, not add ($old_form): $(jq -c .hooks "$claude/settings.json")"
   [ "$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Read") | .hooks[] | select(.command == "echo mine") | .command' "$claude/settings.json")" = "echo mine" ] || fail "the user's own hook must survive the swap ($old_form)"
 done
 

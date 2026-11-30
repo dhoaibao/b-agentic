@@ -46,7 +46,7 @@ rc=0
 [ "$rc" -eq 2 ] || fail "an explicit empty --owner must stay invalid input, not take the session identity: rc=$rc"
 [ "$(lock_owner)" = "pi-session-4" ] || fail "a refused empty --owner must leave the lock unchanged"
 
-# --- B_AGENTIC_HELPER_DIR: the folder the printed text names -------------------
+# --- B_AGENTIC_HELPER_DIR: selects the runtime, never the printed text ---------
 pi_dir='~/.pi/agent/b-agentic/bin'
 rc=0
 (cd "$repoP" && env -u CLAUDE_CODE_SESSION_ID -u PI_SESSION_ID B_AGENTIC_HELPER_DIR="$pi_dir" "${js[@]}" "$cli" lock >/dev/null 2>"$work/err") || rc=$?
@@ -54,11 +54,11 @@ rc=0
 grep -Fq 'or set PI_SESSION_ID' "$work/err" || fail "the override message must name the Pi session variable: $(cat "$work/err")"
 ! grep -Fq 'CLAUDE_CODE_SESSION_ID' "$work/err" || fail "the override message must not name the Claude Code variable: $(cat "$work/err")"
 first_line=$(env B_AGENTIC_HELPER_DIR="$pi_dir" "${js[@]}" "$cli" help | head -1)
-[ "$first_line" = "Usage: $pi_dir/b-state <command> [args] [--run ID] [--owner NAME]" ] || fail "usage must name the override folder: $first_line"
+[ "$first_line" = "Usage: b-state <command> [args] [--run ID] [--owner NAME]" ] || fail "usage must name b-state alone under the override: $first_line"
 first_line=$(env -u B_AGENTIC_HELPER_DIR "${js[@]}" "$cli" help | head -1)
-[ "$first_line" = "Usage: ~/.claude/b-agentic/bin/b-state <command> [args] [--run ID] [--owner NAME]" ] || fail "usage must keep the Claude Code folder: $first_line"
+[ "$first_line" = "Usage: b-state <command> [args] [--run ID] [--owner NAME]" ] || fail "usage must name b-state alone on Claude Code: $first_line"
 first_line=$(env B_AGENTIC_HELPER_DIR='x; rm -rf y' "${js[@]}" "$cli" help | head -1)
-[ "$first_line" = "Usage: ~/.claude/b-agentic/bin/b-state <command> [args] [--run ID] [--owner NAME]" ] || fail "an unsafe override must be ignored: $first_line"
+[ "$first_line" = "Usage: b-state <command> [args] [--run ID] [--owner NAME]" ] || fail "an unsafe override must be ignored: $first_line"
 
 # --- the JS and Python helpers agree on every override value ----------------------
 for value in '~/.pi/agent/b-agentic/bin' '~/.pi/agent/b-agentic/bin//' '/opt/b-agentic/bin' 'x; rm -rf y' '$HOME/x' 'a b' '/' '' 'bin' './bin' '../bin' '~' '~x/bin' '/x y'; do

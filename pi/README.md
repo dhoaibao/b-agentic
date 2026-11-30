@@ -32,12 +32,16 @@ approved vendor installers write outside `~/.pi/agent`.
 ## What ships from this folder
 
 - `bin/b-state`, `bin/b-run`, `bin/b-snapshot`: wrappers that set `B_AGENTIC_HELPER_DIR` to `~/.pi/agent/b-agentic/bin`, so the
-  shared run helpers print Pi paths and take the Pi rules (`b-worker` steps per
+  shared run helpers take the Pi rules (`b-worker` steps per
   [ADR-031](../docs/decisions/ADR-031-pi-worker-steps.md), review gate `reviewer` only), and
   run the Node helpers with bare `node`. `PI_SESSION_ID` is the lock owner.
 - The shared helpers from `claude/bin`, with the run CLI's checked-hash bytecode that the installer builds into
   `bin/__pycache__/` ([ADR-040](../docs/decisions/ADR-040-precompiled-run-cli.md)). A bytecode file edited since install is
   refused like every file the wrappers run.
+- The agent calls the three wrappers by name: at load the extension puts `~/.pi/agent/b-agentic/bin` first on `PATH`, which
+  the shell and child sessions inherit ([ADR-045](../docs/decisions/ADR-045-helpers-on-agent-path.md)). Restart Pi after an
+  install; on `command not found` the agent stops and reports. To type the names in your own terminal, see the
+  [operational reference](../REFERENCE.md) for the one `PATH` line, which no install writes.
 - `extensions/b-agentic/`: the guard (`guard.mjs`) and its Pi entry point (`index.ts`). The guard reuses the Claude Code hook
   modules, so both runtimes judge secret paths, `.b-agentic` writes and shell inspection the same way. It also gates the
   user's `!` shell commands for `.b-agentic` and secret paths, refuses a `subagent` tool launch whose child session cannot

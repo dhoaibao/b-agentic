@@ -4,7 +4,6 @@ import {
   BUDGET_REASON,
   BUDGET_WINDOW_S,
   countedSeconds,
-  helperDir,
 } from "./b-state-core.mjs";
 import {
   currentFingerprint,
@@ -37,8 +36,8 @@ export const timeReport = (state, art) => ({
 // only reads: every step it names is still checked by its own guard, and it
 // grants no approval.
 export async function nextSteps(root, state, art, fingerprint = "") {
-  const stateCmd = (rest) => `${helperDir()}/b-state ${rest}`;
-  const runCmd = (rest) => `${helperDir()}/b-run ${rest}`;
+  const stateCmd = (rest) => `b-state ${rest}`;
+  const runCmd = (rest) => `b-run ${rest}`;
   if (
     state.phase === "blocked" &&
     state.blocked.reason === BUDGET_REASON &&

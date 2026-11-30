@@ -821,9 +821,9 @@ printf 'a\n' >"$repo/a.txt"
 git -C "$repo" add .
 git -C "$repo" commit -qm init
 wrap() { env HOME="$home" PI_SESSION_ID=pi-probe-1 CLAUDE_CODE_SESSION_ID=claude-probe-1 PATH="$PATH" "$agent/b-agentic/bin/$1" "${@:2}"; }
-[ "$(wrap b-state help | head -1)" = 'Usage: ~/.pi/agent/b-agentic/bin/b-state <command> [args] [--run ID] [--owner NAME]' ] || fail "b-state usage must name the Pi folder: $(wrap b-state help | head -1)"
-# shellcheck disable=SC2088 # The helpers print the folder as the literal text ~/..., never expanded.
-wrap b-run help | grep -Fq '~/.pi/agent/b-agentic/bin/b-run' || fail "b-run usage must name the Pi folder"
+[ "$(wrap b-state help | head -1)" = 'Usage: b-state <command> [args] [--run ID] [--owner NAME]' ] || fail "b-state usage must name b-state alone: $(wrap b-state help | head -1)"
+# The Pi wrapper still selects the Pi runtime, which the help shows through the session variable.
+wrap b-run help | grep -Fq '(default: PI_SESSION_ID)' || fail "b-run help through the Pi wrapper must name PI_SESSION_ID"
 [ -n "$(cd "$repo" && wrap b-snapshot --fingerprint)" ] || fail "the b-snapshot wrapper must print a fingerprint in a repository"
 (cd "$repo" && wrap b-state init pi-wrapper-check >/dev/null) || fail "b-state init through the wrapper failed"
 lock=$(find "$repo/.b-agentic" -name lock | head -1)

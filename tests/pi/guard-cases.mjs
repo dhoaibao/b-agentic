@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   atLeast,
@@ -19,6 +19,7 @@ import {
   FILE_TOOLS,
   piPath,
   piResolve,
+  prependHelperPath,
   register,
 } from "../../pi/extensions/b-agentic/guard.mjs";
 
@@ -91,7 +92,10 @@ test(".b-agentic writes are blocked and reads are allowed", async () => {
   for (const tool of ["edit", "write"]) {
     const result = await call(tool, { path: ".b-agentic/runs/x/spec.md" });
     assert.ok(blocked(result), `${tool} on .b-agentic must be blocked`);
-    assert.match(result.reason, /~\/\.pi\/agent\/b-agentic\/bin\/b-run write/);
+    assert.match(
+      result.reason,
+      /written only by b-run write <kind> and b-state;/,
+    );
   }
   assert.equal(
     await call("read", { path: ".b-agentic/runs/x/spec.md" }),
@@ -740,6 +744,43 @@ test("a Pi version below the floor, or a missing event API, throws at load", asy
   assert.equal(atLeast("2.0.0"), true);
   assert.equal(atLeast("1.6.0-beta.1"), true);
   assert.equal(atLeast("1.5.99"), false);
+});
+
+test("the Pi helper folder goes first on PATH exactly once", async () => {
+  const pi = "/home/u/.pi/agent/b-agentic/bin";
+  const claude = "/home/u/.claude/b-agentic/bin";
+  const path = (...entries) => entries.join(delimiter);
+  for (const [before, after] of [
+    [path("/usr/bin", "/bin"), path(pi, "/usr/bin", "/bin")],
+    [path("/usr/bin", pi, "/bin", pi), path(pi, "/usr/bin", "/bin")],
+    [path(claude, pi, "/usr/bin"), path(pi, claude, "/usr/bin")],
+    [path(pi, "/usr/bin", ""), path(pi, "/usr/bin", "")],
+  ]) {
+    const env = { PATH: before };
+    prependHelperPath(env, pi);
+    assert.equal(env.PATH, after, before);
+    prependHelperPath(env, pi);
+    assert.equal(env.PATH, after, `repeated: ${before}`);
+  }
+  for (const env of [{}, { PATH: "" }]) {
+    const before = { ...env };
+    prependHelperPath(env, pi);
+    assert.deepEqual(env, before);
+  }
+});
+
+test("register puts the helper folder it is given first on PATH", async () => {
+  const env = { PATH: "/usr/bin" };
+  const binDir = join(work, "helper-bin");
+  await register(fakePi(), {
+    version: "1.6.0",
+    entryPath,
+    hooksDir,
+    agentDir: join(work, "agent-path"),
+    binDir,
+    env,
+  });
+  assert.equal(env.PATH, [binDir, "/usr/bin"].join(delimiter));
 });
 
 test("register wires every event the guard uses", async () => {

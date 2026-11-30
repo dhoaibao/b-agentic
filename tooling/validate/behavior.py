@@ -916,29 +916,40 @@ def validate_codegraph_usage_regression(errors: list[str]) -> None:
                 )
 
 
-# ADR-028: only the wrappers under ~/.claude/b-agentic/bin are runnable commands. b-flow maps the source file names
-# to them in its own text; any other skill or the kernel naming one fails with exit 127 when typed literally.
+# ADR-045: the helpers are called by name from the agent's PATH. b-flow also maps the source file names to them in its
+# own text; any other skill or the kernel naming one fails with exit 127 when typed literally.
 SHORT_HELPER_NAME = re.compile(r"(?<![\w./-])(?:b_run\.py|b-state\.mjs|b-candidate-snapshot\.mjs)(?![\w-])")
 LONG_HELPER_FORM = re.compile(r"python3 -I -B|bun --no-env-file")
-WRAPPER_PATH = re.compile(r"~/\.claude/b-agentic/bin/([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)")
+WRAPPER_PATH = re.compile(
+    r"(?:~|\$HOME|\$\{HOME\})/\.(?:claude|pi/agent)/b-agentic/bin/([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)"
+)
+HELPER_PATH_CLAUSES = (
+    "Call `b-run`, `b-state`, and `b-snapshot` by name",
+    "On `command not found`, stop and report; never guess a path.",
+)
+
+
+def wrapper_path_errors(label: str, text: str, wrappers: set[str]) -> list[str]:
+    """Report a wrapper named by its folder, under either runtime, and a helper path no wrapper has."""
+    return [
+        f"helper name regression: {label} spells out the wrapper path {match.group(0)!r}; call it by name (ADR-045)"
+        if match.group(1) in wrappers
+        else f"helper name regression: {label} names unknown wrapper {match.group(1)!r}"
+        for match in WRAPPER_PATH.finditer(text)
+    ]
 
 
 def helper_name_errors(label: str, text: str, wrappers: set[str]) -> list[str]:
-    """Report short helper names, long wrapper forms, and unknown wrapper paths in one prompt or kernel text."""
+    """Report source file names, long wrapper forms, and wrapper paths in one prompt or kernel text."""
     errors = [
-        f"helper name regression: {label} names {match.group(0)!r}; use the full wrapper path (ADR-028)"
+        f"helper name regression: {label} names {match.group(0)!r}; use the wrapper name (ADR-045)"
         for match in SHORT_HELPER_NAME.finditer(text)
     ]
     errors += [
         f"helper name regression: {label} spells out the wrapper command {match.group(0)!r}; name the wrapper (ADR-028)"
         for match in LONG_HELPER_FORM.finditer(text)
     ]
-    errors += [
-        f"helper name regression: {label} names unknown wrapper {match.group(1)!r}"
-        for match in WRAPPER_PATH.finditer(text)
-        if match.group(1) not in wrappers
-    ]
-    return errors
+    return errors + wrapper_path_errors(label, text, wrappers)
 
 
 def validate_helper_name_regression(errors: list[str]) -> None:
@@ -947,12 +958,25 @@ def validate_helper_name_regression(errors: list[str]) -> None:
         from shared import WRAPPER_LINES
     finally:
         sys.path.pop(0)
-    paths = [
-        ROOT / "references" / "kernel.template.md",
-        *(path for path in sorted((ROOT / "skills").glob("*/prompt.md")) if path.parent.name != "b-flow"),
-    ]
-    for path in paths:
-        errors.extend(helper_name_errors(str(path.relative_to(ROOT)), path.read_text(), set(WRAPPER_LINES)))
+    wrappers = set(WRAPPER_LINES)
+    kernel = ROOT / "references" / "kernel.template.md"
+    b_flow = ROOT / "skills" / "b-flow" / "prompt.md"
+    for path in [kernel, *sorted((ROOT / "skills").glob("*/prompt.md"))]:
+        # b-flow maps the source file names to the wrappers itself, so only its paths are checked.
+        check = wrapper_path_errors if path == b_flow else helper_name_errors
+        errors.extend(check(str(path.relative_to(ROOT)), path.read_text(), wrappers))
+    registry = ROOT / "skills" / "registry.yaml"
+    errors.extend(wrapper_path_errors(str(registry.relative_to(ROOT)), registry.read_text(), wrappers))
+    kernel_text = kernel.read_text()
+    errors.extend(
+        f"helper name regression: the kernel lacks {clause!r} (ADR-045)"
+        for clause in HELPER_PATH_CLAUSES
+        if clause not in kernel_text
+    )
+    # The check proves itself: a full path under either runtime folder must be reported.
+    for sample in ("~/.claude/b-agentic/bin/b-run runs", "$HOME/.pi/agent/b-agentic/bin/b-state check"):
+        if not wrapper_path_errors("sample", sample, wrappers):
+            errors.append(f"helper name regression: the check misses the wrapper path in {sample!r}")
 
 
 def validate_requires_markers(errors: list[str]) -> None:

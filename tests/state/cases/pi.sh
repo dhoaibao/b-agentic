@@ -32,10 +32,10 @@ make_repo "$repoPIrt"
 pi_ok "$repoPIrt" s1 init pi-runtime
 [ "$(jq -r .runtime "$(sfile "$repoPIrt")")" = pi ] || fail "init under the Pi override must record runtime pi"
 
-# Pi hands each ready worker step to one worker, naming ~/.pi/agent/b-agentic/bin.
+# Pi hands each ready worker step to one worker, naming b-run alone.
 pi_ok "$repoPI" s1 check
 for step in S-2 S-3 S-4; do
-  jq -e --arg line "hand $step to one b-worker with ~/.pi/agent/b-agentic/bin/b-run handoff implement --step $step" \
+  jq -e --arg line "hand $step to one b-worker with b-run handoff implement --step $step" \
     '.next | any(startswith($line))' <<<"$out" >/dev/null || fail "Pi keeps the single-worker handoff for $step: $out"
 done
 jq -e '.next | all((contains("at the same time") or contains("worktree") or contains("codex") or contains("~/.claude")) | not)' <<<"$out" >/dev/null \
@@ -72,9 +72,9 @@ ok "$repoPR" s1 record check --cmd "make test" --exit 0
 ok "$repoPR" s1 advance review --trigger "workflow policy"
 ok "$repoPR" s1 check
 claude_gate_line=$(jq -r '.next[] | select(contains("record review"))' <<<"$out")
-[ "$claude_gate_line" = '~/.claude/b-agentic/bin/b-state record review --verdict "<verdict>" --gate reviewer --gate-reason R' ] || fail "Claude Code names only the reviewer gate: $claude_gate_line"
+[ "$claude_gate_line" = 'b-state record review --verdict "<verdict>" --gate reviewer --gate-reason R' ] || fail "Claude Code names only the reviewer gate: $claude_gate_line"
 pi_ok "$repoPR" s1 check
-[ "$(jq -r '.next[] | select(contains("record review"))' <<<"$out")" = '~/.pi/agent/b-agentic/bin/b-state record review --verdict "<verdict>" --gate reviewer --gate-reason R' ] \
+[ "$(jq -r '.next[] | select(contains("record review"))' <<<"$out")" = 'b-state record review --verdict "<verdict>" --gate reviewer --gate-reason R' ] \
   || fail "Pi names only the reviewer gate: $out"
 before=$(snap "$repoPR")
 pi_invalid "$repoPR" s1 record review --verdict "READY FOR PR" --gate codex

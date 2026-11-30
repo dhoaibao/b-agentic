@@ -8,7 +8,6 @@ import {
   block,
   CONSENT_DRIFT,
   FINGERPRINT,
-  helperDir,
   invalid,
   MAX_CMD,
   MAX_ROUNDS,
@@ -64,9 +63,7 @@ export async function cmdRecord(
   // qa.md must have been written during this QA phase and must say what is recorded.
   const freshQa = () => {
     if (!art.artifacts.qa || (art.revs.qa ?? 0) <= state.qa.artifact_rev) {
-      throw refuse(
-        `write qa.md with ${helperDir()}/b-run write qa in this QA phase first`,
-      );
+      throw refuse(`write qa.md with b-run write qa in this QA phase first`);
     }
     return art.artifacts.qa;
   };
@@ -225,12 +222,12 @@ export async function cmdRecord(
         !found.some((item) => item.kind === "blocker")
       ) {
         throw refuse(
-          `write this round's blockers with ${helperDir()}/b-run write followups first (ids R${round}-<n>, kind blocker)`,
+          `write this round's blockers with b-run write followups first (ids R${round}-<n>, kind blocker)`,
         );
       }
       if (verdict === "READY WITH FOLLOW-UPS" && found.length === 0) {
         throw refuse(
-          `write this round's follow-ups with ${helperDir()}/b-run write followups first (ids R${round}-<n>)`,
+          `write this round's follow-ups with b-run write followups first (ids R${round}-<n>)`,
         );
       }
       // The reviewer's own report is kept too (ADR-044): without it nothing shows
@@ -241,7 +238,7 @@ export async function cmdRecord(
       );
       if (!reported) {
         throw refuse(
-          `keep this round's reviewer report with ${helperDir()}/b-run write review first (verbatim, on stdin)`,
+          `keep this round's reviewer report with b-run write review first (verbatim, on stdin)`,
         );
       }
       // The tree and its ref come before any state change: when either fails the

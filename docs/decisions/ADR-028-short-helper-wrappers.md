@@ -3,6 +3,8 @@
 - Status: Accepted
 - Date: 2026-11-19
 - Superseded in part by [ADR-043](ADR-043-remove-codex-review-gate.md): the two Codex wrappers were removed; `b-state`, `b-run`, and `b-snapshot` remain
+- Superseded in part by [ADR-045](ADR-045-helpers-on-agent-path.md): skills, the kernel, and the registry name the
+  wrappers by short name from each agent's `PATH`, which replaces the full-path rule and the rejected `PATH` directory
 - Supersedes: none; refines [ADR-018](ADR-018-bun-only-runtime.md) (its rule that every documented command is the long `bun --no-env-file --config=/dev/null <script>` form)
 - Refined by: [ADR-029](ADR-029-self-describing-helper-clis.md) (the wrapped helpers print usage, name the valid commands and the fix in their errors, and print the wrapper paths in `next` lines and refusals, replacing the unchanged hint names of this decision)
 

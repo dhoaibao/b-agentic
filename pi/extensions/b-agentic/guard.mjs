@@ -17,7 +17,14 @@ import {
   statSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import {
+  delimiter,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+} from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 // The Pi release the extension API was checked against. Older builds lack the
@@ -47,7 +54,6 @@ export const HOOK_FILES = {
 // Used only when the Alexandria hook cannot load, so the call is still refused.
 const ALEXANDRIA_TOOL = "mcp__firecrawl__firecrawl_scrape";
 const RUN_CONTEXT_REASONS = new Set(["startup", "resume", "new"]);
-const HELPERS = "~/.pi/agent/b-agentic/bin";
 
 const toBase = (hooksDir) => {
   const href =
@@ -337,7 +343,7 @@ export async function createGuard({
         );
         if (owned.length > 0) {
           return block(
-            `b-agentic path guard: ${toolName} refused on ${[...new Set(owned)].join(", ")}. Run artifacts under .b-agentic are written only by ${HELPERS}/b-run write <kind> and ${HELPERS}/b-state; read them with read.`,
+            `b-agentic path guard: ${toolName} refused on ${[...new Set(owned)].join(", ")}. Run artifacts under .b-agentic are written only by b-run write <kind> and b-state; read them with read.`,
           );
         }
         const secret = variants.flatMap((variant) =>
@@ -389,7 +395,7 @@ export async function createGuard({
         }
         if (NAMES_AGENTIC.test(text) && !hooks.verifyGate.isInspection(text)) {
           return refuse(
-            `this command names .b-agentic and is not plain inspection. Run artifacts are written only by ${HELPERS}/b-run write <kind> and ${HELPERS}/b-state.`,
+            `this command names .b-agentic and is not plain inspection. Run artifacts are written only by b-run write <kind> and b-state.`,
           );
         }
         return undefined;
@@ -496,11 +502,23 @@ export function atLeast(version, floor = PI_FLOOR) {
   return true;
 }
 
+// Puts the Pi helper folder first on PATH, keeping one copy, so the shell calls
+// b-run, b-state, and b-snapshot by name (ADR-045). Pi builds its shell
+// environment from process.env and child sessions inherit it. First place wins
+// over a same-named Claude Code helper from the launching shell. An unset or
+// empty PATH is left alone: a lone entry would drop the system folders.
+export function prependHelperPath(env, dir) {
+  if (!env.PATH) return;
+  const others = env.PATH.split(delimiter).filter((entry) => entry !== dir);
+  env.PATH = [dir, ...others].join(delimiter);
+}
+
 // Wires the guard to Pi's events. Throws at load when the Pi build is below the
 // floor or has no event API, so Pi exits without running a tool.
 // - version: Pi's VERSION; entryPath: this extension's index.ts (the file Pi
 //   loads, which children must load too); hooksDir: the copied Claude hooks;
 //   agentDir: Pi's agent folder, where the npm packages live;
+//   binDir: the installed helper folder to put first on env.PATH;
 //   importModule: injectable for tests.
 export async function register(
   pi,
@@ -508,6 +526,8 @@ export async function register(
     version,
     entryPath,
     hooksDir,
+    binDir,
+    env = process.env,
     agentDir = process.env.PI_CODING_AGENT_DIR ??
       join(homedir(), ".pi", "agent"),
     importModule = (path) => import(pathToFileURL(path).href),
@@ -521,6 +541,7 @@ export async function register(
   if (typeof pi?.on !== "function") {
     throw new Error("b-agentic needs the Pi extension event API (pi.on).");
   }
+  if (binDir) prependHelperPath(env, binDir);
 
   const packages = join(agentDir, "npm", "node_modules");
   const subagents = join(
