@@ -560,12 +560,12 @@ hp_run "$(hp_in)" CLAUDE_ENV_FILE="$work/missing/claude.env"; hp_silent "an unwr
 for src in startup resume clear compact; do
   hp_run "$(hp_in "$src")" CLAUDE_ENV_FILE="$envfile"; hp_silent "helper path $src"
 done
-[ "$(wc -l <"$envfile")" = 1 ] || fail "the PATH line must be appended once: $(cat "$envfile")"
+[ "$(wc -l <"$envfile" | tr -d ' ')" = 1 ] || fail "the PATH line must be appended once: $(cat "$envfile")"
 # Another hook's lines stay, also one without a final newline.
 printf 'export PROBE_KEPT=1' >"$envfile"
 hp_run "$(hp_in)" CLAUDE_ENV_FILE="$envfile"; hp_silent "helper path after another line"
 hp_run "$(hp_in resume)" CLAUDE_ENV_FILE="$envfile"; hp_silent "helper path again"
-[ "$(wc -l <"$envfile")" = 2 ] && [ "$(head -n 1 "$envfile")" = 'export PROBE_KEPT=1' ] \
+[ "$(wc -l <"$envfile" | tr -d ' ')" = 2 ] && [ "$(head -n 1 "$envfile")" = 'export PROBE_KEPT=1' ] \
   || fail "the PATH line must follow the earlier line once: $(cat "$envfile")"
 # Sourced twice, the Claude Code folder is first and added once, also over a Pi folder that came first.
 cc=/home/probe/.claude/b-agentic/bin
