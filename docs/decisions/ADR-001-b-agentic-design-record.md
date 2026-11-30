@@ -340,6 +340,10 @@ accept a `filename` that the MCP writes inside the workspace, which no permissio
 or hook sees; b-browser forbids that argument on every auto-allowed tool that accepts
 it (screenshots only under the approved evidence root), and the prompt-only
 enforcement is an accepted residual risk.
+b-browser also tries the auto-allowed tools before asking for
+`browser_run_code_unsafe`, limits `browser_evaluate` to read-only measurement, and
+asks before running a new Playwright script through `Bash`; this guidance is
+prompt-only too.
 Unrestricted navigation also reaches localhost and intranet services, and a
 prompt-injected page could steer the auto-allowed click, type, and evaluate
 tools there; the isolated headless profile limits stored-credential exposure,
