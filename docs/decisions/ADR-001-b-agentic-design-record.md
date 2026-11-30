@@ -7,15 +7,16 @@
 Refinements update this record in place. A reversed decision gets a new ADR
 with `Supersedes: ADR-001`, and the superseded area is noted here.
 
-[ADR-043](ADR-043-remove-codex-review-gate.md) removes the Codex review gate: every
-passage below about the Codex gate, its wrapper, verdict mapper, guard hook, approval,
-prerequisite, or plugin commands is history, and `b-review` runs only in the
-read-only `b-reviewer` subagent. It supersedes the ADR-007 and ADR-021 notes below.
+[ADR-043](ADR-043-remove-codex-review-gate.md) removed the Codex review gate, and this
+record now describes the review path that replaced it: `b-review` runs only in the
+read-only `b-reviewer` subagent. The gate's history is kept in
+[ADR-003](ADR-003-subagent-review-gate.md), which first removed it,
+[ADR-007](ADR-007-codex-first-review-gate.md), which restored it with `b-reviewer` as the
+fallback, [ADR-021](ADR-021-codex-gate-without-repo-approval.md), which dropped its
+per-repository approval, and ADR-043.
 
-[ADR-021](ADR-021-codex-gate-without-repo-approval.md) supersedes the Codex approval passages under "Safety and
-approval design" (the standing per-repository approval, `b-codex-guard --approve`, and the
-Bash-hook tripwire on the approval store): the Codex gate has no per-repository approval,
-and its secret checks stay.
+[ADR-046](ADR-046-firecrawl-browser-actions-accepted-risk.md) refines the Safety and MCP
+areas below with an accepted risk on the auto-allowed Firecrawl scrape and search.
 
 [ADR-015](ADR-015-step-writer-worker.md) supersedes, for a `b-flow` run's approved
 worker steps, the sentence "Worktree mutation, user interaction, verification, and
@@ -42,19 +43,6 @@ history; they were removed.
 
 OpenCode was replaced by Codex in [ADR-004](ADR-004-codex-runtime.md), restored in [ADR-005](ADR-005-opencode-restored.md), and removed again in [ADR-008](ADR-008-claude-code-only.md), which also retired the TablePro component; [ADR-041](ADR-041-tablepro-optional-component.md) restored TablePro.
 
-Superseded in part by [ADR-003](ADR-003-subagent-review-gate.md), and
-[ADR-007](ADR-007-codex-first-review-gate.md) then restored the Codex gate on Claude
-Code with `b-reviewer` as the fallback, so the Codex-gate passages below are current
-again: the Codex
-review gate (the plugin, the `b-codex-review` wrapper, the `b-codex-verdict`
-mapper, the `b-codex-guard` hook that checked direct plugin calls, and the
-approval flow they enforced) described in Context, under
-"Workflow and skill design", "Safety and approval design", and "Verification and
-change discipline", and the Codex prerequisite and plugin-command printing under
-"Installation, configuration, and lifecycle". `b-review` now runs in the read-only
-`b-reviewer` subagent, which makes five specialists; the passages
-describe the gate as ADR-007 restored it.
-
 ## Context
 
 b-agentic's default runtime is Claude Code
@@ -64,8 +52,9 @@ runtime rendered at install time
 [ADR-031](ADR-031-pi-worker-steps.md),
 [ADR-032](ADR-032-equal-runtimes-three-tier-support.md)). It ships an always-loaded kernel,
 canonical skills, named read-only specialists, managed MCP configuration,
-hooks and small CLIs, and a merge-safe installer. On Claude Code, Codex, through
-the `openai/codex-plugin-cc` plugin, is the independent changed-code reviewer.
+hooks and small CLIs, and a merge-safe installer. On both runtimes the read-only
+`b-reviewer` subagent is the independent changed-code reviewer
+([ADR-043](ADR-043-remove-codex-review-gate.md)).
 The earlier Pi and OpenCode trees were removed from this repository (the last Pi
 tree is commit `ba7bc2db`, the last OpenCode tree commit `f80281b7`) and nothing here
 restores those committed trees; Pi returns as an install-time render from `references/runtimes.yaml`.
@@ -122,12 +111,12 @@ Claude Code starts subagents in the background by default (fork mode is on
 unless `CLAUDE_CODE_FORK_SUBAGENT=0`), so work that gates action waits for the
 completion notification; work the main session continues without is independent
 and read-only. `b-review` is a `subagent`-mode skill with `b-reviewer` as its agent: the main
-session freezes the candidate, runs the Codex gate first, classifies the result,
-and uses `b-reviewer` only as the fallback ([ADR-007](ADR-007-codex-first-review-gate.md)). `b-qa` is an optional
+session freezes the candidate, calls `b-reviewer`, and compares the candidate identity after
+it returns ([ADR-043](ADR-043-remove-codex-review-gate.md)). `b-qa` is an optional
 main-session acceptance gate after review: it compares the candidate with the
 review fingerprint, maps each acceptance criterion to fresh evidence, and ends
 with a QA verdict without committing or pushing. It has no specialist, because
-Codex already gives review independence, children are read-only and cannot drive
+`b-reviewer` already gives review independence, children are read-only and cannot drive
 main-session-only browser or dev-server work, and unbounded orchestration is a
 non-goal. On Claude Code, specialists run
 on Anthropic models only (`fable`, `opus`, `sonnet`, or `haiku`), so the earlier Gemini
@@ -171,8 +160,7 @@ residual risk (`--tools Grep Glob` restores the dedicated tools). The file-tool 
 guard sets `onFailure: "block"` (Claude Code 2.1.295 or later), so a guard that
 crashes, times out, or cannot start blocks the call instead of letting it through;
 hook input it cannot read before its 5-second deadline blocks too, while
-malformed input still fails open by design. The Bash `b-codex-guard` tripwire
-deliberately sets no `onFailure` and fails open ([ADR-007](ADR-007-codex-first-review-gate.md)).
+malformed input still fails open by design.
 If the path guard fails closed (for example `bun` or the hook script is missing),
 repair or reinstall: Bash is not guarded by it and still works. How an older client treats the unknown key is
 undocumented.
@@ -190,53 +178,17 @@ earlier policy, the managed rules neither deny nor prompt for outside-project wr
 (bare `Edit`, `Write`, and `Bash` allows); the kernel's approval rule is the control,
 and any native prompt comes from Claude Code's built-in protected-path checks, the permission mode, or user settings (refined 2026-11-07). Permission rules are not filesystem or process isolation; shell
 indirection and MCP arguments the rules cannot see remain residual risks (the
-former ClickUp image exception, checked by `b-clickup-guard`, was removed by ADR-006).
-Sending a repository to Codex discloses it to OpenAI, and Codex's read-only
-sandbox can read every workspace file; Codex has no ignore mechanism. The
-`b-review` therefore runs the gate through one wrapper, `b-codex-review`, whose
-checks are code rather than model discipline or shell parsing (the approval they
-read is covered below). The wrapper
-refuses unless no likely-secret path is tracked, staged, or
-untracked-and-not-ignored, no submodule or embedded repository hides paths from
-the name scan, no untracked symlink would be followed by the plugin, a `--base`
-range (merge-base..HEAD and every commit in it) holds no likely-secret path, and
-the user approved sending that repository (a standing,
-per-repository approval stored in `~/.claude/b-agentic`). It requires exactly one
-explicit target (`--scope working-tree` or `--base <ref>`, resolved once and passed
-to the plugin as a commit id), refuses an incomplete
-snapshot, freezes the candidate before (`f0`) and after (`f1`) the review and
-voids it when they differ, and spawns the plugin script with an argument vector
-(no shell, so the focus text is one literal argument), always in the foreground
-and from the repository root. Native plugin review is not a gate kind because it
-has no verdict contract. Ignored secret files, history outside the reviewed range,
-and secrets under innocent names remain accepted residual risks.
-The `b-codex-guard` Bash hook is a tripwire for accidental direct calls to the
-plugin script, not the boundary: a model or user that deliberately obfuscates the
-script name (ANSI-C quoting, brace or glob expansion, names built at run time)
-is outside what any hook-side shell parser can promise, and that is documented
-rather than chased. For plain spellings it refuses a direct review, `task`, or
-other disclosing subcommand unless the repository passes the same checks and the
-call has the supported form `node <path>/codex-companion.mjs <subcommand>
-[args]`; it joins quotes, escapes, and backslash-newline continuations first,
-and refuses wrappers, neighbouring commands, expansions, subshells, comments
-hiding options, unsafe redirections, and unreadable input that names the script.
-Mentioning the script name in an unrelated command (a commit message, a search)
-is refused too; use the `Grep` tool where the build has it, or `Read` the file.
-The approval is the one input of those checks that a model could still record:
-`b-codex-guard --approve` is a plain shell command and the wrapper reads the
-store in-process, where no Bash hook sees it. The same hook therefore puts any
-Bash command that records the approval, sets `B_AGENTIC_STATE_DIR` for the guard,
-wrapper, or plugin, or names the approval store file under `~/.claude/b-agentic`
-to the user as a native `ask` prompt, on top of the `AskUserQuestion` that `b-review`
-issues first. This is a tripwire, not a boundary: names built at run time,
-another interpreter or a script writing the store, and an exported override
-still reach it. Closing that would need the approval kept where the model cannot
-write; that is not done and is an accepted residual risk.
-The plugin's own Stop-hook review gate stays disabled: it reviews the last answer,
-not the frozen candidate, and can loop.
-Hook matching the plugin's Bash invocation, deny-rule syntax, and exit-code
-behavior follow Claude Code's documented contracts but were not exercised
-against a live session; the offline hook probe covers only the scripts.
+former ClickUp image exception, checked by `b-clickup-guard`, was removed by ADR-006). For
+the `actions` and `profile` arguments of the auto-allowed Firecrawl scrape and search, that
+risk is accepted by [ADR-046](ADR-046-firecrawl-browser-actions-accepted-risk.md).
+The Codex gate's disclosure checks, approval, and guard tripwire that this area once
+described are history ([ADR-007](ADR-007-codex-first-review-gate.md),
+[ADR-021](ADR-021-codex-gate-without-repo-approval.md));
+[ADR-043](ADR-043-remove-codex-review-gate.md) removed them. No managed hook checks a
+direct `/codex:*` call, and sending code to Codex needs the same explicit approval as any
+external transmission.
+Deny-rule syntax and hook exit-code behavior follow Claude Code's documented contracts but
+were not exercised against a live session; the offline hook probe covers only the scripts.
 
 The `b-verify-gate` hook is an advisory, one-shot reminder, not a boundary: a
 PostToolUse hook tracks non-prose edits made after the last shell command that is
@@ -246,8 +198,7 @@ an `agent_id`, never does), and
 the Stop hook blocks the first stop once (exit 2) with the verify and review
 rule, never repeating in the same continuation. It fails open on malformed input
 or unusable state. Its per-session state lives in a user-owned `0700` directory
-under `~/.claude/b-agentic/` (override `B_AGENTIC_GATE_DIR`, separate from the
-Codex approval store's `B_AGENTIC_STATE_DIR`), and state files are opened
+under `~/.claude/b-agentic/` (override `B_AGENTIC_GATE_DIR`), and state files are opened
 without following symlinks.
 
 `B_AGENTIC_GATE_MODE` sets how the Claude Code gate acts, read from the hook's
@@ -299,7 +250,8 @@ the former Codex guard hook (removed by
 [`claude/hooks/b-path-guard.mjs`](../../claude/hooks/b-path-guard.mjs),
 [`claude/hooks/b-alexandria-guard.mjs`](../../claude/hooks/b-alexandria-guard.mjs) (a fail-closed
 `PreToolUse` hook that asks when the auto-allowed `firecrawl_scrape` carries an `alexandria` argument, which
-permission rules cannot match),
+permission rules cannot match and which the server still runs although it no longer lists it; it checks no other
+argument, per [ADR-046](ADR-046-firecrawl-browser-actions-accepted-risk.md)),
 the ClickUp guard (removed by [ADR-006](ADR-006-retire-clickup-integration.md)), and
 [`tests/hooks/hooks-probe.sh`](../../tests/hooks/hooks-probe.sh).
 
@@ -322,8 +274,10 @@ spawn loads the full schemas of its allowlisted tools
 allowlists of the specialists and the writer child
 ([ADR-023](ADR-023-per-agent-mcp-tool-scope.md)), and a private workspace must not
 reach children. Specialists name
-their tools in `tools:`; `b-researcher` additionally lists three bounded public
-Firecrawl tools classified `conditional-read`. Credentials stay environment
+their tools in `tools:`; `b-researcher` additionally lists three public-web
+Firecrawl tools (search, scrape, and map) classified `conditional-read`. Search and
+scrape also accept browser actions and a profile, an accepted risk
+([ADR-046](ADR-046-firecrawl-browser-actions-accepted-risk.md)). Credentials stay environment
 references (`${VAR}`), never stored values. Expansion of those references in
 the user-scope MCP file is a documented Claude Code behavior that was not
 exercised live. `mcp-doctor` checks only local configuration, launcher, and
@@ -446,9 +400,9 @@ Evidence: [`install.sh`](../../install.sh),
 
 Canonical sources regenerate before static validation. The suite checks
 routing, generated assets, capability and MCP policy, decision traceability,
-the hooks and verdict mapper, and the snapshot CLI. Release validation adds the
-sandbox installer probe. None of it needs Claude Code, Codex, credentials, or a
-network; live provider behavior, approval prompts, and the plugin are separate
+the hooks, and the snapshot CLI. Release validation adds the
+sandbox installer probe. None of it needs Claude Code, credentials, or a
+network; live provider behavior and approval prompts are separate
 evidence, not inferred from static checks.
 Every candidate gets an inspected diff and applicable checks. Classify the
 final change against the task baseline. Independent review is required by
@@ -467,21 +421,15 @@ check already covers (unless an `AC-n` or a repository rule needs that command),
 heaviest last, and a fix batch passes its related checks before `verify`. Every
 approved check still runs, and a repository's full-suite choice stays in its
 `AGENTS.md`.
-The gate is the plugin's adversarial review, run by `b-codex-review` in the
-foreground while nothing edits. Main launches the wrapper as a harness
-background command and waits for it, because the harness kills foreground
-commands at 10 minutes, before the wrapper's own timeout can void a run. The
-focus text carries acceptance, triggers,
-and, for a re-review, prior finding IDs, dispositions, and sweep and check
-results; the plugin's threads are ephemeral, so every round is fresh. Main
-records the candidate fingerprint at the freeze, requires the wrapper's `f0` to
-equal it, and recomputes it after the wrapper returns; any difference voids the
-review. `b-codex-verdict` maps the plugin's verdict and
-severities to a provisional result: `critical` and `high` findings are
-provisional blockers unless disproved with evidence, `medium` and `low` are
-follow-ups unless they fall in a blocker class, and `needs-attention` without
-findings is void. Main owns the final verdict. `NEEDS FIXES` requires an
-evidenced blocker (acceptance, correctness, security/data/contract, check,
+The review gate is the read-only `b-reviewer` subagent
+([ADR-043](ADR-043-remove-codex-review-gate.md)), run while nothing edits. The
+handoff carries acceptance, triggers, check results, candidate paths, and, for a
+re-review, prior finding IDs, dispositions, and sweep and check results; every
+round is a fresh child. Main records the candidate fingerprint at the freeze, the
+reviewer confirms it at its start and end, and main recomputes it after the
+reviewer returns; any difference voids the review. Main verifies each blocker
+against the candidate before acting and disputes one only through a fresh round.
+`NEEDS FIXES` requires an evidenced blocker (acceptance, correctness, security/data/contract, check,
 snapshot, path, or generated-output class); main fixes blockers as a batch, one
 whole defect class at a time, and after 3 consecutive `NEEDS FIXES` rounds asks
 the user. From round 2, before fixing a blocker that shares a root cause with a
@@ -495,7 +443,7 @@ entry or exit path, state changing midway, old data or configuration, at least),
 and checks each, because a site search alone follows the code and not the ways
 an invariant breaks. A re-review checks the list for a missing way under the
 same blocker classes and limits, and the review packet asks for that check when
-it lists a fixed blocker, since Codex reads only the focus text. Whether this
+it lists a fixed blocker. Whether this
 reduces recurring blockers is unproven. This is prompt guidance that no helper
 enforces. A deferral pauses
 delivery: the finding stays a blocker, and no required check or safety evidence
@@ -507,7 +455,7 @@ repository as one fingerprint, lists protected paths and submodules without
 hashing or diffing them, excludes git-ignored files unless named with
 `--include-ignored`, treats tracked files hidden by index flags (assume-unchanged,
 or skip-worktree while present on disk) as incomplete, and refuses when a
-repository filter would run a program or the repository is a partial clone. Without the CLI the wrapper cannot run, so
+repository filter would run a program or the repository is a partial clone. Without the CLI,
 `b-review` blocks instead of hand-hashing.
 
 Evidence: [`scripts/validate-skills.sh`](../../scripts/validate-skills.sh),
@@ -533,8 +481,8 @@ runtime-exclusive Tier 3 extras under
 [ADR-032](ADR-032-equal-runtimes-three-tier-support.md)); Claude Code's own
 `AskUserQuestion`, todo list, and compaction cover
 what those extensions did. The repository does not promise detached background
-work, authenticated MCP or Codex readiness from configuration, containment of
-Codex's read access, or unbounded orchestration. The one bounded exception is a
+work, authenticated MCP readiness from configuration, or unbounded
+orchestration. The one bounded exception is a
 `b-flow` run with a persisted stop condition for each loop
 ([ADR-009](ADR-009-b-flow-automatic-run.md)); since
 [ADR-012](ADR-012-run-first-entry.md) a change request enters such a run without an

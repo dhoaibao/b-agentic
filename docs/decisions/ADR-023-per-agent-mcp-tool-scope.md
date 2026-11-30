@@ -33,7 +33,7 @@ A read-only audit of the agent profiles found that this costs context on every s
   `mcp__codegraph__codegraph_explore`.
 - **The allowlists.** `b-planner`, `b-reviewer`, and `b-auditor` get CodeGraph and the two
   Context7 tools. `b-debugger` adds `firecrawl_developer_search`. `b-researcher` gets
-  CodeGraph, Context7, the eight Brave tools,
+  CodeGraph, Context7, the nine Brave tools,
   `firecrawl_developer_search`, and the four `firecrawl_research_*` tools, plus its three
   `conditional-read` Firecrawl tools. The Firecrawl job and usage tools
   (`agent_status`, `check_crawl_status`, `credit_usage`) are dropped: no skill names them,
@@ -58,6 +58,13 @@ A read-only audit of the agent profiles found that this costs context on every s
 - `firecrawl_find_tools` was later removed from `b-researcher` because the configured
   `firecrawl-mcp` does not expose it and Pi refuses to launch an agent naming a missing
   MCP tool (`references/mcp_operations.yaml` retains its classification unchanged).
+- `firecrawl_research_search_github` was later removed for the same reason: firecrawl-mcp
+  3.42.0 retired it in favor of `firecrawl_developer_search` and no longer lists it. Its
+  classification is kept too. `firecrawl_research_lookup_protein` is classified
+  `read-only` and is not granted to any agent.
+- Two of `b-researcher`'s `conditional-read` tools, search and scrape, accept browser
+  actions and a profile; [ADR-046](ADR-046-firecrawl-browser-actions-accepted-risk.md)
+  records that accepted risk.
 - Rejected: named tool groups (a schema layer for six consumers); dropping only the unused
   Playwright, draw.io, Excalidraw and shadcn tools (about 15% of the saving, and Brave and
   Firecrawl stay in every child); doing nothing until measured (the eager load was already

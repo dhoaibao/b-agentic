@@ -48,7 +48,9 @@ ADRs: why a choice was made over its alternatives. See
 [ADR-043](ADR-043-remove-codex-review-gate.md) for removing the Codex review gate, superseding ADR-007 and ADR-021, and ADR-001, ADR-028, and ADR-032 in part, and
 [ADR-044](ADR-044-keep-review-round-evidence.md) for keeping each review round's report and snapshot, superseding ADR-009 and ADR-010 in part and refining ADR-024, and
 [ADR-045](ADR-045-helpers-on-agent-path.md) for calling the helpers by short name from each agent's `PATH`, superseding
-ADR-028 and ADR-029 in part and refining ADR-018.
+ADR-028 and ADR-029 in part and refining ADR-018, and
+[ADR-046](ADR-046-firecrawl-browser-actions-accepted-risk.md) for accepting the risk of browser actions on the
+auto-allowed Firecrawl scrape and search, refining ADR-001 and ADR-023.
 
 ## Naming
 

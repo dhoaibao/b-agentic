@@ -322,7 +322,9 @@ removed, so `b-state` fails to start. Move that file aside and install again, or
 `--force`, which backs up and replaces every modified managed file. The specialists' tool lists omit `Edit`, `Write`, `NotebookEdit`, and nested
 delegation and carry only the read-only MCP tools their skill uses, listed per agent in
 `mcp_tools` ([ADR-023](docs/decisions/ADR-023-per-agent-mcp-tool-scope.md); plus three
-bounded Firecrawl tools for `b-researcher`). Read-only behavior is instructed, not enforced by a
+`conditional-read` Firecrawl tools for `b-researcher`, of which search and scrape also accept
+browser actions and a profile with no prompt, an accepted risk in
+[ADR-046](docs/decisions/ADR-046-firecrawl-browser-actions-accepted-risk.md)). Read-only behavior is instructed, not enforced by a
 child-specific permission block: shell access can still mutate state. Delegated
 skills never run in the main session; the generated `Delegation boundary` and
 the kernel carry this, so a missing subagent is reported instead of bypassed. A
@@ -469,7 +471,7 @@ forms (`git -C <dir> clean -fd`), flag clusters outside the generated list (`rm 
 `git restore`, `find -delete`). The
 `b-path-guard` hook applies the exact path rules to the file tools (including the
 `*.env.example` allowance that deny rules cannot express). Hooks:
-`b-path-guard` runs before file tools; `b-alexandria-guard` runs before `firecrawl_scrape`, which is auto-allowed by name but whose `alexandria` argument runs the billed provider lookups that `alexandria_library_read`, `people_company_search`, and `people_company_enrich` keep behind a prompt. Permission rules cannot match an argument, so the hook answers `ask` when that argument is present, stays silent otherwise, prints a fixed reason that never echoes the input, and fails closed (`onFailure: block`; input it cannot parse asks). Whether the prompt also reaches a subagent such as `b-researcher` is not exercised live; `b-verify-gate` tracks
+`b-path-guard` runs before file tools; `b-alexandria-guard` runs before `firecrawl_scrape`, which is auto-allowed by name but whose `alexandria` argument runs the billed provider lookups that `alexandria_library_read`, `people_company_search`, and `people_company_enrich` keep behind a prompt. Permission rules cannot match an argument, so the hook answers `ask` when that argument is present, stays silent otherwise, prints a fixed reason that never echoes the input, and fails closed (`onFailure: block`; input it cannot parse asks). firecrawl-mcp 3.42.0 no longer lists `alexandria` but still runs it. The hook checks no other argument: `actions` and `profile` on `firecrawl_scrape`, and in `firecrawl_search`'s `scrapeOptions`, run with no prompt, an accepted risk recorded in [ADR-046](docs/decisions/ADR-046-firecrawl-browser-actions-accepted-risk.md). Whether the prompt also reaches a subagent such as `b-researcher` is not exercised live; `b-verify-gate` tracks
 edits and, when the main session edited a non-prose file after its last non-inspection shell
 command, blocks the first stop once with the verify and review reminder (which also asks the agent to map each confirmed `AC-n` criterion to its check result or a stated gap).
 `B_AGENTIC_GATE_MODE=observe` logs what it would have blocked without blocking, `off` disables it, and anything else (the default) enforces; decisions append to
@@ -579,6 +581,23 @@ specialist payload and the kernel block. RTK remains a prerequisite for
 supported shell command families; CodeGraph is the first stop for code-structure,
 call-flow, and pre-edit impact questions in an indexed project, and agents never
 run its init, index, sync, daemon, or install commands.
+
+**Firecrawl drift check.** The MCP launchers are unpinned, so a Firecrawl update can add,
+retire, or stop listing a tool or an argument with no repository change, and no repository
+check detects it. After an update, or when a research child reports a missing tool:
+
+1. In a new session, list the `mcp__firecrawl__` tools the client exposes and compare their
+   names with `servers.firecrawl.tools` in `references/mcp_operations.yaml`.
+2. Classify each new tool there. Until then it is unclassified and needs approval. A retired
+   tool may keep its classification.
+3. Read the input schema of each auto-allowed tool for a new argument that writes, spends
+   credits, or acts on a page; rules cannot match arguments (see
+   [ADR-046](docs/decisions/ADR-046-firecrawl-browser-actions-accepted-risk.md)).
+4. Confirm that every tool in `b-researcher`'s `mcp_tools` and `conditional_tools` in
+   `skills/registry.yaml` is still listed, and remove one that is not: Pi refuses to launch
+   an agent that names a missing MCP tool
+   ([ADR-023](docs/decisions/ADR-023-per-agent-mcp-tool-scope.md)).
+5. Run `python3 tooling/generate/registry_sync.py` and `scripts/validate-skills.sh`.
 
 ## Verification and repository map
 
