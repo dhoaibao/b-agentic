@@ -50,7 +50,9 @@ ADRs: why a choice was made over its alternatives. See
 [ADR-045](ADR-045-helpers-on-agent-path.md) for calling the helpers by short name from each agent's `PATH`, superseding
 ADR-028 and ADR-029 in part and refining ADR-018, and
 [ADR-046](ADR-046-firecrawl-browser-actions-accepted-risk.md) for accepting the risk of browser actions on the
-auto-allowed Firecrawl scrape and search, refining ADR-001 and ADR-023.
+auto-allowed Firecrawl scrape and search, refining ADR-001 and ADR-023, and
+[ADR-047](ADR-047-bunx-latest-and-audit-mcp-probe.md) for `@latest` on every `bunx` MCP server and a default live
+tool-list probe in `b-agentic-audit`, refining ADR-001 and ADR-046.
 
 ## Naming
 

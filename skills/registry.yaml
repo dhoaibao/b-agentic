@@ -417,7 +417,7 @@
       "name": "b-agentic-audit",
       "execution": {"mode": "subagent", "agent": "b-auditor"},
       "contract": {"role": "utility"},
-      "handoff": ["after approved origin fetch, branch/upstream and HEAD ahead/behind counts (both zero required)", "status and scripts/b-agentic-audit.sh output; installed versions and approved live-probe results when available"],
+      "handoff": ["after approved origin fetch, branch/upstream and HEAD ahead/behind counts (both zero required)", "status and scripts/b-agentic-audit.sh output; installed versions when available", "after both counts are zero, the output of `python3 tooling/validate/mcp_probe.py --live`: running this audit authorizes that one run with no separate approval question (it only lists tools, giving each server its own environment values); if it cannot run, say why"],
       "phase": "Validate",
       "use": "Audit b-agentic repository conformance, health, skill/kernel quality, and currentness",
       "routing": {
@@ -431,7 +431,7 @@
         ]
       },
       "prompt": {
-        "description": "Four-dimension read-only b-agentic audit covering source/design conformance, whole-project and first-party hook and CLI health, canonical skill/kernel quality, and currentness/MCP compatibility, with evidence thresholds and approval-gated live probing."
+        "description": "Four-dimension read-only b-agentic audit covering source/design conformance, whole-project and first-party hook and CLI health, canonical skill/kernel quality, and currentness/MCP compatibility, with evidence thresholds and a default live MCP tool-list probe."
       }
     },
     {

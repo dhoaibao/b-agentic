@@ -225,6 +225,11 @@ SUBAGENT_PROMPT_BOUNDARY_CONTRACTS = {
     "b-agentic-audit": (
         "supply its completed origin-freshness evidence:",
         "return the blocking message to the main session",
+        "authorizes the main session to run `python3 tooling/validate/mcp_probe.py --live` once",
+        "Assess the supplied output and never run the probe yourself",
+        "including any server the probe reports `unverified`",
+        "A server the probe reports `skipped by design` does not block it",
+        "login, or any other live check still needs the user's approval",
     ),
     "b-audit": (
         "supply its completed origin-freshness evidence:",

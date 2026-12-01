@@ -18,7 +18,7 @@
     "brave_search": {
       "type": "stdio",
       "command": "bunx",
-      "args": ["@brave/brave-search-mcp-server", "--transport", "stdio"],
+      "args": ["@brave/brave-search-mcp-server@latest", "--transport", "stdio"],
       "env": {
         "BRAVE_API_KEY": "${BRAVE_API_KEY}"
       }
@@ -26,7 +26,7 @@
     "firecrawl": {
       "type": "stdio",
       "command": "bunx",
-      "args": ["firecrawl-mcp"],
+      "args": ["firecrawl-mcp@latest"],
       "env": {
         "FIRECRAWL_API_KEY": "${FIRECRAWL_API_KEY}"
       }
@@ -34,7 +34,12 @@
     "playwright": {
       "type": "stdio",
       "command": "bunx",
-      "args": ["@playwright/mcp", "--isolated", "--headless", "--caps=testing"]
+      "args": [
+        "@playwright/mcp@latest",
+        "--isolated",
+        "--headless",
+        "--caps=testing"
+      ]
     },
     "notion": {
       "type": "http",
@@ -47,7 +52,7 @@
     "drawio": {
       "type": "stdio",
       "command": "bunx",
-      "args": ["@drawio/mcp"],
+      "args": ["@drawio/mcp@latest"],
       "env": {
         "DRAWIO_ICON_SERVICE_URL": "off"
       }

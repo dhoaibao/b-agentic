@@ -534,9 +534,13 @@ never granted to the specialists), calendar and contact reads are `private-read`
 and ask, and every write asks. Excalidraw's
 `create_view` and draw.io's `open_drawio_*` ask on every call and send diagram
 text to a hosted endpoint or open the draw.io web editor. draw.io runs
-`bunx @drawio/mcp` with `DRAWIO_ICON_SERVICE_URL=off`; the version is not pinned,
-like the other `bunx` servers, and the package and its dependencies run unsandboxed
-with your permissions.
+`bunx @drawio/mcp@latest` with `DRAWIO_ICON_SERVICE_URL=off`. Every `bunx` server
+runs its package at `@latest`, so a Bun global install cannot shadow it with an old
+version; no version is pinned, a new release runs with that server's key without
+review, and the package and its dependencies run unsandboxed with your permissions.
+A reinstall updates an entry the installer still records as its own; an edited or
+unrecorded entry is kept with a warning, so add `@latest` to it by hand
+([ADR-047](docs/decisions/ADR-047-bunx-latest-and-audit-mcp-probe.md)).
 `list_pages` and `get_page` are `private-read` and always ask: they read any
 `.drawio` or `.xml` path with no directory confinement.
 
@@ -582,16 +586,35 @@ supported shell command families; CodeGraph is the first stop for code-structure
 call-flow, and pre-edit impact questions in an indexed project, and agents never
 run its init, index, sync, daemon, or install commands.
 
+**Live tool-list probe.** `python3 tooling/validate/mcp_probe.py --live` starts or
+contacts the servers of the managed template and sends only `initialize`,
+`notifications/initialized`, and `tools/list`. For each it prints `verified`,
+`skipped by design` (CodeGraph, OAuth servers, and DataGrip, which has no template
+entry), or `unverified` with a failure class; for a verified server it lists
+unclassified live tools, policy names not listed, allowlisted tools that are
+missing, and the argument names of auto-allowed and unclassified tools. It exits 1
+on an unclassified live tool, 2 on bad input, and 0 otherwise. Each server gets
+`PATH`, `HOME`, `LANG`, `TMPDIR`, and only its template entry's own variables, or
+only its own headers; one with an unset variable is not contacted, stored logins
+are never read, and only one same-origin `307` or `308` redirect is followed. It
+runs `bunx` packages, optional servers included, with your real keys and your
+permissions, may fill the package cache, uses the template rather than your own
+entries (a self-hosted endpoint is not probed), and does not use HTTP proxy
+variables. Running `b-agentic-audit` authorizes one such run; the validation suite
+runs only `--self-test`.
+
 **Firecrawl drift check.** The MCP launchers are unpinned, so a Firecrawl update can add,
-retire, or stop listing a tool or an argument with no repository change, and no repository
+retire, or stop listing a tool or an argument with no repository change, and only a live
 check detects it. After an update, or when a research child reports a missing tool:
 
-1. In a new session, list the `mcp__firecrawl__` tools the client exposes and compare their
-   names with `servers.firecrawl.tools` in `references/mcp_operations.yaml`.
+1. Run the live probe (it needs `FIRECRAWL_API_KEY`), or in a new session list the
+   `mcp__firecrawl__` tools the client exposes and compare their names with
+   `servers.firecrawl.tools` in `references/mcp_operations.yaml`.
 2. Classify each new tool there. Until then it is unclassified and needs approval. A retired
    tool may keep its classification.
-3. Read the input schema of each auto-allowed tool for a new argument that writes, spends
-   credits, or acts on a page; rules cannot match arguments (see
+3. Check the arguments of each auto-allowed tool for a new one that writes, spends
+   credits, or acts on a page; the probe prints names only, so read the input schema of a
+   new or unclear one. Rules cannot match arguments (see
    [ADR-046](docs/decisions/ADR-046-firecrawl-browser-actions-accepted-risk.md)).
 4. Confirm that every tool in `b-researcher`'s `mcp_tools` and `conditional_tools` in
    `skills/registry.yaml` is still listed, and remove one that is not: Pi refuses to launch

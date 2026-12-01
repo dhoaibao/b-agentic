@@ -42,6 +42,7 @@ AGENTS = ("b-planner", "b-researcher", "b-debugger", "b-auditor", "b-reviewer")
 WORKER_BASE_TOOLS = ("Read", "Grep", "Glob", "Edit", "Write", "Bash")
 WORKER_FORBIDDEN_TOOLS = {"NotebookEdit", "Agent", "Task", "Skill", "AskUserQuestion"}
 ENV_REFERENCE = re.compile(r"^\$\{[A-Z][A-Z0-9_]*\}$")
+BUNX_LATEST = re.compile(r"(@[a-z0-9._-]+/)?[a-z0-9._-]+@latest")
 
 
 PUSH_DECISIONS = {
@@ -310,6 +311,15 @@ def pi_permission_errors(permission: dict, policy: dict, agent_tools: dict[str, 
 
 def pi_yolo_errors(config: dict) -> list[str]:
     return ["pi permission: config/permission.json must not emit retired yoloMode"] if "yoloMode" in config else []
+
+
+def bunx_latest_errors(servers: dict) -> list[str]:
+    """A bare bunx package can run a stale global install, so every launch names @latest."""
+    return [
+        f"{name} must run its bunx package at @latest"
+        for name, entry in servers.items()
+        if entry.get("command") == "bunx" and not BUNX_LATEST.fullmatch(next(iter(entry.get("args", [])), ""))
+    ]
 
 
 def pi_mcp_errors(artifact: str) -> list[str]:
@@ -691,6 +701,10 @@ def main() -> int:
         retired = {"directTools", "lifecycle", "description"} & set(entry)
         if retired:
             errors.append(f"{server} carries retired adapter fields: {sorted(retired)}")
+    errors.extend(bunx_latest_errors(mcp.get("mcpServers", {})))
+    for bare in ("firecrawl-mcp", "@playwright/mcp", "firecrawl-mcp@3.24.0"):
+        if not bunx_latest_errors({"probe": {"command": "bunx", "args": [bare]}}):
+            errors.append(f"bunx regression: {bare} was not detected")
     errors.extend(pi_errors(policy))
     if errors:
         print("\n".join(errors), file=sys.stderr)

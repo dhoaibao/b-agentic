@@ -1280,4 +1280,18 @@ else
   echo "install probe passed: kit-version-interrupted"
 fi
 
+# --- a recorded bare bunx entry moves to @latest; an unrecorded one is the user's ---------------
+home=$(fresh_home bunx-latest)
+agent="$home/.pi/agent"
+run "$home"; expect_ok "install before the bunx upgrade"
+jq '.mcpServers.firecrawl.args = ["firecrawl-mcp"] | .mcpServers.playwright.args[0] = "@playwright/mcp"' "$agent/mcp.json" >"$work/old.json" && mv "$work/old.json" "$agent/mcp.json"
+jq '.mcp.servers.firecrawl.args = ["firecrawl-mcp"] | del(.mcp.servers.playwright)' "$agent/b-agentic/install.json" >"$work/manifest.json" && mv "$work/manifest.json" "$agent/b-agentic/install.json"
+run "$home"; expect_ok "upgrade a bare bunx entry"
+[ "$(jq -r '.mcpServers.firecrawl.args[0]' "$agent/mcp.json")" = firecrawl-mcp@latest ] || fail "the recorded bare bunx entry was not upgraded"
+grep -Fq "kept your existing MCP server 'firecrawl'" <<<"$out $err" && fail "a recorded bare bunx entry was treated as the user's: $err"
+[ "$(jq -r '.mcpServers.playwright.args[0]' "$agent/mcp.json")" = @playwright/mcp ] || fail "an unrecorded bare bunx entry was overwritten"
+grep -Fq "kept your existing MCP server 'playwright'" <<<"$out $err" || fail "no warning for the unrecorded bare bunx entry: $err"
+run "$home" --uninstall; expect_ok "uninstall after the bunx upgrade"
+[ "$(jq -r '.mcpServers | keys | join(",")' "$agent/mcp.json")" = playwright ] || fail "uninstall must remove only the recorded bunx entry"
+
 echo "pi install probe passed"

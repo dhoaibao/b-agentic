@@ -325,6 +325,21 @@ run "$home" --uninstall; expect_ok "uninstall with an edited server"
 [ "$(jq -r '.mcpServers | keys | join(",")' "$home/.claude.json")" = clickup,context7 ] || fail "uninstall must keep user-owned servers"
 echo "install probe passed: retired server"
 
+# --- a recorded bare bunx entry moves to @latest; an unrecorded one is the user's ---------------
+home=$(fresh_home bunx-latest)
+claude="$home/.claude"
+run "$home"; expect_ok "install before the bunx upgrade"
+jq '.mcpServers.firecrawl.args = ["firecrawl-mcp"] | .mcpServers.playwright.args[0] = "@playwright/mcp"' "$home/.claude.json" >"$work/old.json" && mv "$work/old.json" "$home/.claude.json"
+jq '.mcp.servers.firecrawl.args = ["firecrawl-mcp"] | del(.mcp.servers.playwright)' "$claude/b-agentic/install.json" >"$work/manifest.json" && mv "$work/manifest.json" "$claude/b-agentic/install.json"
+run "$home"; expect_ok "upgrade a bare bunx entry"
+[ "$(jq -r '.mcpServers.firecrawl.args[0]' "$home/.claude.json")" = firecrawl-mcp@latest ] || fail "the recorded bare bunx entry was not upgraded"
+grep -Fq "kept your existing MCP server 'firecrawl'" <<<"$err" && fail "a recorded bare bunx entry was treated as the user's: $err"
+[ "$(jq -r '.mcpServers.playwright.args[0]' "$home/.claude.json")" = @playwright/mcp ] || fail "an unrecorded bare bunx entry was overwritten"
+grep -Fq "kept your existing MCP server 'playwright'" <<<"$err" || fail "no warning for the unrecorded bare bunx entry"
+run "$home" --uninstall; expect_ok "uninstall after the bunx upgrade"
+[ "$(jq -r '.mcpServers | keys | join(",")' "$home/.claude.json")" = playwright ] || fail "uninstall must remove only the recorded bunx entry"
+echo "install probe passed: bunx latest upgrade"
+
 # --- only the default ~/.claude directory is supported ------------------------------------
 home=$(fresh_home custom)
 runenv "$home" "CLAUDE_CONFIG_DIR=$work/custom-config"; expect_refused "custom CLAUDE_CONFIG_DIR"
