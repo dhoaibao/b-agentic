@@ -481,6 +481,9 @@ def main() -> int:
         "mcp__drawio__open_drawio_csv",
         "mcp__drawio__open_drawio_mermaid",
         "mcp__excalidraw__create_view",
+        "mcp__excalidraw__export_to_excalidraw",
+        "mcp__excalidraw__save_checkpoint",
+        "mcp__excalidraw__read_checkpoint",
     ):
         if name not in ask:
             errors.append(f"{name} must ask before mutation")

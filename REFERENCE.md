@@ -533,7 +533,9 @@ workspace, so workspace reads are `conditional-read` (allowed in the main sessio
 never granted to the specialists), calendar and contact reads are `private-read`
 and ask, and every write asks. Excalidraw's
 `create_view` and draw.io's `open_drawio_*` ask on every call and send diagram
-text to a hosted endpoint or open the draw.io web editor. draw.io runs
+text to a hosted endpoint or open the draw.io web editor. Excalidraw's app-only
+`export_to_excalidraw` (uploads to excalidraw.com), `save_checkpoint`, and
+`read_checkpoint` ask too, and `b-excalidraw` never calls them. draw.io runs
 `bunx @drawio/mcp@latest` with `DRAWIO_ICON_SERVICE_URL=off`. Every `bunx` server
 runs its package at `@latest`, so a Bun global install cannot shadow it with an old
 version; no version is pinned, a new release runs with that server's key without
@@ -593,7 +595,8 @@ contacts the servers of the managed template and sends only `initialize`,
 entry), or `unverified` with a failure class; for a verified server it lists
 unclassified live tools, policy names not listed, allowlisted tools that are
 missing, and the argument names of auto-allowed and unclassified tools. It exits 1
-on an unclassified live tool, 2 on bad input, and 0 otherwise. Each server gets
+on an unclassified live tool, 2 on bad input, 130 when interrupted, and 0
+otherwise. Each server gets
 `PATH`, `HOME`, `LANG`, `TMPDIR`, and only its template entry's own variables, or
 only its own headers; one with an unset variable is not contacted, stored logins
 are never read, and only one same-origin `307` or `308` redirect is followed. It
