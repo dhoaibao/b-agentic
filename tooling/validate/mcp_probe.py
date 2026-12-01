@@ -891,6 +891,11 @@ def process_gone(pid: int) -> bool:
         return False
 
 
+def passed_env(env: dict[str, str]) -> dict[str, str]:
+    # The child adds these itself on macOS: Python's C locale coercion and CoreFoundation.
+    return {name: value for name, value in env.items() if name not in ("LC_CTYPE", "__CF_USER_TEXT_ENCODING")}
+
+
 def expect_stopped(record: Path, label: str) -> None:
     state = json.loads(record.read_text())
     pids = [state["pid"], *([state["child"]] if "child" in state else [])]
@@ -966,14 +971,14 @@ def test_listing_policy_and_isolation(fixture: Fixture) -> None:
     expect("schema two" not in alpha_output and "hidden" not in alpha_output, "approval-class schema")
     state = json.loads((fixture.folder / "alpha.json").read_text())
     expected = {name: fixture.environ[name] for name in BASE_ENV} | {"ALPHA_KEY": KEY_A, "FIXED": "off"}
-    expect(state["env"] == expected, "stdio env isolation")
+    expect(passed_env(state["env"]) == expected, "stdio env isolation")
     expect(state["cwd"] == [], "empty working folder")
     methods = ["initialize", "notifications/initialized", "tools/list", "tools/list"]
     expect(state["methods"] == methods, "only listing methods are sent")
     expect_stopped(fixture.folder / "alpha.json", "success")
     state = json.loads((fixture.folder / "beta.json").read_text())
     expected = {name: fixture.environ[name] for name in BASE_ENV} | {"BETA_TOKEN": f"Bearer {KEY_B}"}
-    expect(state["env"] == expected, "second server env isolation")
+    expect(passed_env(state["env"]) == expected, "second server env isolation")
     code, output = fixture.run({"alpha": servers["alpha"]}, {"alpha": classified, "datagrip": {"x": "auth"}})
     expect(code == 0, "classified listing must exit 0")
     expect("unclassified: none" in output, "no unclassified")
