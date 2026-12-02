@@ -65,12 +65,14 @@ const USAGE = [
   "  show [--history]                    print the state (the latest history entries,",
   "                                      or all of them with --history)",
   "  approve --commit yes|no --branch-target current|new:<type>/<kebab>",
-  "          [--size quick|full]",
+  "          [--size quick|full] [--program-from RUN]",
   "                                      hash spec.md, check the flags against the",
   "                                      spec's consent block and size, require a",
   "                                      clean tree unless commit is no, record",
   "                                      consent and AC-n, phase approved; a quick",
-  "                                      run must be within the quick limits",
+  "                                      run must be within the quick limits;",
+  "                                      --program-from approves a later run of a",
+  "                                      b-flow program from its finished previous run",
   "  advance <phase> [--reason R --needs N]",
   "                                      move to a phase when its guard passes;",
   "                                      `advance review` also needs --trigger T and",
@@ -130,6 +132,7 @@ const VALUE_FLAGS = new Set([
   "trigger",
   "low-risk",
   "size",
+  "program-from",
 ]);
 
 const BOOL_FLAGS = new Set(["takeover", "history", "replace"]);

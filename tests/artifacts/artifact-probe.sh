@@ -252,6 +252,20 @@ lint_bad spec '.criteria[1].source = "see </details>"' "a closing tag"
 br "$repo" lint spec < <(example spec | jq -c '.criteria[0].command = "pytest tests/test_export.py < in.txt" | .behavior.new = ["a < b is fine"]')
 [ "$rc" -eq 0 ] || fail "a bare < is allowed: $(cat "$work/err")"
 lint_bad spec '.size = "huge"' "a size outside the vocabulary"
+program='.program = {id: "shop", runs: ["auth", "billing"], scope_paths: ["src/**", "tests/**"]}'
+br "$repo" lint spec < <(example spec | jq -c "$program")
+[ "$rc" -eq 0 ] || fail "a program spec must lint: $(cat "$work/err")"
+br "$repo" lint spec < <(example spec | jq -c "$program | .program.runs = []")
+[ "$rc" -eq 0 ] || fail "the last run of a program lists no later run: $(cat "$work/err")"
+lint_bad spec "$program | .program.id = \"Shop App\"" "a program id that is not kebab-case"
+lint_bad spec "$program | .program.runs = [\"Auth\"]" "a later run that is not a slug"
+lint_bad spec "$program | .program.runs = [range(11) | \"r\\(.)\"]" "more than ten later runs"
+lint_bad spec "$program | .program.runs = [\"auth\", \"auth\"]" "a later run listed twice"
+lint_bad spec "$program | .program.scope_paths = []" "an empty program envelope"
+lint_bad spec "$program | .program.scope_paths = [\"/etc/**\"]" "an absolute envelope path"
+lint_bad spec "$program | .program.scope_paths = [\"../x\"]" "an envelope path with .."
+lint_bad spec "$program | .program.scope_paths = [\"config/secrets.yaml\"]" "a protected envelope path"
+lint_bad spec "$program | del(.program.id)" "a program without an id"
 lint_bad plan '.steps[0].id = "S-2"' "plan ids out of order"
 lint_bad plan '.checks = []' "no checks"
 lint_bad plan '.checks = ["a", "a"]' "duplicate checks"
@@ -342,6 +356,19 @@ ok "$repo" validate
 [ "$(jq -c '.artifacts.plan.checks' <<<"$out")" = '["pytest tests/test_export.py"]' ] || fail "validate summary"
 ok "$repo" validate --json
 jq -e '.hashes.spec and .revs.spec == 2' <<<"$out" >/dev/null || fail "validate --json hashes and revisions"
+grep -Fq -- '## Program' "$run_dir/spec.md" && fail "a spec without a program must render none"
+br "$repo" write spec < <(example spec | jq -c '.program = {id: "shop", runs: ["auth", "billing"], scope_paths: ["src/**"]}')
+[ "$rc" -eq 0 ] || fail "write a program spec: $(cat "$work/err")"
+for line in '## Program' '- Id: shop' '- Later runs: auth, billing' '  - `src/**`'; do
+  grep -Fq -- "$line" "$run_dir/spec.md" || fail "rendered program: $line"
+done
+ok "$repo" validate --json
+[ "$(jq -c '.artifacts.spec.program' <<<"$out")" = '{"id":"shop","runs":["auth","billing"],"scope_paths":["src/**"]}' ] \
+  || fail "the program must read back unchanged: $out"
+br "$repo" write spec < <(example spec)
+[ "$rc" -eq 0 ] || fail "write spec again: $(cat "$work/err")"
+ok "$repo" validate --json
+jq -e '.artifacts.spec | has("program") | not' <<<"$out" >/dev/null || fail "a spec without a program must summarize none"
 
 # The run lock decides who may write.
 example spec | (cd "$repo" && python3 -I -B "$cli" write spec --owner other 2>"$work/err") || rc=$?

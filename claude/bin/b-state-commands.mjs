@@ -62,6 +62,7 @@ import {
   loadState,
   readKit,
   readLock,
+  resolveRun,
   runsHint,
   saveState,
   takeLock,
@@ -105,6 +106,64 @@ export async function cmdInit(root, args) {
   }
 }
 
+const runSlug = (runId) => runId.slice(runId.indexOf("-") + 1);
+
+const sameList = (a, b) =>
+  a.length === b.length && a.every((value, i) => value === b[i]);
+
+// A scope entry stays inside the envelope when it is one of its entries, or starts
+// with the literal folder of a `dir/**` entry, so everything it matches is under it.
+const inEnvelope = (path, envelope) =>
+  envelope.some(
+    (entry) =>
+      path === entry ||
+      (entry.endsWith("/**") && path.startsWith(entry.slice(0, -2))),
+  );
+
+// A later run of a b-flow program takes its approval from the user's approval of the
+// first run, handed down one finished run at a time (ADR-048). Only this chain does
+// that: no repository file or run file grants it.
+async function requireProgramChain(root, state, spec, baseline, from) {
+  const { dir } = await resolveRun(root, { run: from });
+  const prev = loadState(dir);
+  const no = (why) => {
+    throw refuse(`--program-from ${from}: ${why}`);
+  };
+  if (prev.run_id !== from || prev.repo_root !== root)
+    no("not a run of this worktree");
+  if (prev.phase !== "done") no("that run is not done");
+  requireSpecUnchanged(dir, prev);
+  const art = await artifactsOk(root, prev);
+  if (!consentMatches(prev, art)) no(CONSENT_DRIFT);
+  const before = art.artifacts.spec.program;
+  if (!before) no("that run's approved spec has no program");
+  if (!prev.consent.commit || prev.commits.length === 0)
+    no("that run committed nothing");
+  const { program } = spec;
+  if (!program) no("this spec has no program");
+  if (program.id !== before.id) no("the program id differs");
+  if (before.runs[0] !== runSlug(state.run_id))
+    no(`the next run of the program is ${before.runs[0] ?? "none"}`);
+  if (!sameList(program.runs, before.runs.slice(1)))
+    no("the later runs are not the rest of the approved list");
+  if (!sameList(program.scope_paths, before.scope_paths))
+    no("the scope envelope differs");
+  if (spec.consent.commit !== "yes" || spec.consent.branch_target !== "current")
+    no("a later run needs consent commit yes on the current branch");
+  if (state.branch !== baseline.branch || !branchAllowed(prev, baseline.branch))
+    no("the branch differs from the one the program commits on");
+  if (!(await isAncestor(root, prev.commits.at(-1), baseline.head)))
+    no("HEAD does not contain that run's last commit");
+  const record = `docs/specs/${program.id}.md`;
+  if (!spec.scope_paths.includes(record))
+    no(`the scope must list the program document ${record}`);
+  const outside = spec.scope_paths.filter(
+    (path) => path !== record && !inEnvelope(path, program.scope_paths),
+  );
+  if (outside.length > 0)
+    no(`scope outside the program envelope: ${outside.slice(0, 5).join(", ")}`);
+}
+
 export async function cmdApprove(root, dir, state, args) {
   if (state.phase !== "clarify")
     throw refuse("approve is only valid in phase clarify");
@@ -143,6 +202,9 @@ export async function cmdApprove(root, dir, state, args) {
       );
     }
   }
+  const { program } = art.artifacts.spec;
+  if (program && (commit !== "yes" || size !== "full"))
+    throw refuse("a program needs full runs with commit consent");
   // A commit must contain the run's work and nothing else, so a run that may
   // commit starts clean. Without commit consent the changes already in the
   // tree stay the user's: the run records and leaves them (ADR-012).
@@ -152,11 +214,15 @@ export async function cmdApprove(root, dir, state, args) {
       "the working tree has changes; commit or stash them before a run that may commit, or approve with commit no",
     );
   }
+  const from = args["program-from"];
+  if (from !== undefined)
+    await requireProgramChain(root, state, art.artifacts.spec, baseline, from);
   const ids = art.artifacts.spec.criteria.map((c) => c.id);
   state.size = size;
   state.spec.sha256 = art.hashes.spec;
   state.spec.plan_sha256 = art.hashes.plan;
   state.spec.approved_at = now();
+  state.spec.approved_by = from === undefined ? "user" : `program:${from}`;
   state.consent = {
     commit: commit === "yes",
     branch_target: args["branch-target"],
@@ -354,6 +420,8 @@ export async function cmdAdvance(root, dir, state, args) {
     const { outcome, notice } = await recordRunStats(root, state);
     result.run_stats = outcome;
     if (notice) result.notice = notice;
+    const next = await nextSteps(root, state, art);
+    if (next.length > 0) result.next = next;
   }
   return result;
 }
@@ -571,8 +639,17 @@ export async function cmdCheck(root, dir, state, args) {
       actions: ["resume with --takeover only on the user's explicit request"],
     };
   }
-  if (state.phase === "done")
-    return { ok: true, phase: "done", problems, actions, next: [] };
+  if (state.phase === "done") {
+    // Only a program run owes anything after done; unreadable or changed artifacts name nothing.
+    let next = [];
+    try {
+      requireSpecUnchanged(dir, state);
+      next = await nextSteps(root, state, await artifactsOk(root, state));
+    } catch {
+      next = [];
+    }
+    return { ok: true, phase: "done", problems, actions, next };
+  }
   // The artifact validation is a python process: start it beside the git reads.
   // Every path below that needs it awaits this promise; an unused one is
   // swallowed, and the validation is read-only.

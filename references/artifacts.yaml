@@ -294,7 +294,8 @@
         "automated and ci criteria carry a command and no source; every other evidence type carries a source and no command",
         "scope_paths are relative globs: no absolute path, no .., no likely-secret path",
         "consent records the user's commit and branch answers; approve refuses flags that differ from it, and it never covers push or PR (a codex consent in an older spec is legacy and read-only; new data omits it)",
-        "size is full when absent; a quick run has at most 3 plan steps, 3 criteria with automated or inspection evidence, 5 literal scope paths, an empty answers list (the field is still required), and consent commit no, current"
+        "size is full when absent; a quick run has at most 3 plan steps, 3 criteria with automated or inspection evidence, 5 literal scope paths, an empty answers list (the field is still required), and consent commit no, current",
+        "program is only for a b-flow program (ADR-048): id names docs/specs/{id}.md, runs lists the later run slugs still to come, each once, and scope_paths is the envelope every later run stays inside; it needs a full run with commit yes"
       ],
       "fields": {
         "request": {
@@ -446,6 +447,33 @@
             "full"
           ],
           "optional": true
+        },
+        "program": {
+          "type": "object",
+          "optional": true,
+          "fields": {
+            "id": {
+              "type": "id",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,40}$"
+            },
+            "runs": {
+              "type": "list",
+              "max": 10,
+              "items": {
+                "type": "id",
+                "pattern": "^[a-z0-9][a-z0-9-]{0,40}$"
+              }
+            },
+            "scope_paths": {
+              "type": "list",
+              "min": 1,
+              "max": 50,
+              "items": {
+                "type": "line",
+                "no_backtick": true
+              }
+            }
+          }
         }
       },
       "example": {

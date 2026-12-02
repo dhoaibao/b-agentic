@@ -52,7 +52,9 @@ ADR-028 and ADR-029 in part and refining ADR-018, and
 [ADR-046](ADR-046-firecrawl-browser-actions-accepted-risk.md) for accepting the risk of browser actions on the
 auto-allowed Firecrawl scrape and search, refining ADR-001 and ADR-023, and
 [ADR-047](ADR-047-bunx-latest-and-audit-mcp-probe.md) for `@latest` on every `bunx` MCP server and a default live
-tool-list probe in `b-agentic-audit`, refining ADR-001 and ADR-046.
+tool-list probe in `b-agentic-audit`, refining ADR-001 and ADR-046, and
+[ADR-048](ADR-048-b-flow-program-mode.md) for one approval covering a program of runs, refining ADR-009, ADR-022, and
+ADR-039.
 
 ## Naming
 

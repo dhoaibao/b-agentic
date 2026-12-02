@@ -515,7 +515,7 @@
       "contract": {"role": "orchestrator"},
       "phase": "Build",
       "use": "Run a change as a quick or full run with file-backed state, artifacts, and evidence",
-      "argument_hint": "[goal | resume]",
+      "argument_hint": "[goal | auto goal | resume]",
       "routing": {
         "intent": "Changes that route to b-implement, b-frontend, b-refactor, or b-test",
         "entry": true

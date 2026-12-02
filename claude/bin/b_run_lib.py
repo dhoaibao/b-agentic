@@ -310,6 +310,12 @@ def check_rules(kind: str, data: dict, ctx: dict, schema: dict, previous: dict |
             _command_or_source(criterion, f"criteria[{i}]", schema)
         for i, glob in enumerate(data["scope_paths"]):
             _scope_glob_ok(glob, f"scope_paths[{i}]")
+        program = data.get("program")
+        if program is not None:
+            if len(set(program["runs"])) != len(program["runs"]):
+                raise Invalid("program.runs: each run once")
+            for i, glob in enumerate(program["scope_paths"]):
+                _scope_glob_ok(glob, f"program.scope_paths[{i}]")
         return True
     if kind == "plan":
         _contiguous([s["id"] for s in data["steps"]], "S", "steps")
@@ -444,6 +450,16 @@ def render(kind: str, data: dict) -> str:
         ]
         if "size" in data:
             out += ["", "## Size", data["size"]]
+        if "program" in data:
+            program = data["program"]
+            out += [
+                "",
+                "## Program",
+                f"- Id: {program['id']}",
+                f"- Later runs: {', '.join(program['runs']) or 'none'}",
+                "- Scope envelope:",
+                *(f"  - `{p}`" for p in program["scope_paths"]),
+            ]
     elif kind == "plan":
         out += ["# Plan", "", "## Steps"]
         for s in data["steps"]:
@@ -794,6 +810,8 @@ def summary(data: dict) -> dict:
             # b-state checks a quick run against its limits from these.
             "size": data["spec"].get("size", "full"),
             "answers": len(data["spec"]["answers"]),
+            # b-state checks the chain of a program run against these (ADR-048).
+            **({"program": data["spec"]["program"]} if "program" in data["spec"] else {}),
         }
     if "plan" in data:
         out["plan"] = {

@@ -320,6 +320,19 @@ function validate(state) {
     if (value !== "" && !FINGERPRINT.test(value)) fail("fingerprint format");
   }
   if (!SIZES.includes(state.size)) fail("size");
+  // Who approved: the user, or the finished previous run of a program (ADR-048).
+  const { approved_by: approver } = state.spec;
+  if (
+    approver !== undefined &&
+    approver !== "user" &&
+    !(
+      typeof approver === "string" &&
+      approver.startsWith("program:") &&
+      RUN_ID.test(approver.slice("program:".length))
+    )
+  ) {
+    fail("spec.approved_by");
+  }
   if (state.runtime !== undefined && !RUNTIMES.includes(state.runtime))
     fail("runtime");
   // The kit versions seen at init and at done (ADR-036): each snapshot is complete or absent.

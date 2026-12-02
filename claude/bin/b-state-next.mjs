@@ -69,6 +69,16 @@ export async function nextSteps(root, state, art, fingerprint = "") {
   if (!art)
     return [`the run artifacts could not be read: ${runCmd("validate")}`];
   const { spec, plan, qa, followups } = art.artifacts;
+  if (state.phase === "done") {
+    // A finished program run owes the next one; the chain check judges it (ADR-048).
+    const slug = spec?.program?.runs[0];
+    return slug
+      ? [
+          `program ${spec.program.id}: next run ${slug}: ${stateCmd(`init ${slug}`)}`,
+          `plan it as b-flow program mode says, write its spec and plan, then ${stateCmd(`approve --program-from ${state.run_id} --commit yes --branch-target current`)}`,
+        ]
+      : [];
+  }
   if (state.phase === "clarify") {
     const steps = [];
     if (!spec)
