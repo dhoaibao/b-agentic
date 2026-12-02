@@ -31,12 +31,12 @@
       "agents": {
         "b-planner": {"model": "anthropic/claude-opus-5-5", "thinking": "high"},
         "b-researcher": {"model": "openai/gpt-6.1-terra", "thinking": "medium"},
-        "b-debugger": {"model": "antigravity/gemini-4-neon", "thinking": "high"},
+        "b-debugger": {"model": "openai/gpt-6.2-sol", "thinking": "high"},
         "b-auditor": {"model": "openai/gpt-6.2-astra", "thinking": "high"},
         "b-reviewer": {"model": "openai/gpt-6.2-sol", "thinking": "high"}
       },
       "workers": {
-        "b-worker": {"model": "antigravity/claude-sonnet-5-5", "thinking": "high"}
+        "b-worker": {"model": "openai/gpt-6.1-terra", "thinking": "high"}
       },
       "editing_tools": ["edit", "write"],
       "read_only_tools": ["read", "grep", "find", "ls", "bash"],
