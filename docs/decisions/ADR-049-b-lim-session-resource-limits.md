@@ -26,7 +26,8 @@ prefix.
 - **Defaults.** `CPUQuota` is the online threads (`getconf`, not `nproc`, which can
   shrink under a quota) times 60%, `CPUWeight` 20, `MemoryHigh` 40%, `MemoryMax` 50%.
   `B_LIM_CPU`, `B_LIM_MEM_HIGH`, and `B_LIM_MEM_MAX` override them; each must be a plain
-  number with an accepted unit, so no further property can be passed to `systemctl`.
+  number with an accepted unit, so no further property can be passed to `systemctl`. A
+  `MemoryHigh` above `MemoryMax` in the same kind of unit is set as asked with a warning.
 - **Run-time limits.** Each launch runs `systemctl --user set-property --runtime`. No
   unit file is written, and installers still write only inside their own sync roots and
   no shell startup file. The user adds the `PATH` line once.
@@ -42,8 +43,9 @@ prefix.
 
 ## Consequences
 
-- The latest launch's values apply to every running `b-lim` session, and they last until
-  logout.
+- The latest launch's values apply to every running `b-lim` session. They last until the
+  systemd user manager stops (at logout, or only at reboot with lingering) or the slice
+  is reverted.
 - Reaching `MemoryMax` can kill a process of the capped sessions, the agent included.
 - Tests run slower, and short test timeouts can fail. The quota sits on the slice, so a
   test runner can still count every CPU and start that many workers.

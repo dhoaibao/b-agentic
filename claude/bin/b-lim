@@ -56,6 +56,25 @@ memory_max=${B_LIM_MEM_MAX:-50%}
 is_memory "$memory_high" || refuse "B_LIM_MEM_HIGH must look like 40% or 8G"
 is_memory "$memory_max" || refuse "B_LIM_MEM_MAX must look like 50% or 10G"
 
+# A checked K, M, G, or T value as a number of K.
+kibibytes() {
+  case $1 in
+    *K) echo "${1%?}" ;;
+    *M) echo $((${1%?} * 1024)) ;;
+    *G) echo $((${1%?} * 1024 * 1024)) ;;
+    *T) echo $((${1%?} * 1024 * 1024 * 1024)) ;;
+  esac
+}
+
+# Whether the first checked memory value is above the second. A percentage and a size are not compared.
+is_above() {
+  case $1,$2 in
+    *%,*%) [ "${1%?}" -gt "${2%?}" ] ;;
+    *%*) return 1 ;;
+    *) [ "$(kibibytes "$1")" -gt "$(kibibytes "$2")" ] ;;
+  esac
+}
+
 run_unlimited() {
   warn "$1: $agent runs with no resource limits"
   shift
@@ -87,7 +106,12 @@ case $delegated in
   *) warn "the cpu controller is not delegated to your user manager: CPUQuota and CPUWeight are not applied" ;;
 esac
 case $delegated in
-  *" memory "*) properties="$properties MemoryHigh=$memory_high MemoryMax=$memory_max" ;;
+  *" memory "*)
+    properties="$properties MemoryHigh=$memory_high MemoryMax=$memory_max"
+    if is_above "$memory_high" "$memory_max"; then
+      warn "MemoryHigh=$memory_high is above MemoryMax=$memory_max: memory is not slowed down before processes are killed"
+    fi
+    ;;
   *) warn "the memory controller is not delegated to your user manager: MemoryHigh and MemoryMax are not applied" ;;
 esac
 

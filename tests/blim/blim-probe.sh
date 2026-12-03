@@ -161,6 +161,26 @@ for variable in B_LIM_MEM_HIGH B_LIM_MEM_MAX; do
   done
 done
 
+# A MemoryHigh above MemoryMax is set as asked, with a warning; a percentage and a size are not compared.
+memory() { # HIGH MAX: one launch with these overrides, empty meaning the default.
+  run "B_LIM_MEM_HIGH=$1" "B_LIM_MEM_MAX=$2" -- claude
+  [ "$status" = 0 ] || fail "high=$1 max=$2: exit status $status"
+  has_call "$(set_call "CPUQuota=480% CPUWeight=20 MemoryHigh=${1:-40%} MemoryMax=${2:-50%}")" || fail "high=$1 max=$2: values must be set"
+  has_call claude || fail "high=$1 max=$2: claude must run"
+}
+for pair in ',30%' '60%,' '20G,10G' '2048M,1G' '1T,1023G' '1025K,1M'; do
+  memory "${pair%,*}" "${pair#*,}"
+  grep -q "MemoryHigh=.* is above MemoryMax=" "$err" || fail "$pair must warn"
+done
+memory '' 30%
+grep -Fq 'MemoryHigh=40% is above MemoryMax=30%' "$err" || fail "the warning must name both values"
+for pair in ',' '50%,50%' '30%,60%' '1G,2048M' '1024K,1M' '8G,' ',10G' '90%,1G'; do
+  memory "${pair%,*}" "${pair#*,}"
+  [ ! -s "$err" ] || fail "$pair must not warn"
+done
+run FAKE_DELEGATED='cpu pids' B_LIM_MEM_MAX=30% -- claude
+! grep -q 'is above' "$err" || fail "an undelegated memory controller gets no comparison warning"
+
 # AC-4: without a usable user manager the agent still runs, outside any scope, and says so.
 unlimited() {
   [ "$status" = 5 ] || fail "$1: exit status $status, not 5"
