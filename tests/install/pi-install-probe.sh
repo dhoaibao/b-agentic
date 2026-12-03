@@ -111,6 +111,10 @@ run "$home" -y; expect_ok "fresh install"
 [ "$(files_under "$agent")" = "$(cat "$expected")" ] || fail "the installed files differ from the expected list: $(diff <(files_under "$agent") "$expected" | head)"
 [ -z "$(find "$home" -mindepth 1 -maxdepth 1 -not -name .pi)" ] || fail "an install wrote outside ~/.pi: $(ls -A "$home")"
 [ ! -e "$home/.claude" ] && [ ! -e "$home/.claude.json" ] || fail "a Pi install touched the Claude Code files"
+# shellcheck disable=SC2016 # The printed line holds the variables as written.
+pi_path_line='export PATH="$PATH:$HOME/.pi/agent/b-agentic/bin"'
+[ "$(grep -c 'export PATH=' <<<"$out")" = 1 ] || fail "the next steps must give one helper PATH line: $out"
+grep -Fq "$pi_path_line" <<<"$out" || fail "the PATH line must name the Pi helper folder: $out"
 for wrapper in b-lim b-run b-snapshot b-state; do
   mode=$(python3 -c 'import os, sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777)[2:])' "$agent/b-agentic/bin/$wrapper")
   [ "$mode" = 700 ] || fail "$wrapper must be owner-executable (got $mode)"
@@ -158,6 +162,14 @@ jq -e '[.mcpServers[].exposure] | all(. == "direct")' "$agent/mcp.json" >/dev/nu
 [ "$(grep -c . "$calls")" -ge 1 ] || fail "the installer never ran pi --version"
 ! grep -v '^pi --version offline=1$' "$calls" | grep -q . || fail "only 'pi --version' may run, with PI_OFFLINE=1: $(cat "$calls")"
 [ -z "$err" ] || fail "a clean install with Pi 1.6.0 must print no warning: $err"
+
+# --- the other runtime's helper folder on PATH is enough: both hold the same names ----------------
+home=$(fresh_home path-hint)
+rc=0
+out=$(env -u PI_CODING_AGENT_DIR HOME="$home" PATH="$shims:$PATH:$home/.claude/b-agentic/bin" bash "$root/install.sh" --runtime=pi -y 2>"$work/stderr") || rc=$?
+err=$(cat "$work/stderr")
+expect_ok "install with the Claude Code helper folder on PATH"
+! grep -q 'export PATH=' <<<"$out" || fail "no PATH line while a helper folder is on PATH: $out"
 
 # --- a dry run changes nothing ---------------------------------------------------------------------
 home=$(fresh_home dry)
@@ -975,6 +987,7 @@ grep -Fq 'Proceed with installation?' <<<"$tui_out" || fail "TUI confirm missing
 tui_out=$(tui_run "$home" "$piped_install" "" y)
 grep -Fq 'Installed' <<<"$tui_out" || fail "TUI installed box missing: $tui_out"
 grep -Fq 'Next steps' <<<"$tui_out" || fail "TUI next steps box missing: $tui_out"
+grep -Fq "$pi_path_line" <<<"$tui_out" || fail "the TUI next steps box must hold the PATH line unbroken: $tui_out"
 [ -f "$home/.pi/agent/b-agentic/install.json" ] || fail "accepting the confirm must install"
 for mode in --dry-run --yes --uninstall; do
   tui_out=$(tui_run "$home" "$piped_install $mode")

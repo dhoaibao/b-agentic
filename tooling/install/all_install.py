@@ -114,6 +114,8 @@ def main(argv: list[str] | None = None) -> int:
             source, args.dry_run, args.force, ui, with_ids, without_ids, False, defer_guards=True
         )
         pi = pi_install.Installer(source, args.dry_run, args.force, with_ids, without_ids, ui=ui, defer_guards=True)
+        # Both helper folders hold the same names, so the Claude Code next steps give the one PATH hint.
+        pi.path_hint = False
         try:
             if args.uninstall:
                 precheck_cross_runtime_destinations(claude, pi, for_uninstall=True)

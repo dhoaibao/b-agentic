@@ -165,6 +165,28 @@ run "$home" --uninstall; expect_ok "second uninstall"
 grep -Fq 'nothing to uninstall' <<<"$out" || fail "second uninstall should be a no-op"
 echo "install probe passed: uninstall"
 
+# --- the next steps give the helper PATH line only while no helper folder is on PATH -------
+home=$(fresh_home path-hint)
+path_hints() { grep -c 'export PATH=' <<<"$out" || true; }
+no_path_hint() { [ "$(path_hints)" = 0 ] || fail "$1 must not print the PATH line: $out"; }
+run "$home" -y --dry-run; expect_ok "path hint dry-run"; no_path_hint "a dry run"
+run "$home" -y --statusline-only; expect_ok "path hint status line only"; no_path_hint "--statusline-only"
+run "$home" -y; expect_ok "path hint install"
+# shellcheck disable=SC2016 # The printed line holds the variables as written.
+claude_line='export PATH="$PATH:$HOME/.claude/b-agentic/bin"'
+[ "$(path_hints)" = 1 ] || fail "the PATH line must print once: $out"
+grep -Fq "$claude_line" <<<"$out" || fail "the PATH line must name the Claude Code helper folder: $out"
+grep -Fq 'To type b-lim, b-run, b-state, and b-snapshot' <<<"$out" || fail "the PATH step must name the helpers: $out"
+for startup in .bashrc .zshrc .profile .bash_profile; do
+  [ ! -e "$home/$startup" ] || fail "install wrote $startup"
+done
+ln -s "$home/.claude/b-agentic/bin" "$work/linked-helpers"
+for folder in "$home/.claude/b-agentic/bin" "$home/.pi/agent/b-agentic/bin" "$work/linked-helpers"; do
+  runenv "$home" "PATH=$PATH:$folder" -y; expect_ok "install with $folder on PATH"; no_path_hint "$folder on PATH"
+done
+run "$home" -y --uninstall; expect_ok "path hint uninstall"; no_path_hint "--uninstall"
+echo "install probe passed: path-hint"
+
 # --- the run CLI's bytecode follows the managed-file rules (ADR-040) ---------------------
 home=$(fresh_home cli-bytecode)
 run "$home"; expect_ok "bytecode install"

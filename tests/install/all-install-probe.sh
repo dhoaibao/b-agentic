@@ -102,9 +102,20 @@ if grep -Eq '^(npm|npx|pnpm|yarn|curl|wget) ' "$calls"; then
   fail "fresh install called a package manager or downloader: $(cat "$calls")"
 fi
 
+# One PATH hint for both runtimes, naming the Claude Code folder, and none once either folder is on PATH.
+# shellcheck disable=SC2016 # The printed line holds the variables as written.
+claude_path_line='export PATH="$PATH:$HOME/.claude/b-agentic/bin"'
+[ "$(grep -c 'export PATH=' <<<"$out")" = 1 ] || fail "--runtime=all must give one helper PATH line: $out"
+grep -Fq "$claude_path_line" <<<"$out" || fail "the --runtime=all PATH line must name the Claude Code folder: $out"
+
 before=$(tree "$home")
 run "$home" -y; expect_ok "idempotent rerun"
 [ "$before" = "$(tree "$home")" ] || fail "idempotent rerun modified files"
+
+for folder in "$home/.claude/b-agentic/bin" "$home/.pi/agent/b-agentic/bin"; do
+  PATH="$PATH:$folder" run "$home" -y; expect_ok "install with $folder on PATH"
+  ! grep -q 'export PATH=' <<<"$out" || fail "no PATH line while $folder is on PATH: $out"
+done
 
 home=$(fresh_home dry-run)
 run "$home" --dry-run; expect_ok "--runtime=all --dry-run"

@@ -257,6 +257,7 @@ class Installer:
         self.messages: list[str] = []
         self.warnings: list[str] = []
         self.counts = {"written": 0, "unchanged": 0, "kept": 0, "removed": 0}
+        self.path_hint = True
         self.backed_up: set[Path] = set()
         self.rendered: dict[str, str] | None = None
         self.chain_problem: str | None = None
@@ -1761,6 +1762,8 @@ class Installer:
             "  3. Optional: run /permission-model in Pi to pick the model that judges permission asks; until you do, "
             "the classifier uses the session's chat model.",
         ]
+        if self.path_hint and not base.helper_bin_on_path():
+            lines += base.helper_path_hint(4, "$HOME/.pi/agent/b-agentic/bin")
         if self.components:
             lines.append(
                 "  Optional components ("

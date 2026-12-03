@@ -305,6 +305,22 @@ def home_dir() -> Path:
     return Path.home()
 
 
+def helper_bin_on_path() -> bool:
+    """Whether PATH already holds either runtime's helper folder; both hold the same command names."""
+    home = home_dir()
+    folders = {os.path.realpath(home / root / "b-agentic" / "bin") for root in (".claude", ".pi/agent")}
+    return any(os.path.realpath(entry) in folders for entry in os.environ.get("PATH", "").split(os.pathsep) if entry)
+
+
+def helper_path_hint(number: int, folder: str) -> list[str]:
+    """The next step that puts the helpers on the PATH of the user's own terminal; no install writes it (ADR-045)."""
+    return [
+        f"  {number}. To type b-lim, b-run, b-state, and b-snapshot in your own terminal, add this line to ~/.bashrc "
+        "or ~/.zshrc and open a new shell:",
+        f'       export PATH="$PATH:{folder}"',
+    ]
+
+
 def resolve_claude_dir_checked() -> tuple[Path, InstallError | None]:
     """Return the default ~/.claude directory and any unsupported-override error."""
     default = home_dir() / ".claude"
@@ -1686,6 +1702,8 @@ class Installer:
             "Next steps:",
             "  1. Restart Claude Code so skills, agents, hooks, settings, and MCP servers load.",
         ]
+        if not helper_bin_on_path():
+            lines += helper_path_hint(2, "$HOME/.claude/b-agentic/bin")
         if self.components:
             lines.append(
                 "  Optional components ("
