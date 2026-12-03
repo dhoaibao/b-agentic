@@ -52,7 +52,9 @@ MANIFEST_SCHEMA = 1
 PI_FLOOR = (1, 6, 0)
 PI_PACKAGE = "@earendil-works/pi-coding-agent"
 MANAGED_ROOTS = ("skills", "prompts", "agents", "extensions", "b-agentic", "themes")
-WRAPPERS = ("b-run", "b-snapshot", "b-state")
+WRAPPERS = ("b-lim", "b-run", "b-snapshot", "b-state")
+# Wrappers that are the same on both runtimes come from claude/bin; the others have a Pi form in pi/bin.
+SHARED_WRAPPERS = ("b-lim",)
 WRAPPER_MODE = 0o700
 STRICTNESS = {"allow": 0, "ask": 1, "deny": 2}
 # Files Pi itself reads and writes in the agent directory: never a config target, even through a link.
@@ -499,7 +501,8 @@ class Installer:
         for name in REFERENCES:
             files[f"b-agentic/references/{name}"] = (self.source / "references" / name).read_bytes()
         for name in WRAPPERS:
-            files[f"b-agentic/bin/{name}"] = (self.source / "pi" / "bin" / name).read_bytes()
+            runtime = "claude" if name in SHARED_WRAPPERS else "pi"
+            files[f"b-agentic/bin/{name}"] = (self.source / runtime / "bin" / name).read_bytes()
         theme = self.rendered_config("settings").get("theme")
         if theme:
             theme_path = self.source / "pi" / "themes" / f"{theme}.json"

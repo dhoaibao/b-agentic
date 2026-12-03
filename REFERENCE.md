@@ -96,6 +96,17 @@ installers write their own binaries (outside `~/.claude`), and `rtk init -g
 
   For the Pi helpers use `$HOME/.pi/agent/b-agentic/bin` instead. Both runtimes install the same names, so add one folder: the commands then read that runtime's own run-stats store, while `stats --summary` and `stats --repos` read both.
 
+  **Resource cap** ([ADR-049](docs/decisions/ADR-049-b-lim-session-resource-limits.md)). `b-lim claude [ARGS...]` or `b-lim pi [ARGS...]`, typed in your own terminal with the `PATH` line above (either folder gives both), starts the agent in a systemd user scope under `blim.slice`, so the agent and everything it starts (subagents, MCP servers, test runs) share one cap. Only those two names run and anything else exits 2: `b-lim` is also on the agent's `PATH`, and a generic wrapper would get around the prefix permission rules. A session started without `b-lim` is not limited. Containers that the Docker daemon creates are not limited, and neither are swap, disk, or network use.
+
+  | Limit on `blim.slice`                          | Default                                                | Override                     |
+  | ---------------------------------------------- | ------------------------------------------------------ | ---------------------------- |
+  | `CPUQuota`                                     | online threads (`getconf _NPROCESSORS_ONLN`) times 60% | `B_LIM_CPU=300%`             |
+  | `CPUWeight` (yields when the CPU is contended) | 20                                                     | none                         |
+  | `MemoryHigh` (slows down and reclaims)         | 40% of RAM                                             | `B_LIM_MEM_HIGH=40%` or `8G` |
+  | `MemoryMax` (hard cap)                         | 50% of RAM                                             | `B_LIM_MEM_MAX=50%` or `10G` |
+
+  An override is a whole number with `%`, or for memory also with `K`, `M`, `G`, or `T`; anything else exits 2 before anything runs, and an empty variable means the default. The limits are set at each launch with `systemctl --user set-property --runtime`, so nothing is written under `~/.config`, they last until you log out, and **the latest launch's values apply to every `b-lim` session**. When memory cannot be reclaimed below `MemoryMax`, the kernel can kill a process of the capped sessions, the agent included. A test runner can still count every CPU under the cap, so set its worker count when memory is tight. Without `systemctl`, `systemd-run`, or a reachable user manager (macOS, WSL without systemd, a container, CI), or when the limits cannot be set, `b-lim` warns and runs the agent **with no limit**; a `cpu` or `memory` controller that is not delegated to your user manager gets a warning naming the limits not applied.
+
 - `--update` fast-forwards the checkout (`--ref=<tag-branch-or-commit>` checks
   out a ref) and then syncs. A plain run is already idempotent: unchanged
   inputs write nothing.

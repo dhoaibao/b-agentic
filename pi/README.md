@@ -42,6 +42,10 @@ approved vendor installers write outside `~/.pi/agent`.
   the shell and child sessions inherit ([ADR-045](../docs/decisions/ADR-045-helpers-on-agent-path.md)). Restart Pi after an
   install; on `command not found` the agent stops and reports. To type the names in your own terminal, see the
   [operational reference](../REFERENCE.md) for the one `PATH` line, which no install writes.
+- `bin/b-lim`, installed from `claude/bin`: you type `b-lim pi` (or `b-lim claude`) to run the agent under a resource cap
+  shared by all such sessions; it runs only those two names, and warns and runs without a limit where no systemd user
+  manager is usable ([ADR-049](../docs/decisions/ADR-049-b-lim-session-resource-limits.md); defaults, overrides, risks,
+  and the `PATH` line are in the [operational reference](../REFERENCE.md)).
 - `extensions/b-agentic/`: the guard (`guard.mjs`) and its Pi entry point (`index.ts`). The guard reuses the Claude Code hook
   modules, so both runtimes judge secret paths, `.b-agentic` writes and shell inspection the same way. It also gates the
   user's `!` shell commands for `.b-agentic` and secret paths, refuses a `subagent` tool launch whose child session cannot

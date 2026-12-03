@@ -93,7 +93,7 @@ expected="$work/expected.txt"
   printf '%s\n' AGENTS.md settings.json mcp.json extensions/pi-permission-system/config.json \
     extensions/pi-permission-classifier/config.json extensions/subagent/config.json themes/dracula.json \
     extensions/b-agentic/index.ts extensions/b-agentic/guard.mjs \
-    b-agentic/install.json b-agentic/bin/b-run b-agentic/bin/b-snapshot b-agentic/bin/b-state \
+    b-agentic/install.json b-agentic/bin/b-lim b-agentic/bin/b-run b-agentic/bin/b-snapshot b-agentic/bin/b-state \
     b-agentic/hooks/b-path-guard.mjs b-agentic/hooks/b-verify-gate.mjs b-agentic/hooks/b-spec-context.mjs \
     b-agentic/hooks/b-run-context.mjs b-agentic/hooks/b-alexandria-guard.mjs \
     b-agentic/references/capabilities.yaml b-agentic/references/mcp_operations.yaml b-agentic/references/artifacts.yaml
@@ -111,10 +111,14 @@ run "$home" -y; expect_ok "fresh install"
 [ "$(files_under "$agent")" = "$(cat "$expected")" ] || fail "the installed files differ from the expected list: $(diff <(files_under "$agent") "$expected" | head)"
 [ -z "$(find "$home" -mindepth 1 -maxdepth 1 -not -name .pi)" ] || fail "an install wrote outside ~/.pi: $(ls -A "$home")"
 [ ! -e "$home/.claude" ] && [ ! -e "$home/.claude.json" ] || fail "a Pi install touched the Claude Code files"
-for wrapper in b-run b-snapshot b-state; do
+for wrapper in b-lim b-run b-snapshot b-state; do
   mode=$(python3 -c 'import os, sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777)[2:])' "$agent/b-agentic/bin/$wrapper")
   [ "$mode" = 700 ] || fail "$wrapper must be owner-executable (got $mode)"
 done
+# The resource-cap launcher is the same file on both runtimes (ADR-049).
+cmp -s "$root/claude/bin/b-lim" "$agent/b-agentic/bin/b-lim" || fail "the installed b-lim differs from claude/bin/b-lim"
+[ "$(jq -r '.files["b-agentic/bin/b-lim"] // ""' "$agent/b-agentic/install.json")" = "$(sha256sum "$agent/b-agentic/bin/b-lim" | cut -d' ' -f1)" ] \
+  || fail "install.json must record b-lim"
 [ -f "$agent/agents/b-worker.md" ] || fail "Pi must install b-worker.md"
 cli_pyc="b-agentic/bin/__pycache__/b_run_lib.$(python3 -I -c 'import sys; print(sys.implementation.cache_tag)').pyc"
 [ "$(jq -r --arg f "$cli_pyc" '.files[$f] // ""' "$agent/b-agentic/install.json")" = "$(sha256sum "$agent/$cli_pyc" | cut -d' ' -f1)" ] \
