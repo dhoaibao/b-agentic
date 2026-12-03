@@ -560,13 +560,26 @@ hp_run "$(hp_in)" CLAUDE_ENV_FILE="$work/missing/claude.env"; hp_silent "an unwr
 for src in startup resume clear compact; do
   hp_run "$(hp_in "$src")" CLAUDE_ENV_FILE="$envfile"; hp_silent "helper path $src"
 done
-[ "$(wc -l <"$envfile" | tr -d ' ')" = 1 ] || fail "the PATH line must be appended once: $(cat "$envfile")"
+zsh_line='if [ -n "${ZSH_VERSION:-}" ]; then setopt nonomatch; fi'
+path_line=$(head -n 1 "$envfile")
+case $path_line in
+  *'.claude/b-agentic/bin'*) ;;
+  *) fail "the PATH line must come first: $(cat "$envfile")" ;;
+esac
+[ "$(cat "$envfile")" = "$path_line"$'\n'"$zsh_line" ] \
+  || fail "the PATH line and the zsh line must each be appended once, in order: $(cat "$envfile")"
+# A file that holds only the PATH line, written by an earlier release, gains only the zsh line.
+printf '%s\n' "$path_line" >"$envfile"
+hp_run "$(hp_in resume)" CLAUDE_ENV_FILE="$envfile"; hp_silent "helper path upgrade"
+hp_run "$(hp_in compact)" CLAUDE_ENV_FILE="$envfile"; hp_silent "helper path upgrade again"
+[ "$(cat "$envfile")" = "$path_line"$'\n'"$zsh_line" ] \
+  || fail "an older env file must gain only the zsh line, once: $(cat "$envfile")"
 # Another hook's lines stay, also one without a final newline.
 printf 'export PROBE_KEPT=1' >"$envfile"
 hp_run "$(hp_in)" CLAUDE_ENV_FILE="$envfile"; hp_silent "helper path after another line"
 hp_run "$(hp_in resume)" CLAUDE_ENV_FILE="$envfile"; hp_silent "helper path again"
-[ "$(wc -l <"$envfile" | tr -d ' ')" = 2 ] && [ "$(head -n 1 "$envfile")" = 'export PROBE_KEPT=1' ] \
-  || fail "the PATH line must follow the earlier line once: $(cat "$envfile")"
+[ "$(cat "$envfile")" = 'export PROBE_KEPT=1'$'\n'"$path_line"$'\n'"$zsh_line" ] \
+  || fail "the two lines must follow the earlier line once: $(cat "$envfile")"
 # Sourced twice, the Claude Code folder is first and added once, also over a Pi folder that came first.
 cc=/home/probe/.claude/b-agentic/bin
 pi=/home/probe/.pi/agent/b-agentic/bin
@@ -582,7 +595,18 @@ for shell in "${hp_shells[@]}"; do
   # PATH is emptied inside the shell: a startup file such as /etc/zsh/zshenv refills an empty one.
   got=$(env -i HOME=/home/probe "$shell_path" -c 'PATH=; . "$1"; . "$1"; printf %s "$PATH"' probe "$envfile")
   [ "$got" = "$cc" ] || fail "$shell: an empty PATH must gain no empty entry: $got"
+  got=$(env -i HOME=/home/probe PATH=/usr/bin:/bin "$shell_path" -c '. "$1"' probe "$envfile" 2>&1)
+  [ -z "$got" ] || fail "$shell: sourcing the env file must print nothing: $got"
 done
+# In zsh an unmatched glob reaches the command literally; from an empty folder, so nothing can match.
+if command -v zsh >/dev/null 2>&1; then
+  mkdir -p "$work/hp-glob"
+  rc=0
+  got=$(cd "$work/hp-glob" && env -i HOME=/home/probe PATH=/usr/bin:/bin "$(command -v zsh)" -f -c '. "$1"; [[ -o nomatch ]] && echo nomatch-on; eval "echo --include=*.zzz"' probe "$envfile" 2>&1) || rc=$?
+  [ "$rc" = 0 ] && [ "$got" = '--include=*.zzz' ] || fail "zsh: an unmatched glob must pass through literally (exit $rc): $got"
+else
+  echo "hooks probe skipped: helper-path zsh glob (no zsh)"
+fi
 echo "hooks probe passed: helper-path"
 
 # --- hook stdin ----------------------------------------------------------------

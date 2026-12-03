@@ -25,6 +25,10 @@ subagent on both runtimes (Claude Code 2.1.332 with a `general-purpose` child, P
   `CLAUDE_ENV_FILE`, once per file. The line prepends `$HOME/.claude/b-agentic/bin` unless it is already first, so
   sourcing it again changes nothing. The Pi extension moves `~/.pi/agent/b-agentic/bin` to the front of
   `process.env.PATH` when it loads, keeping one copy.
+- The same Claude Code hook appends a second line, once per file: `if [ -n "${ZSH_VERSION:-}" ]; then setopt nonomatch; fi`.
+  Agents write bash-style commands such as `grep --include=*.md`, which zsh aborts when nothing matches, even when
+  the session names zsh as its shell. Under sh and bash the line does nothing. Pi needs no counterpart: its bash tool
+  runs `/bin/bash` by default on Unix (read from Pi 1.8.0 on 2026-12-03), which already passes such a word through.
 - Skills, the kernel, and the registry name `b-run`, `b-state`, and `b-snapshot` with their arguments, never a full
   wrapper path. There is one form and no fallback: on `command not found` the agent stops and reports.
 - Printed usage, `next` lines, refusals, packets, hints, and guard messages name the short command.
@@ -43,6 +47,9 @@ subagent on both runtimes (Claude Code 2.1.332 with a `general-purpose` child, P
   next `SessionStart` (Claude Code) or a restart (Pi). Until then a helper call fails with `command not found` and the
   agent stops.
 - The hook fails open: if it cannot write, the session runs on without the names.
+- In a Claude Code zsh session an unmatched glob is passed to the command literally instead of aborting it, so a
+  command may act on a file whose name is the pattern itself (`rm [ab].txt` with neither `a.txt` nor `b.txt`). Other
+  differences between zsh and bash remain.
 - Residual risk: a command that changes `PATH` itself, such as activating an environment that holds a file with the
   same name, can shadow a helper. The full path could not be shadowed.
 - Rejected: the `PATH` write inside the read-only `b-run-context.mjs` (Pi imports it), `env.PATH` in the settings file

@@ -515,7 +515,7 @@ kernel additionally
 requires approval for other destructive, privileged, ambiguous, protected, or
 external/shared actions.
 
-`b-helper-path` is a third `SessionStart` hook on the same matcher ([ADR-045](docs/decisions/ADR-045-helpers-on-agent-path.md)): it appends one fixed line to `CLAUDE_ENV_FILE`, once per file, that puts `$HOME/.claude/b-agentic/bin` first on `PATH` unless it already is. It writes nothing else, prints nothing, sets no `onFailure`, and does nothing without an absolute `CLAUDE_ENV_FILE` or on any error. A command that changes `PATH` itself can still put a same-named file ahead of a helper.
+`b-helper-path` is a third `SessionStart` hook on the same matcher ([ADR-045](docs/decisions/ADR-045-helpers-on-agent-path.md)): it appends two fixed lines to `CLAUDE_ENV_FILE`, each once per file: one puts `$HOME/.claude/b-agentic/bin` first on `PATH` unless it already is, the other sets zsh's `nonomatch`, so an unmatched glob such as `--include=*.md` reaches the command literally, as in bash, instead of aborting it (a command may then act on a file named like the pattern; sh and bash are unaffected, and Pi runs bash by default, so it has no counterpart). It writes nothing else, prints nothing, sets no `onFailure`, and does nothing without an absolute `CLAUDE_ENV_FILE` or on any error. A command that changes `PATH` itself can still put a same-named file ahead of a helper.
 
 ## MCP and readiness
 
