@@ -129,4 +129,24 @@ git -C "$nohead" init -q .
 printf 'n\n' >"$nohead/n.txt"
 compare "repository without a commit" "$nohead"
 
+# Untracked and ignored content around the 1 MiB boundary between the two ways a file is read, an empty and an
+# unreadable file, and many small files.
+sizes="$work/sizes"
+make_repo "$sizes"
+: >"$sizes/empty.bin"
+head -c 1048576 /dev/urandom >"$sizes/at-limit.bin"
+head -c 1048577 /dev/urandom >"$sizes/over-limit.bin"
+head -c 3145728 /dev/urandom >"$sizes/large.bin"
+printf 'x\n' >"$sizes/locked.txt"
+chmod 000 "$sizes/locked.txt"
+for i in $(seq 1 300); do
+  mkdir -p "$sizes/many/d$((i % 7))"
+  printf '%s\n' "$i" >"$sizes/many/d$((i % 7))/f$i.txt"
+done
+compare "empty, boundary, large, unreadable, and many untracked files" "$sizes"
+printf 'cache/\n' >"$sizes/.gitignore"
+mkdir -p "$sizes/cache"
+head -c 2097152 /dev/urandom >"$sizes/cache/blob.bin"
+compare "large ignored file included" "$sizes" --include-ignored cache/blob.bin
+
 echo "snapshot parity probe passed"

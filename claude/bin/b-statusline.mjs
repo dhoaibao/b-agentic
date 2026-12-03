@@ -15,6 +15,7 @@ import {
   readFileSync,
   readSync,
   statSync,
+  writeSync,
 } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -308,6 +309,17 @@ function readStdin() {
   return Buffer.concat(chunks).toString("utf8");
 }
 
+// Written straight to fd 1: Bun's first use of process.stdout costs more than the rest of this script. A reader
+// that has already closed the pipe wants no line, so only that error is ignored.
+function print(text) {
+  const bytes = Buffer.from(text);
+  try {
+    for (let at = 0; at < bytes.length;) at += writeSync(1, bytes, at);
+  } catch (error) {
+    if (error?.code !== "EPIPE") throw error;
+  }
+}
+
 function main() {
   let input;
   try {
@@ -316,7 +328,7 @@ function main() {
     return;
   }
   const start = input.workspace?.current_dir ?? input.cwd;
-  process.stdout.write(
+  print(
     `${render(input, undefined, gitBranch(start), runPhase(start, input.session_id))}\n`,
   );
 }

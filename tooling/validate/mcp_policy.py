@@ -239,17 +239,23 @@ def agent_tools(agent: str) -> list[str]:
 
 def pi_push_errors(bash: dict[str, str]) -> list[str]:
     """Concrete push, PR and destructive commands resolved like Pi does: the last matching rule wins."""
+    return list(ordered_push_errors(tuple(bash.items())))
+
+
+@functools.lru_cache(maxsize=None)
+def ordered_push_errors(rules: tuple[tuple[str, str], ...]) -> tuple[str, ...]:
+    # Cached on the rules in order: most regression variants change another table, and this match is the costly part.
     errors: list[str] = []
     for command, expected in {**PUSH_DECISIONS, **DESTRUCTIVE_DECISIONS}.items():
         for prefix in ("", "rtk "):
             full = prefix + command
             actual = None
-            for pattern, verdict in bash.items():
+            for pattern, verdict in rules:
                 if glob_matches(pattern, full):
                     actual = verdict
             if actual != expected:
                 errors.append(f"pi shell policy: {full!r} resolves to {actual}, expected {expected}")
-    return errors
+    return tuple(errors)
 
 
 def pi_permission_errors(permission: dict, policy: dict, agent_tools: dict[str, list[str]]) -> list[str]:

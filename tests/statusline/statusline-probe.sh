@@ -252,6 +252,20 @@ if line.returncode != 0 or out or not 4 <= waited < 12 or spent >= 0.8:
     sys.exit(f"never written: exit {line.returncode}, after {waited:.1f}s, cpu {spent:.2f}s, stdout {out!r}")
 PY
 
+# A reader that closed the pipe before the line is written gets a silent success. The read end is closed
+# before the run starts, so the write always fails.
+python3 -I - "$work/full.json" "${js[@]}" "$cli" <<'PY' || fail "a closed reader must end the status line quietly"
+import os, pathlib, subprocess, sys
+
+payload, argv = pathlib.Path(sys.argv[1]).read_bytes(), sys.argv[2:]
+read_end, write_end = os.pipe()
+os.close(read_end)
+run = subprocess.run(argv, input=payload, stdout=write_end, stderr=subprocess.PIPE, timeout=15)
+os.close(write_end)
+if run.returncode != 0 or run.stderr:
+    sys.exit(f"exit {run.returncode}, stderr {run.stderr!r}")
+PY
+
 # A reader never writes: the run leaves the work directory unchanged.
 before=$(find "$work" -type f | sort | xargs sha256sum)
 "${js[@]}" "$cli" <"$work/full.json" >/dev/null

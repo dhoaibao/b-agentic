@@ -63,6 +63,7 @@ grant approval.
 from __future__ import annotations
 
 import errno
+import functools
 import json
 import os
 import re
@@ -165,8 +166,10 @@ def is_protected(path: str) -> bool:
     return verdict == "deny"
 
 
+@functools.lru_cache(maxsize=None)
 def scope_regex(glob: str) -> re.Pattern[str]:
     """`**/` spans directories, `**` anything, `*` one segment, `?` one character."""
+    # Cached: run stats ask for the same few globs thousands of times, and building one is a loop per character.
     out, i = [], 0
     while i < len(glob):
         if glob.startswith("**/", i):

@@ -31,9 +31,12 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  closeSync,
   createReadStream,
+  fstatSync,
   lstatSync,
   openSync,
+  readSync,
   readlinkSync,
   realpathSync,
 } from "node:fs";
@@ -299,17 +302,47 @@ async function assertNoExecutableFilters(cwd, paths, signal, config) {
     }
   }
 }
-function fileDigest(path, signal) {
+// A file up to this size is read synchronously: with thousands of files, one stream per file costs far more than
+// the reads. A larger one stays streamed, so it can still be aborted.
+const SYNC_DIGEST_MAX = 1 << 20;
+const syncChunk = Buffer.alloc(65536);
+// Reads to end of file, not to a size taken earlier, so a file that grows gives the bytes a stream would.
+function syncDigest(fd) {
+  const hash = createHash("sha256");
+  for (;;) {
+    const length = readSync(fd, syncChunk, 0, syncChunk.length, null);
+    if (length === 0) return hash.digest("hex");
+    hash.update(syncChunk.subarray(0, length));
+  }
+}
+function streamDigest(fd, signal) {
   return new Promise((resolve, reject) => {
     const hash = createHash("sha256");
-    // The path is a Buffer (raw git bytes); Bun's createReadStream rejects a
-    // Buffer path, so open it here and stream the descriptor, which both
-    // runtimes accept. An open failure rejects like a stream error.
-    const stream = createReadStream(null, { fd: openSync(path, "r"), signal });
+    const stream = createReadStream(null, { fd, signal });
     stream.on("data", (chunk) => hash.update(chunk));
     stream.on("error", reject);
     stream.on("end", () => resolve(hash.digest("hex")));
   });
+}
+async function fileDigest(path, signal) {
+  // The path is a Buffer (raw git bytes); Bun's createReadStream rejects a
+  // Buffer path, so open it here and read the descriptor, which both runtimes
+  // accept.
+  const fd = openSync(path, "r");
+  let streamed = false;
+  try {
+    // The size of the file that was opened, which may no longer be the one lstat saw.
+    const opened = fstatSync(fd);
+    if (opened.isFile() && opened.size <= SYNC_DIGEST_MAX) {
+      signal?.throwIfAborted();
+      return syncDigest(fd);
+    }
+    // The stream owns the descriptor from here and closes it.
+    streamed = true;
+    return await streamDigest(fd, signal);
+  } finally {
+    if (!streamed) closeSync(fd);
+  }
 }
 async function describeUntracked(top, item, signal) {
   const base = { path: item.label, path_hex: item.hex };
