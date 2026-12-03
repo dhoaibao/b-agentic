@@ -29,14 +29,14 @@
       "hook_dir": "$HOME/.pi/agent/b-agentic/hooks",
       "agent_models": [],
       "agents": {
-        "b-planner": {"model": "anthropic/claude-opus-5-5", "thinking": "high"},
+        "b-planner": {"model": "openai/gpt-6.2-sol", "thinking": "high"},
         "b-researcher": {"model": "openai/gpt-6.1-terra", "thinking": "medium"},
         "b-debugger": {"model": "openai/gpt-6.2-sol", "thinking": "high"},
         "b-auditor": {"model": "openai/gpt-6.2-astra", "thinking": "high"},
         "b-reviewer": {"model": "openai/gpt-6.2-sol", "thinking": "high"}
       },
       "workers": {
-        "b-worker": {"model": "openai/gpt-6.1-terra", "thinking": "high"}
+        "b-worker": {"model": "openai/gpt-6.1-terra", "thinking": "medium"}
       },
       "editing_tools": ["edit", "write"],
       "read_only_tools": ["read", "grep", "find", "ls", "bash"],
