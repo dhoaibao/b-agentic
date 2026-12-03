@@ -235,6 +235,7 @@ SUBAGENT_PROMPT_BOUNDARY_CONTRACTS = {
         "supply its completed origin-freshness evidence:",
         "return the blocking message to the main session",
         "Never run registry-contacting commands",
+        "Never run benchmarks, profilers, or load tests",
         "BLOCKED: current branch is not up to date with origin; synchronize it and rerun the audit.",
         "Do not transmit repository or private data or credentials for currentness checks",
     ),

@@ -3,10 +3,10 @@ name: b-audit
 description: >
   Read-only whole-project audit of the current repository across
   correctness/security defects, dependency currentness, architecture and
-  boundary drift, test and verification gaps, and docs/instruction drift,
-  with evidence thresholds and approval-gated advisory scans. Unlike
-  b-agentic-audit, it audits any repository against its own documented
-  standards.
+  boundary drift, test and verification gaps, docs/instruction drift, and
+  performance risks, with evidence thresholds and approval-gated advisory
+  scans and measurements. Unlike b-agentic-audit, it audits any repository
+  against its own documented standards.
 argument-hint: "[scope or dimensions]"
 metadata:
   phase: Validate
@@ -18,13 +18,14 @@ metadata:
 
 # b-audit
 
-Run a read-only, source-based audit of the current repository across the dimensions the user names (all five by default):
+Run a read-only, source-based audit of the current repository across the dimensions the user names (all six by default):
 
 1. **Correctness and security defects** — concrete defects with a reachable path or explicit code evidence.
 2. **Dependency currentness** — local pins and installed versions against bounded primary upstream evidence.
 3. **Architecture and boundary drift** — the code against the repository's own documented boundaries (AGENTS.md, CLAUDE.md, README, ADRs).
 4. **Test and verification gaps** — untested critical paths and documented checks that are missing or failing.
 5. **Docs and instruction drift** — commands, paths, and claims in docs that no longer match the repository.
+6. **Performance risks** — costs the code shows will grow with input or load: N+1 queries or calls in loops, superlinear work on unbounded input, blocking or synchronous I/O on a hot or per-request path, and caches or collections that grow without limit.
 
 This audit supplements the repository's own checks; it does not mechanically prove prose semantics and never substitutes for changed-code `b-review`.
 
@@ -38,7 +39,7 @@ This audit supplements the repository's own checks; it does not mechanically pro
 Parent-owned evidence to gather and pass to the child (or state what is unavailable):
 
 - after approved origin fetch, branch/upstream and HEAD ahead/behind counts (both zero required)
-- status, user-named scope and dimensions, paths of the repo's own instruction/decision docs (AGENTS.md, CLAUDE.md, README, ADRs), and output of its documented verification commands; manifest/lockfile names and installed versions when available; approved advisory-scan output when run
+- status, user-named scope and dimensions, paths of the repo's own instruction/decision docs (AGENTS.md, CLAUDE.md, README, ADRs), and output of its documented verification commands; manifest/lockfile names and installed versions when available; approved advisory-scan output when run; existing benchmark or profiler output when available
 
 User arguments for the bounded task: $ARGUMENTS
 
@@ -73,6 +74,7 @@ Before any other audit step or repository read, require the main session to supp
 - `context7` or bounded primary upstream documentation and release metadata verify versioned currentness using public package names only; never upload repository content, credentials, or private URLs.
 - Read nothing outside the project and no likely-secret file (`.env`, `*.pem`, `credentials.*`, `secrets.*`) without explicit approval.
 - `codegraph` - select when a concrete architecture, impact, or affected-test question is central and an index exists; report an absent index as a gap. Spanning files alone never justifies it.
+- Never run benchmarks, profilers, or load tests: use only existing measurements, either supplied by the main session or already committed in the audited repository; a finding that relies on a committed one cites its file and notes it may be stale. When a new one is needed, ask the main session to obtain the user's approval, run it, and supply the output.
 - `b-run runs` is read-only: run it once, after the freshness gate, to count the local `.b-agentic/runs` folders. Report it as a housekeeping note, never a finding: it does not change a severity or the verdict. When `over_threshold` is true, add one follow-up with the run count and size that recommends the main session list the old finished runs with `b-run prune` and ask the user before `prune --apply`; otherwise one checked-and-clean line. A missing folder or helper is a one-line note, not an evidence gap. Never run `prune`.
 
 ## Steps
@@ -85,15 +87,16 @@ Before any other audit step or repository read, require the main session to supp
 6. Architecture: cite the documented boundary and the violating source.
 7. Tests and verification: use the supplied output of the documented commands and name untested critical paths; make no coverage claim without data.
 8. Docs: list commands, paths, and claims that do not match the repository.
-9. Separate deterministic results from semantic findings. Order findings by severity and cite repository-relative paths, evidence, impact, and the smallest follow-up route. State what was not mechanically proven.
-10. Record needed changes as follow-up.
+9. Performance: trace entry points and hot paths for the four patterns of dimension 6. A finding cites `path:line`, the unbounded input or per-call reachability, and either how the cost grows or the supplied or committed measurement. A blocking call reachable on every request in an async or event-loop server is enough evidence; one that runs only at startup is not a finding. Record anything weaker as an unproven suspicion: a follow-up to **b-debug** that names the measurement needed.
+10. Separate deterministic results from semantic findings. Order findings by severity and cite repository-relative paths, evidence, impact, and the smallest follow-up route. State what was not mechanically proven.
+11. Record needed changes as follow-up.
 
 ## Output format
 
-Findings (ordered by severity), per-dimension comparison, automated checks, checked-and-clean areas, currentness and advisory-scan status, residual limitations, and follow-up. If the freshness gate fails, report the blocked notification only and do not emit the normal findings or verdict. Otherwise, the response must end with exactly one standalone final line, with no text after it, which is one of:
+Findings (ordered by severity), per-dimension comparison, automated checks, checked-and-clean areas, currentness, advisory-scan, and performance-measurement status, residual limitations, and follow-up. If the freshness gate fails, report the blocked notification only and do not emit the normal findings or verdict. Otherwise, the response must end with exactly one standalone final line, with no text after it, which is one of:
 
 - `Verdict: NEEDS FIXES` when there is an actual defect, safety issue, failing documented check, or documented-boundary drift.
-- `Verdict: READY WITH FOLLOW-UPS` when only non-blocking findings exist (outdated dependencies, test gaps, docs drift), or when required currentness, advisory-scan, or documented-check evidence is unavailable or unverified.
+- `Verdict: READY WITH FOLLOW-UPS` when only non-blocking findings exist (outdated dependencies, test gaps, docs drift, performance findings), when unproven performance suspicions are recorded as follow-ups, or when required currentness, advisory-scan, or documented-check evidence is unavailable or unverified.
 - `Verdict: READY FOR PR` only when all required dimensions and evidence are verified.
 
 ## Rules
@@ -101,6 +104,8 @@ Findings (ordered by severity), per-dimension comparison, automated checks, chec
 - Keep the audit strictly read-only: do not edit, stage, commit, push, run mutating commands, or apply fixes.
 - A missing, failed, or non-zero origin-freshness comparison is a blocked audit, not a finding; return the blocking message to the main session and stop without auditing or issuing a verdict.
 - Make no finding from file size, export count, or style preference alone; a performance finding needs a measured hotspot or explicit algorithmic evidence.
+- An unproven performance suspicion is never a finding: it is a **b-debug** follow-up.
+- A performance finding alone never yields `Verdict: NEEDS FIXES`; a performance problem that causes wrong behavior is a correctness defect of dimension 1.
 - Prefer repository evidence over assumptions and cite repository-relative paths; never treat generated assets as canonical when a source exists.
 - Do not claim that passing checks prove health, currentness, or the absence of drift.
 - Do not transmit repository or private data or credentials for currentness checks, and do not expose credentials, token values, private URLs, or raw operational errors.
