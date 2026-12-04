@@ -61,7 +61,6 @@ const KEPT_GIT_ENV = new Set([
   "GIT_CONFIG_NOSYSTEM",
   "GIT_EXEC_PATH",
 ]);
-const TEXT_UNTRACKED_LIMIT = 40;
 // Every excluded path becomes one git argument; refuse rather than hit ARG_MAX.
 const MAX_EXCLUDED_PATHS = 400;
 // Explicitly included ignored files are hashed one by one; refuse a runaway tree.

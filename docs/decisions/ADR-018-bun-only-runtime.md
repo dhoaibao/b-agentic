@@ -60,7 +60,7 @@ two facts that the fallback design hid:
   allowing the call.
 - The kernel stays inside its size budget by trimming two phrases; Pi's kernel text is
   restored to its earlier wording through glossary entries so Pi output is unchanged.
-- Dev tooling (Prettier, markdownlint, lint-staged, husky) runs through Bun
+- Dev tooling (Prettier, Oxlint, markdownlint, lint-staged, husky) runs through Bun
   (`bun node_modules/.bin/<tool>`), so a machine with no Node can run `bun run quality`;
   CI keeps Node for the Pi probes and for the Codex plugin's own script (the fake plugin in the hooks probe
   runs with it).

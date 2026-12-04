@@ -202,7 +202,7 @@ def bash_patterns(rules: set[str]) -> list[str]:
     return [rule[5:-1] for rule in rules if rule.startswith("Bash(") and rule.endswith(")")]
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def glob_regex(pattern: str) -> re.Pattern[str]:
     # Cached without a bound: `re`'s own cache holds 512 patterns, far fewer than the rules checked per command.
     return re.compile("^" + ".*".join(re.escape(part) for part in pattern.split("*")) + "$")
@@ -242,7 +242,7 @@ def pi_push_errors(bash: dict[str, str]) -> list[str]:
     return list(ordered_push_errors(tuple(bash.items())))
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def ordered_push_errors(rules: tuple[tuple[str, str], ...]) -> tuple[str, ...]:
     # Cached on the rules in order: most regression variants change another table, and this match is the costly part.
     errors: list[str] = []
@@ -589,8 +589,8 @@ def main() -> int:
         errors.append("MCP rules must not carry argument patterns")
     hooks = rendered["hooks"]
     commands = [hook["command"] for entries in hooks.values() for entry in entries for hook in entry["hooks"]]
-    if len(commands) != len(set(commands)) and not (
-        hooks["PostToolUse"][0]["hooks"][0]["command"] == hooks["Stop"][0]["hooks"][0]["command"]
+    if len(commands) != len(set(commands)) and (
+        hooks["PostToolUse"][0]["hooks"][0]["command"] != hooks["Stop"][0]["hooks"][0]["command"]
     ):
         errors.append("hook commands must be unique per script, except the verify gate shared by PostToolUse and Stop")
     if hooks["PreToolUse"][0]["matcher"] != "Read|Edit|Write|NotebookEdit|Grep|Glob":

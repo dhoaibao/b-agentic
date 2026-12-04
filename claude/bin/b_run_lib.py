@@ -62,6 +62,7 @@ grant approval.
 
 from __future__ import annotations
 
+import contextlib
 import errno
 import functools
 import json
@@ -166,7 +167,7 @@ def is_protected(path: str) -> bool:
     return verdict == "deny"
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def scope_regex(glob: str) -> re.Pattern[str]:
     """`**/` spans directories, `**` anything, `*` one segment, `?` one character."""
     # Cached: run stats ask for the same few globs thousands of times, and building one is a loop per character.
@@ -866,7 +867,7 @@ class Mutex:
         self.token = secrets.token_hex(16)
         self.directory = directory
 
-    def __enter__(self) -> "Mutex":
+    def __enter__(self) -> Mutex:
         temp = self.directory / f"mutex.{os.getpid()}.{self.token}.tmp"
         fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         try:
@@ -877,10 +878,8 @@ class Mutex:
             os.link(temp, self.path)
         except FileExistsError:
             holder: dict = {}
-            try:
+            with contextlib.suppress(OSError, ValueError, Refused):
                 holder = json.loads(read_file(self.path, 4096))
-            except (OSError, ValueError, Refused):
-                pass
             pid = holder.get("pid")
             if isinstance(pid, int) and not _pid_alive(pid):
                 raise Refused(
@@ -1337,9 +1336,12 @@ def _packet_clarify(root: Path, state: dict, data: dict) -> list[str]:
     reasons = []
     for entry in state.get("history") or []:
         detail = entry.get("detail") if isinstance(entry, dict) else None
-        if isinstance(detail, dict) and isinstance(detail.get("reason"), str):
-            if entry.get("to") == "blocked" or entry.get("op") == "unblock":
-                reasons.append(f"- {entry.get('op')} to {entry.get('to')}: {detail['reason']}")
+        if (
+            isinstance(detail, dict)
+            and isinstance(detail.get("reason"), str)
+            and (entry.get("to") == "blocked" or entry.get("op") == "unblock")
+        ):
+            reasons.append(f"- {entry.get('op')} to {entry.get('to')}: {detail['reason']}")
     return [*out, "", "## Earlier blocks and unblocks", *(reasons[-10:] or ["- none"])]
 
 
@@ -1350,7 +1352,7 @@ def _packet_implement(root: Path, state: dict, data: dict) -> list[str]:
     out = ["", "## Acceptance criteria", *_criteria_lines(spec)]
     out += ["", "## Scope", *_path_lines(spec["scope_paths"])]
     out += ["", "## Out of scope", *_bullets(spec["out_of_scope"], "none"), "", "## Steps"]
-    for step, needs in zip(plan["steps"], step_needs(plan["steps"])):
+    for step, needs in zip(plan["steps"], step_needs(plan["steps"]), strict=True):
         out += [
             f"- {step['id']} [{'recorded' if step['id'] in recorded else 'open'}]: {step['action']}"
             + (" (worker step)" if step["id"] in applied else ""),
@@ -2645,10 +2647,8 @@ def _locked_append(
             written = -1
         if written != len(payload):
             # A partial line would corrupt the next append: cut the file back to its size before this write.
-            try:
+            with contextlib.suppress(OSError):
                 os.ftruncate(fd, size)
-            except OSError:
-                pass
             return skip("short-write")
         result["status"] = "written"
         return result
@@ -3498,7 +3498,7 @@ def cmd_stats(schema: dict, args: dict) -> dict:
         runs = [(run_id, read_state(folder), folder)]
     else:
         runs = _finished_runs(root)
-    for run_id, state, folder in runs:
+    for _, state, folder in runs:
         if state.get("phase") != "done":
             out["skipped"]["not-done"] = out["skipped"].get("not-done", 0) + 1
             continue

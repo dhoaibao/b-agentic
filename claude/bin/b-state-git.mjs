@@ -81,6 +81,7 @@ export async function repoRoot(cwd) {
     );
   } catch {
     // Control characters are masked so a folder name cannot add lines to the message.
+    // oxlint-disable-next-line no-control-regex
     const where = String(cwd).replace(/[\u0000-\u001f\u007f]/g, "?");
     throw refuse(
       `not inside a git worktree (cwd: ${where}); run it from inside the repository`,

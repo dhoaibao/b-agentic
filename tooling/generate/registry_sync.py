@@ -2677,9 +2677,12 @@ def validate_pi_runtime(config: dict[str, Any], label: str) -> list[str]:
         for package in packages:
             if not PI_PACKAGE_NAME.fullmatch(package):
                 errors.append(f"{label}.packages: {package!r} must be npm:NAME with no version pin")
-        if PI_CLASSIFIER_PACKAGE in packages and PI_PERMISSION_PACKAGE in packages:
-            if packages.index(PI_CLASSIFIER_PACKAGE) > packages.index(PI_PERMISSION_PACKAGE):
-                errors.append(f"{label}.packages: {PI_CLASSIFIER_PACKAGE} must come before {PI_PERMISSION_PACKAGE}")
+        if (
+            PI_CLASSIFIER_PACKAGE in packages
+            and PI_PERMISSION_PACKAGE in packages
+            and packages.index(PI_CLASSIFIER_PACKAGE) > packages.index(PI_PERMISSION_PACKAGE)
+        ):
+            errors.append(f"{label}.packages: {PI_CLASSIFIER_PACKAGE} must come before {PI_PERMISSION_PACKAGE}")
     editing, excluded = config.get("editing_tools"), config.get("excluded_agent_tools")
     if isinstance(editing, list) and isinstance(excluded, list) and not set(editing) <= set(excluded):
         errors.append(f"{label}.excluded_agent_tools: must include every editing tool")

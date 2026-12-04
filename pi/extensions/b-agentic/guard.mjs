@@ -88,7 +88,7 @@ export function piPath(value) {
   if (text.startsWith("@")) text = text.slice(1);
   if (text === "~") return homedir();
   if (text.startsWith("~/")) return join(homedir(), text.slice(2));
-  return /^file:\/\//.test(text) ? fileURLToPath(text) : text;
+  return text.startsWith("file://") ? fileURLToPath(text) : text;
 }
 
 // Where Pi's file tools land: the input's `..` is collapsed first

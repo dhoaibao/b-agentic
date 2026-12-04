@@ -199,6 +199,8 @@ export const QUICK_LIMITS = { steps: 3, criteria: 3, scope_paths: 5 };
 
 export const QUICK_EVIDENCE = ["automated", "inspection"];
 
+// Matching control characters is the point: input checks refuse values that hold them.
+// oxlint-disable-next-line no-control-regex
 export const CONTROL = /[\u0000-\u001f\u007f]/;
 
 export class Refused extends Error {}

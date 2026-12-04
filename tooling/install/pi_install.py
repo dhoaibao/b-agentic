@@ -934,11 +934,13 @@ class Installer:
             value = rules.get("*") if isinstance(rules, dict) else None
             if value is not None and not isinstance(value, str):
                 raise InstallError(f'{path}: permission.{section}["*"] must be allow, ask, or deny')
-            if value is not None and (section, "*") in shipped:
-                if not has_json_value(owned.get((section, "*"), []), value) and not same_json_value(
-                    value, shipped[(section, "*")]
-                ):
-                    floors[section] = STRICTNESS.get(value, 1)
+            if (
+                value is not None
+                and (section, "*") in shipped
+                and not has_json_value(owned.get((section, "*"), []), value)
+                and not same_json_value(value, shipped[(section, "*")])
+            ):
+                floors[section] = STRICTNESS.get(value, 1)
 
         def loosens(rule: Triple) -> bool:
             section, pattern, value = rule

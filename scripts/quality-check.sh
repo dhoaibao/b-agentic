@@ -16,6 +16,8 @@ command -v bun >/dev/null 2>&1 || fail_missing bun "install Bun and retry"
 # The tools' shebangs name node, so they run through bun (ADR-018).
 PRETTIER=(bun "$ROOT_DIR/node_modules/.bin/prettier")
 MARKDOWNLINT=(bun "$ROOT_DIR/node_modules/.bin/markdownlint-cli2")
+OXLINT=(bun "$ROOT_DIR/node_modules/.bin/oxlint")
+[ -e "$ROOT_DIR/node_modules/.bin/oxlint" ] || fail_missing oxlint "install root development tools with 'bun install --frozen-lockfile'"
 [ -e "$ROOT_DIR/node_modules/.bin/prettier" ] || fail_missing prettier "install root development tools with 'bun install --frozen-lockfile'"
 [ -e "$ROOT_DIR/node_modules/.bin/markdownlint-cli2" ] || fail_missing markdownlint-cli2 "install root development tools with 'bun install --frozen-lockfile'"
 
@@ -26,7 +28,7 @@ is_json_compatible_yaml() {
   case "$1" in references/mcp_operations.yaml|references/capabilities.yaml|references/runtimes.yaml|references/artifacts.yaml|skills/registry.yaml) return 0;; *) return 1;; esac
 }
 
-python_files=() shell_files=() markdown_files=() prettier_files=()
+python_files=() shell_files=() markdown_files=() prettier_files=() js_files=()
 while IFS= read -r -d '' path; do
   [ -f "$path" ] || continue
   if is_generated "$path"; then
@@ -37,7 +39,8 @@ while IFS= read -r -d '' path; do
     *.py) python_files+=("$path") ;;
     *.sh|*.bash) shell_files+=("$path") ;;
     *.md) markdown_files+=("$path"); prettier_files+=("$path") ;;
-    *.json|*.jsonc|*.yml|*.ts|*.mjs|*.js) prettier_files+=("$path") ;;
+    *.ts|*.mjs|*.js) js_files+=("$path"); prettier_files+=("$path") ;;
+    *.json|*.jsonc|*.yml) prettier_files+=("$path") ;;
     *.yaml) is_json_compatible_yaml "$path" || prettier_files+=("$path") ;;
     *)
       first_line="$(head -n 1 "$path" 2>/dev/null || true)"
@@ -75,6 +78,7 @@ run_shellcheck() {
 }
 
 run_if_files 'Prettier' "${#prettier_files[@]}" "${PRETTIER[@]}" --check "${prettier_files[@]}"
+run_if_files 'Oxlint' "${#js_files[@]}" "${OXLINT[@]}" --deny-warnings "${js_files[@]}"
 run_if_files 'Ruff lint' "${#python_files[@]}" ruff check "${python_files[@]}"
 run_if_files 'Ruff format check' "${#python_files[@]}" ruff format --check "${python_files[@]}"
 run_if_files 'ShellCheck' "${#shell_files[@]}" run_shellcheck "${shell_files[@]}"

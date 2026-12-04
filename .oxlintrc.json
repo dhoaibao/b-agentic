@@ -1,0 +1,7 @@
+{
+  "plugins": ["typescript", "unicorn", "oxc", "import", "promise", "node"],
+  "env": { "builtin": true, "node": true },
+  "categories": { "correctness": "error" },
+  "rules": { "no-undef": "error", "no-unused-vars": "error" },
+  "ignorePatterns": ["node_modules"]
+}
