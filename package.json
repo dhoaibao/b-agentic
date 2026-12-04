@@ -15,7 +15,8 @@
   "lint-staged": {
     "**/*.py": [
       "ruff check",
-      "ruff format --check"
+      "ruff format --check",
+      "ty check"
     ],
     "**/*.{sh,bash}": [
       "shellcheck --shell=bash --external-sources"

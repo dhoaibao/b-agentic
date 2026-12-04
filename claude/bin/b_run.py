@@ -36,6 +36,8 @@ def launch() -> int:
     # is explicit because -I keeps the script folder off sys.path.
     path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "b_run_lib.py")
     spec = importlib.util.spec_from_file_location("b_run_lib", path, loader=Loader("b_run_lib", path))
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {path}")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     try:

@@ -1423,7 +1423,9 @@ class Installer:
         # Intent: keep the last committed ownership and list what this run may write as `pending`, so an
         # interruption leaves a manifest that recognizes both the old and the new state.
         old_pending = previous.get("pending", {})
-        intent = json.loads(json.dumps(previous)) if previous else {"schema": MANIFEST_SCHEMA, "target": "pi"}
+        intent: dict[str, Any] = (
+            json.loads(json.dumps(previous)) if previous else {"schema": MANIFEST_SCHEMA, "target": "pi"}
+        )
         # The intent keeps the field marked as created if either the old or the new record says so: a run cut short while
         # it removes the field must still let an uninstall delete the empty array it leaves behind.
         old_created = previous.get("created", {}).get("permission_chain", False)

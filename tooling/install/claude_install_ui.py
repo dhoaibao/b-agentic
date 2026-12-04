@@ -156,7 +156,8 @@ class Ui:
                 saved = termios.tcgetattr(fd)
             except (OSError, ValueError, termios.error):
                 saved = None
-        if saved is None or not self.color:  # NO_COLOR also keeps the output free of escape codes
+        # NO_COLOR also keeps the output free of escape codes.
+        if saved is None or termios is None or tty is None or not self.color:
             self.checklist_lines(options, chosen)
         else:
             try:

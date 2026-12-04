@@ -12,13 +12,13 @@ pinned and chosen for speed and effectiveness.
 
 ### Runs
 
-| Run                   | Goal                                              | State       |
-| --------------------- | ------------------------------------------------- | ----------- |
-| add-oxlint-ruff-rules | oxlint 1.96.0 and Ruff rules `B`, `UP`, `SIM`     | in progress |
-| add-ty                | Pinned `ty` type checking for Python              | pending     |
-| add-tsc-checkjs       | TypeScript 7 `checkJs` for `.mjs` and `.ts` files | pending     |
-| oxlint-type-aware     | `oxlint-tsgolint` type-aware linting              | pending     |
-| add-shfmt             | Pinned `shfmt` check and shell reformat           | pending     |
+| Run                   | Goal                                              | State           |
+| --------------------- | ------------------------------------------------- | --------------- |
+| add-oxlint-ruff-rules | oxlint 1.96.0 and Ruff rules `B`, `UP`, `SIM`     | done (f06f3ac5) |
+| add-ty                | Pinned `ty` type checking for Python              | in progress     |
+| add-tsc-checkjs       | TypeScript 7 `checkJs` for `.mjs` and `.ts` files | pending         |
+| oxlint-type-aware     | `oxlint-tsgolint` type-aware linting              | pending         |
+| add-shfmt             | Pinned `shfmt` check and shell reformat           | pending         |
 
 ### Standing approval
 
@@ -45,11 +45,22 @@ Biome, ESLint, push, and pull requests.
 
 ## Decisions
 
-| Run                   | Phase   | Question                      | Chosen (recommended)                              | Alternatives                             | Basis       |
-| --------------------- | ------- | ----------------------------- | ------------------------------------------------- | ---------------------------------------- | ----------- |
-| add-oxlint-ruff-rules | clarify | UP017 in installed `b-run`    | Ignore for `claude/bin/*.py`, keep `timezone.utc` | `datetime.UTC`; `target-version` py310   | User answer |
-| add-oxlint-ruff-rules | clarify | Intentional control regexes   | Disable at the line with a reason                 | Turn the rule off; rewrite without regex | User answer |
-| add-oxlint-ruff-rules | clarify | Record of the oxlint choice   | Edit ADR-018 in place                             | New ADR; no ADR change                   | User answer |
-| add-oxlint-ruff-rules | clarify | Which tools                   | All five runs                                     | Drop type-aware; drop `shfmt`            | User answer |
-| add-oxlint-ruff-rules | clarify | Commit branch                 | `main`                                            | New branch (was recommended)             | User answer |
-| add-oxlint-ruff-rules | clarify | Where to install pinned tools | The user's quality-tools virtual environment      | Temporary virtual environment            | User answer |
+| Run                   | Phase   | Question                      | Chosen (recommended)                              | Alternatives                             | Basis                        |
+| --------------------- | ------- | ----------------------------- | ------------------------------------------------- | ---------------------------------------- | ---------------------------- |
+| add-oxlint-ruff-rules | clarify | UP017 in installed `b-run`    | Ignore for `claude/bin/*.py`, keep `timezone.utc` | `datetime.UTC`; `target-version` py310   | User answer                  |
+| add-oxlint-ruff-rules | clarify | Intentional control regexes   | Disable at the line with a reason                 | Turn the rule off; rewrite without regex | User answer                  |
+| add-oxlint-ruff-rules | clarify | Record of the oxlint choice   | Edit ADR-018 in place                             | New ADR; no ADR change                   | User answer                  |
+| add-oxlint-ruff-rules | clarify | Which tools                   | All five runs                                     | Drop type-aware; drop `shfmt`            | User answer                  |
+| add-oxlint-ruff-rules | clarify | Commit branch                 | `main`                                            | New branch (was recommended)             | User answer                  |
+| add-oxlint-ruff-rules | clarify | Where to install pinned tools | The user's quality-tools virtual environment      | Temporary virtual environment            | User answer                  |
+| add-ty                | clarify | Location of the `ty` config   | `pyproject.toml`                                  | `ty.toml`; command flags only            | auto: planner recommendation |
+| add-ty                | clarify | Unresolved imports            | `extra-paths` for `tooling/install`               | Inline ignores; import refactor          | auto: planner recommendation |
+| add-ty                | clarify | Where `ty` runs               | Quality script and lint-staged                    | Quality script only; separate CI step    | auto: planner recommendation |
+| add-ty                | clarify | Rule levels                   | Defaults; warnings fail                           | Downgrade rules; baseline                | auto: planner recommendation |
+| add-ty                | clarify | How diagnostics are fixed     | Typing-only; narrow ignore with a reason          | Blanket ignores; refactors               | auto: planner recommendation |
+| add-ty                | clarify | Dead mypy ignores             | `typing.cast`                                     | `ty: ignore`                             | auto: planner recommendation |
+| add-ty                | clarify | UP017 comment                 | State the Python 3.11+ floor of ADR-010           | Drop it; use `datetime.UTC`              | auto: planner recommendation |
+| add-ty                | clarify | ADR for `ty`                  | None; record here                                 | New ADR; edit ADR-018                    | auto: planner recommendation |
+| add-ty                | clarify | Local `ty` install            | The user's quality-tools virtual environment      | Temporary virtual environment            | auto: planner recommendation |
+| add-ty                | clarify | Output format                 | Default                                           | Concise                                  | auto: planner recommendation |
+| add-ty                | clarify | Worker steps                  | None                                              | Hand fix steps to a worker               | auto: planner recommendation |

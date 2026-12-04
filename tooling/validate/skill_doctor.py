@@ -9,6 +9,7 @@ import os
 import shlex
 import sys
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tooling" / "install"))
@@ -19,7 +20,7 @@ KERNEL_BLOCK_END = "<!-- b-agentic:end -->"
 
 
 # Where the generated assets live in the source tree and the installed layout.
-SPEC = {
+SPEC: dict[str, Any] = {
     "label": "Claude Code",
     "kernel_file": "CLAUDE.md",
     "skills_source": ROOT / "skills",

@@ -29,11 +29,11 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Generator, Mapping
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import TextIO
+from typing import IO, TextIO, cast
 from urllib.parse import urljoin, urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -150,7 +150,7 @@ def collect(request: Callable[[int, str, dict], dict], notify: Callable[[str], N
 
 
 @contextlib.contextmanager
-def deferred_signals() -> Iterator[list[int]]:
+def deferred_signals() -> Generator[list[int], None, None]:
     """Hold termination signals so a new process cannot escape before its cleanup is armed."""
     pending: list[int] = []
     previous = {number: signal.signal(number, lambda received, _frame: pending.append(received)) for number in SIGNALS}
@@ -199,8 +199,8 @@ class StdioSession:
     def __init__(self, process: subprocess.Popen, limits: Limits) -> None:
         self.limits = limits
         self.overall = time.monotonic() + limits.server
-        self.stdin = process.stdin.fileno()
-        self.stdout = process.stdout.fileno()
+        self.stdin = cast(IO[bytes], process.stdin).fileno()
+        self.stdout = cast(IO[bytes], process.stdout).fileno()
         os.set_blocking(self.stdin, False)
         os.set_blocking(self.stdout, False)
         self.buffer = bytearray()
@@ -313,11 +313,11 @@ def redirect_target(url: str, status: int, location: str | None) -> str:
 
 
 @contextlib.contextmanager
-def http_post(url: str, body: bytes, headers: dict, deadline: float) -> Iterator[http.client.HTTPResponse]:
+def http_post(url: str, body: bytes, headers: dict, deadline: float) -> Generator[http.client.HTTPResponse, None, None]:
     """One POST without redirect or proxy handling. A watchdog enforces the deadline against slow trickles."""
     parts = urlsplit(url)
     kind = http.client.HTTPSConnection if parts.scheme == "https" else http.client.HTTPConnection
-    connection = kind(parts.hostname, parts.port, timeout=remaining(deadline))
+    connection = kind(cast(str, parts.hostname), parts.port, timeout=remaining(deadline))
     watchdog = None
     try:
         connection.connect()
@@ -424,7 +424,7 @@ class HttpSession:
 
     def request(self, ident: int, method: str, params: dict) -> dict:
         response = self.post(rpc_message(ident, method, params))
-        result = result_of(response)
+        result = result_of(cast(dict, response))
         if method == "initialize":
             negotiated = result.get("protocolVersion")
             valid = isinstance(negotiated, str) and VERSION.fullmatch(negotiated)
@@ -498,12 +498,12 @@ def load_policy(path: Path) -> dict[str, dict[str, str]]:
     servers = load_json(path, "MCP policy").get("servers")
     if not isinstance(servers, dict) or not servers:
         raise BadInput("MCP policy has no servers")
-    policy = {}
+    policy: dict[str, dict[str, str]] = {}
     for name, server in servers.items():
         tools = server.get("tools") if isinstance(server, dict) else None
         if not is_string_map(tools):
             raise BadInput("MCP policy has an invalid server entry")
-        policy[name] = tools
+        policy[name] = cast("dict[str, str]", tools)
     return policy
 
 
@@ -676,7 +676,7 @@ def run_probe(
 
 
 @contextlib.contextmanager
-def interruptible() -> Iterator[None]:
+def interruptible() -> Generator[None, None, None]:
     """Turn the first termination signal into KeyboardInterrupt, so process cleanup runs."""
 
     def interrupt(_number: int, _frame: object) -> None:
@@ -779,7 +779,7 @@ class FixtureServer(ThreadingHTTPServer):
 
 
 class FixtureHandler(BaseHTTPRequestHandler):
-    server: FixtureServer
+    server: FixtureServer  # ty: ignore[incompatible-mutable-override]  # only FixtureServer builds this handler
 
     def log_message(self, format: str, *args: object) -> None:
         pass
@@ -860,7 +860,7 @@ class FixtureHandler(BaseHTTPRequestHandler):
 
 
 @contextlib.contextmanager
-def fixture_servers() -> Iterator[tuple[FixtureServer, FixtureServer]]:
+def fixture_servers() -> Generator[tuple[FixtureServer, FixtureServer], None, None]:
     servers = (FixtureServer(), FixtureServer())
     servers[0].other = servers[1].url
     threads = [threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True) for server in servers]
@@ -1140,7 +1140,8 @@ def test_bad_input(fixture: Fixture) -> None:
 
     def run(arguments: list) -> int:
         with contextlib.redirect_stderr(io.StringIO()):
-            return run_probe(*arguments, fixture.environ, io.StringIO())
+            inputs = cast("tuple[Path, Path, Path, Path]", arguments)
+            return run_probe(*inputs, fixture.environ, io.StringIO())
 
     expect(run(paths) == 0, "good inputs")
     for index in range(len(paths)):

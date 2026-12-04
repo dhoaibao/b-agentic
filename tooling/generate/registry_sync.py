@@ -18,7 +18,7 @@ import sys
 import tempfile
 import textwrap
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, cast
 
 ROOT = Path(__file__).resolve().parents[2]
 SKILL_REGISTRY_PATH = ROOT / "skills" / "registry.yaml"
@@ -849,7 +849,7 @@ def validate_contracts(skills: list[dict[str, Any]]) -> list[str]:
             if set(contract) != {"role"}:
                 errors.append(f"{label}: a {role} declares only its role")
             if role == "orchestrator":
-                orchestrators.append(skill.get("name"))
+                orchestrators.append(cast(str, skill.get("name")))
             continue
         if set(contract) != {"role", "phases", "evidence", "parallel_safe"}:
             errors.append(f"{label}: expected role, phases, evidence, and parallel_safe")
@@ -885,7 +885,7 @@ def validate_contracts(skills: list[dict[str, Any]]) -> list[str]:
         errors.append("skills/registry.yaml: the orchestrator, and only the orchestrator, is the routing entry")
     else:
         implementers = {
-            skill.get("name")
+            cast(str, skill.get("name"))
             for skill in skills
             if isinstance(skill.get("contract"), dict)
             and skill["contract"].get("role") == "phase"

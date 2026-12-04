@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import cast
 
 ROOT = Path(__file__).resolve().parents[2]
 INSTALL = ROOT / "tooling" / "install"
@@ -71,7 +72,7 @@ def trace(out: str, script: str, args: list[str]) -> int:
     read.discard(None)
     # This tracer is loaded too; it is not part of any install.
     read.discard(Path(__file__).resolve().relative_to(ROOT).as_posix())
-    Path(out).write_text(json.dumps(sorted(read)))
+    Path(out).write_text(json.dumps(sorted(cast("set[str]", read))))
     return code
 
 

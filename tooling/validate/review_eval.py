@@ -56,7 +56,7 @@ def digest(cases: list[dict]) -> str:
     return "sha256:" + hashlib.sha256(blob.encode()).hexdigest()
 
 
-def one_sentence(text: str) -> bool:
+def one_sentence(text: object) -> bool:
     return (
         isinstance(text, str)
         and 0 < len(text) <= KEY_LIMIT

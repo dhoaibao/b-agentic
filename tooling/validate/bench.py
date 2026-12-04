@@ -15,6 +15,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import cast
 
 ROOT = Path(__file__).resolve().parents[2]
 HOOKS = ROOT / "claude" / "hooks"
@@ -114,9 +115,9 @@ def main():
 
     runtimes = {}
     if shutil.which("bun"):
-        runtimes["bun"] = [shutil.which("bun"), *BUN_FLAGS]
+        runtimes["bun"] = [cast(str, shutil.which("bun")), *BUN_FLAGS]
     if shutil.which("node"):
-        runtimes["node"] = [shutil.which("node")]
+        runtimes["node"] = [cast(str, shutil.which("node"))]
     if "bun" not in runtimes:
         sys.exit("bench.py needs bun on PATH")
 

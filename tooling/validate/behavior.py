@@ -16,6 +16,7 @@ import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -1111,7 +1112,7 @@ def validate_subagent_session_regression(errors: list[str]) -> None:
 
 def validate_subagent_prompt_boundaries(skills: list[dict], errors: list[str]) -> None:
     delegated = {
-        skill.get("name")
+        cast(str, skill.get("name"))
         for skill in skills
         if isinstance(skill, dict) and skill.get("execution", {}).get("mode") == "subagent"
     }
@@ -1537,7 +1538,7 @@ def load_routing_corpus(errors: list[str]) -> list[Fixture]:
 
 def validate_routing_corpus_regression(skills: list[dict], errors: list[str]) -> None:
     """A wrong expected skill or a hit on a forbidden skill must fail the corpus check, never pass silently."""
-    skill_names = {skill.get("name") for skill in skills if isinstance(skill, dict)}
+    skill_names = {cast(str, skill.get("name")) for skill in skills if isinstance(skill, dict)}
     prompt = "Rename one symbol and all references without changing behavior."
     actual, _ = classify(prompt, skills)
     wrong = next(name for name in sorted(skill_names) if name != actual)

@@ -71,7 +71,7 @@ import re
 import stat
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -944,9 +944,9 @@ def validate_input(kind: str, value: object, ctx: dict, schema: dict, previous: 
     # Older plans keep parallel_steps the same way; the key itself is refused in new data, empty or not.
     if kind == "plan" and isinstance(value, dict) and "parallel_steps" in value:
         raise Invalid("plan.parallel_steps is retired (ADR-042); list the steps in worker_steps only")
-    crossed = check_rules(kind, value, ctx, schema, previous)  # type: ignore[arg-type]
+    crossed = check_rules(kind, cast(dict, value), ctx, schema, previous)
     if kind == "followups":
-        require_analytics(value, previous, schema)  # type: ignore[arg-type]
+        require_analytics(cast(dict, value), previous, schema)
     return crossed
 
 
@@ -2081,7 +2081,7 @@ def _scan_runs(root: Path, days: int, remove: bool) -> dict:
     try:
         base_fd = _open_dir(".b-agentic", root_fd)
         runs_fd = _open_dir("runs", base_fd) if base_fd is not None else None
-        if runs_fd is None:
+        if base_fd is None or runs_fd is None:
             result["over_threshold"] = False
             if remove:
                 result["removed"], result["problems"] = [], []
@@ -2419,7 +2419,7 @@ def stats_record(state: dict, artifacts: dict, repo_key: str, schema: dict) -> d
     results: dict[str, int] = {}
     for entry in state.get("ac", {}).values():
         status = entry.get("status") if isinstance(entry, dict) else None
-        if status in block["ac"]["keys"]:
+        if isinstance(status, str) and status in block["ac"]["keys"]:
             results[status] = results.get(status, 0) + 1
     record: dict = {
         "v": 1,
@@ -2974,7 +2974,7 @@ def _summary_block(rows: list[tuple[dict, bool]], phases: list[str]) -> dict:
             if name == "time_stops" and name not in line:
                 missing[name] += 1
                 continue
-            value = line
+            value: Any = line
             for part in path:
                 value = value[part]
             counts[name].append(value)

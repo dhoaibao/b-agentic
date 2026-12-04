@@ -5,10 +5,15 @@ line-length = 120
 select = ["E4", "E7", "E9", "F", "B", "UP", "SIM"]
 
 [tool.ruff.lint.per-file-ignores]
-# These CLIs are installed on user machines, and datetime.UTC would require Python 3.11 there.
+# The installed CLIs keep timezone.utc by choice; they already need Python 3.11+ (ADR-010).
 "claude/bin/*.py" = ["UP017"]
 
 [tool.ruff.format]
 quote-style = "double"
 indent-style = "space"
 line-ending = "lf"
+
+[tool.ty.environment]
+python-version = "3.11"
+# The generator and validators add this folder to sys.path at run time.
+extra-paths = ["tooling/install"]

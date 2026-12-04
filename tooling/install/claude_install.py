@@ -957,7 +957,9 @@ class Installer:
         )
 
     # -- planning -----------------------------------------------------------------
-    def plan_all(self, previous: dict[str, Any]) -> tuple[dict[str, Any], ...]:
+    def plan_all(
+        self, previous: dict[str, Any]
+    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], dict[str, Any]]:
         self.counts = {name: 0 for name in self.counts}
         self.warnings.clear()
         files = self.plan_files(previous)
@@ -1462,7 +1464,9 @@ class Installer:
         # Intent: keep the last committed ownership and list what this run may write as `pending`,
         # so an interruption leaves a manifest that recognizes both the old and the new state.
         old_pending = previous.get("pending", {})
-        intent = json.loads(json.dumps(previous)) if previous else {"schema": MANIFEST_SCHEMA, "target": "claude"}
+        intent: dict[str, Any] = (
+            json.loads(json.dumps(previous)) if previous else {"schema": MANIFEST_SCHEMA, "target": "claude"}
+        )
         intent.update({"claude_md_created": kernel["created"], "optional_components": dict(self.selection)})
         drop_kit(intent)  # an interrupted run leaves a mix of two versions, so it claims neither
         if self.statusline_only:
