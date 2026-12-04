@@ -2,8 +2,8 @@
 // b-agentic status line for Claude Code. Reads the status JSON on stdin and prints one line:
 // model and effort, repo and git branch, context used, session cost, the prompt cache hit ratio,
 // and the 5-hour and weekly limits as coloured percents with time to reset, the weekly one beside
-// the budget up to the current day. Where a b-flow run is recorded it also adds a short compaction
-// hint, chosen from the run phase and the context size.
+// the budget up to the current day and red once it exceeds that budget. Where a b-flow run is
+// recorded it also adds a short compaction hint, chosen from the run phase and the context size.
 // Read-only: it writes nothing and never touches the network; it reads only the stdin JSON,
 // .git/HEAD, and the phase and lock owner of the run in .b-agentic.
 import {
@@ -22,11 +22,15 @@ import { pathToFileURL } from "node:url";
 
 const paint = (code, text) => `\u001b[${code}m${text}\u001b[0m`;
 const dim = (text) => paint("2", text);
-const pct = (value) =>
-  paint(
-    value >= 80 ? "31" : value >= 50 ? "33" : "32",
-    `${Math.round(value)}%`,
+// The budget is compared with the rounded percent, so equal figures on screen never read as over.
+const pct = (value, budget = null) => {
+  const shown = Math.round(value);
+  const over = budget !== null && shown > budget;
+  return paint(
+    over || value >= 80 ? "31" : value >= 50 ? "33" : "32",
+    `${shown}%`,
   );
+};
 
 export function tokens(count) {
   if (count >= 1_000_000)
@@ -277,7 +281,9 @@ export function render(
         : ` ${dim(`· ${left(limit.resets_at, now)}`)}`;
     const budget = label === "week" ? weekBudget(limit.resets_at, now) : null;
     const allowed = budget === null ? "" : dim(`/${budget}%`);
-    parts.push(`${dim(label)} ${pct(limit.used_percentage)}${allowed}${reset}`);
+    parts.push(
+      `${dim(label)} ${pct(limit.used_percentage, budget)}${allowed}${reset}`,
+    );
   }
   return parts.join("   ");
 }

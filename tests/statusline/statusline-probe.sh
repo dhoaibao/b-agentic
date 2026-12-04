@@ -65,6 +65,16 @@ raw=$(jq -c --argjson w $((now + 6 * 86400 + 43200)) '.rate_limits.seven_day = {
 grep -Fq 'week 10%/14% · 6d' <<<"$raw" || fail "day 1 budget: $raw"
 raw=$(jq -c '.rate_limits.seven_day = {used_percentage: 10}' "$work/full.json" | "${js[@]}" "$cli" | plain)
 grep -Eq 'week 10%$' <<<"$raw" || fail "no reset time must show no budget: $raw"
+# The weekly percent turns red once it exceeds the budget (71% at this reset), on top of the fixed
+# thresholds; an equal rounded value, a missing reset, and the 5h limit keep those thresholds.
+limit_raw() { jq -c --argjson f "$1" --argjson s "$2" --argjson w $((now + 200000)) '.rate_limits = {
+  five_hour: {used_percentage: $f}, seven_day: ({resets_at: $w} + $s)}' "$work/full.json" | "${js[@]}" "$cli"; }
+grep -Fq $'\033[31m72%' <<<"$(limit_raw 12 '{"used_percentage": 72}')" || fail "weekly over budget must be red"
+grep -Fq $'\033[33m71%' <<<"$(limit_raw 12 '{"used_percentage": 71}')" || fail "weekly at budget must stay yellow"
+grep -Fq $'\033[33m71%' <<<"$(limit_raw 12 '{"used_percentage": 71.4}')" || fail "weekly rounding to the budget must stay yellow"
+grep -Fq $'\033[33m72%' <<<"$(limit_raw 12 '{"used_percentage": 72, "resets_at": null}')" || fail "weekly without a reset must keep the thresholds"
+grep -Fq $'\033[31m15%' <<<"$(limit_raw 12 "{\"used_percentage\": 15, \"resets_at\": $((now + 6 * 86400 + 43200))}")" || fail "day 1 over budget must be red"
+grep -Fq $'\033[32m45%' <<<"$(limit_raw 45 '{"used_percentage": 10}')" || fail "the 5h limit has no budget colour"
 
 # Compaction hint: shown only where a b-flow run is recorded, chosen from the run phase and the context size.
 run_dir() { # name, phase: a project with a recorded run in that phase
