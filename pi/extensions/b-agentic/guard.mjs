@@ -520,6 +520,18 @@ export function prependHelperPath(env, dir) {
 //   agentDir: Pi's agent folder, where the npm packages live;
 //   binDir: the installed helper folder to put first on env.PATH;
 //   importModule: injectable for tests.
+/**
+ * @param {any} pi
+ * @param {{
+ *   version: string,
+ *   entryPath: string,
+ *   hooksDir: string,
+ *   binDir?: string,
+ *   env?: NodeJS.ProcessEnv,
+ *   agentDir?: string,
+ *   importModule?: (path: string) => Promise<any>,
+ * }} options
+ */
 export async function register(
   pi,
   {

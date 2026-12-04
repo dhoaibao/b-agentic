@@ -31,6 +31,7 @@ function globToRegExp(pattern) {
   // Case-insensitive: `.ENV` opens `.env` on a case-insensitive filesystem, so a case variant is the same file.
   return new RegExp(`^${body}$`, "si");
 }
+/** @type {[RegExp, string][]} */
 const COMPILED_RULES = PROTECTED_RULES.map(([pattern, action]) => [
   globToRegExp(pattern),
   action,

@@ -696,6 +696,7 @@ const sessionCtx = {
   hasUI: false,
   sessionManager: { getSessionId: () => "session-1" },
 };
+/** @param {string} name @param {{ subagents?: boolean, permission?: boolean, bundle?: object }} options */
 const loaded = async (name, { subagents, permission, bundle = fakeBundle }) => {
   const agentDir = join(work, `agent-${name}`);
   mkdirSync(agentDir, { recursive: true });

@@ -158,7 +158,9 @@ async function settled(...promises) {
   const results = await Promise.allSettled(promises);
   const failed = results.find((result) => result.status === "rejected");
   if (failed) throw failed.reason;
-  return results.map((result) => result.value);
+  return results.map(
+    (result) => /** @type {PromiseFulfilledResult<any>} */ (result).value,
+  );
 }
 async function gitOk(cwd, args, signal, input) {
   const result = await git(cwd, args, signal, { input });

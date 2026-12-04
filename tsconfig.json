@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "module": "nodenext",
+    "target": "es2023",
+    "types": ["node"],
+    "strict": false
+  },
+  "include": ["**/*.mjs", "**/*.ts"],
+  "exclude": ["node_modules"]
+}

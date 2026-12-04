@@ -1,16 +1,19 @@
 {
   "name": "@dhoaibao/b-agentic-dev-tools",
   "private": true,
+  "type": "module",
   "scripts": {
     "prepare": "bun node_modules/.bin/husky",
     "quality": "bash scripts/quality-check.sh"
   },
   "devDependencies": {
+    "@types/node": "22.20.7",
     "husky": "9.1.7",
     "lint-staged": "17.6.3",
     "markdownlint-cli2": "0.24.2",
     "oxlint": "1.96.0",
-    "prettier": "3.10.1"
+    "prettier": "3.10.1",
+    "typescript": "7.0.2"
   },
   "lint-staged": {
     "**/*.py": [
