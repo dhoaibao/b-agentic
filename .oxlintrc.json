@@ -2,6 +2,11 @@
   "plugins": ["typescript", "unicorn", "oxc", "import", "promise", "node"],
   "env": { "builtin": true, "node": true },
   "categories": { "correctness": "error" },
-  "rules": { "no-undef": "error", "no-unused-vars": "error" },
+  "rules": {
+    "no-undef": "error",
+    "no-unused-vars": "error",
+    // Needs strictNullChecks, which tsconfig.json leaves off.
+    "typescript/no-useless-default-assignment": "off"
+  },
   "ignorePatterns": ["node_modules"]
 }

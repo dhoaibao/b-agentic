@@ -32,7 +32,7 @@ const text = (content: unknown): string =>
                 : `[${part.type}]`,
           )
           .join(" ")
-      : String(content);
+      : (JSON.stringify(content) ?? "undefined");
 
 function streamStub(
   model: Model<Api>,

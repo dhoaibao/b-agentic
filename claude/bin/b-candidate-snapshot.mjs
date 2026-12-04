@@ -78,7 +78,7 @@ function entry(raw) {
 }
 function sortedEntries(raws) {
   const unique = new Map(raws.map((raw) => [raw.toString("hex"), raw]));
-  return [...unique.values()].sort(Buffer.compare).map(entry);
+  return [...unique.values()].sort((a, b) => Buffer.compare(a, b)).map(entry);
 }
 function splitZ(output) {
   const items = [];
@@ -672,13 +672,13 @@ export async function computeSnapshot(cwd, signal, includeIgnored = []) {
   const unhashed = [...untracked, ...ignored].filter(
     (item) => item.sha256 === null,
   );
-  const nonUtf8 = [
+  const nonUtf8 = /** @type {string[]} */ ([
     ...new Set(
       [...changed, ...tracked, ...untrackedNames, ...ignoredNames]
         .map((item) => item.hex)
         .filter((hex) => hex !== null),
     ),
-  ].sort();
+  ]).sort();
   const body = {
     schema: SNAPSHOT_SCHEMA,
     scope: "repo",

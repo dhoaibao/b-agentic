@@ -18,6 +18,9 @@ command -v bun >/dev/null 2>&1 || fail_missing bun "install Bun and retry"
 PRETTIER=(bun "$ROOT_DIR/node_modules/.bin/prettier")
 MARKDOWNLINT=(bun "$ROOT_DIR/node_modules/.bin/markdownlint-cli2")
 OXLINT=(bun "$ROOT_DIR/node_modules/.bin/oxlint")
+# The type-aware pass starts tsgolint, whose launcher names node; bun run supplies one when none is installed.
+command -v node >/dev/null 2>&1 || fail_missing node "run the checks through 'bun run quality', which supplies Bun's node"
+[ -e "$ROOT_DIR/node_modules/.bin/tsgolint" ] || fail_missing tsgolint "install root development tools with 'bun install --frozen-lockfile'"
 TSC=(bun "$ROOT_DIR/node_modules/.bin/tsc")
 [ -e "$ROOT_DIR/node_modules/.bin/tsc" ] || fail_missing tsc "install root development tools with 'bun install --frozen-lockfile'"
 [ -e "$ROOT_DIR/node_modules/.bin/oxlint" ] || fail_missing oxlint "install root development tools with 'bun install --frozen-lockfile'"
@@ -81,7 +84,7 @@ run_shellcheck() {
 }
 
 run_if_files 'Prettier' "${#prettier_files[@]}" "${PRETTIER[@]}" --check "${prettier_files[@]}"
-run_if_files 'Oxlint' "${#js_files[@]}" "${OXLINT[@]}" --deny-warnings "${js_files[@]}"
+run_if_files 'Oxlint' "${#js_files[@]}" "${OXLINT[@]}" --type-aware --deny-warnings "${js_files[@]}"
 run_if_files 'TypeScript check' "${#js_files[@]}" "${TSC[@]}" -p tsconfig.json
 run_if_files 'Ruff lint' "${#python_files[@]}" ruff check "${python_files[@]}"
 run_if_files 'Ruff format check' "${#python_files[@]}" ruff format --check "${python_files[@]}"

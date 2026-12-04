@@ -48,7 +48,7 @@ test("hook modules load from claude/hooks", () => {
 
 // AC-1
 test("secret paths are blocked for every file tool", async () => {
-  for (const [tool, input] of [
+  for (const [tool, input] of /** @type {[string, object][]} */ ([
     ["read", { path: "/repo/.env" }],
     ["edit", { path: "config/.env.production", edits: [] }],
     ["write", { path: "keys/server.pem", content: "x" }],
@@ -56,7 +56,7 @@ test("secret paths are blocked for every file tool", async () => {
     ["grep", { pattern: "x", glob: "**/secrets.yaml" }],
     ["find", { pattern: "**/.env" }],
     ["ls", { path: "app/.env.local" }],
-  ]) {
+  ])) {
     const result = await call(tool, input);
     assert.ok(
       blocked(result),
@@ -67,14 +67,14 @@ test("secret paths are blocked for every file tool", async () => {
 });
 
 test("ordinary paths and .env.example are allowed", async () => {
-  for (const [tool, input] of [
+  for (const [tool, input] of /** @type {[string, object][]} */ ([
     ["read", { path: "src/index.ts" }],
     ["read", { path: ".env.example" }],
     ["edit", { path: "README.md", edits: [] }],
     ["grep", { pattern: "x", glob: "*.ts" }],
     ["find", { pattern: "*.md" }],
     ["ls", {}],
-  ]) {
+  ])) {
     assert.equal(
       await call(tool, input),
       undefined,
@@ -135,14 +135,14 @@ test("the spellings Pi normalizes cannot hide a protected path", async () => {
   assert.equal(piPath("@.env"), ".env");
   assert.equal(piPath("a\u00A0b"), "a b");
   assert.equal(piPath("file:///tmp/x/.env"), "/tmp/x/.env");
-  for (const [tool, input] of [
+  for (const [tool, input] of /** @type {[string, object][]} */ ([
     ["read", { path: "@.env" }],
     ["read", { path: "file://" + join(work, ".env") }],
     ["edit", { path: "@.b-agentic/runs/x/spec.md", edits: [] }],
     ["write", { path: "file://" + join(work, ".b-agentic", "x.md") }],
     ["write", { path: "~/../../" + join(work, ".b-agentic", "x.md") }],
     ["write", { path: "@sub/../.b-agentic/state.json", content: "x" }],
-  ]) {
+  ])) {
     assert.ok(
       blocked(await call(tool, input)),
       `${tool} ${JSON.stringify(input)} must be blocked`,
