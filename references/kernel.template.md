@@ -74,6 +74,7 @@ A local, factual repository question needing no phase work -> answer directly fr
 
 - Never run `git pull`, `git reset --hard`, `git clean -f`, `git branch -D`, or a force, delete, default-branch, or destination-less (`git push`, `git push origin`) push. A `git push` naming its remote and branch and `gh pr create` run only on an explicit user PR request.
 - A run's commit consent, recorded in its approved spec, is the explicit commit request for that run's QA-passed candidate only, never for push, PR, or other commits.
+- Commit only as the existing git config identity: never set it with `-c user.*`, `--author`, `GIT_AUTHOR_*`/`GIT_COMMITTER_*`, or `git config user.*`; if none is set, stop and ask.
 - Edit sources and regenerate outputs; never invent behavior or compatibility.
 - Claude Code exposes MCP tools as `mcp__<server>__<tool>`. Inspect any MCP request carrying a path, URL, or private content before calling it; seek approval when its effects are uncertain.
 

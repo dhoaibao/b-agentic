@@ -56,7 +56,9 @@ tool-list probe in `b-agentic-audit`, refining ADR-001 and ADR-046, and
 [ADR-048](ADR-048-b-flow-program-mode.md) for one approval covering a program of runs, refining ADR-009, ADR-022, and
 ADR-039, and
 [ADR-049](ADR-049-b-lim-session-resource-limits.md) for `b-lim` running an agent session under a shared resource cap,
-refining ADR-028 and ADR-045.
+refining ADR-028 and ADR-045, and
+[ADR-050](ADR-050-commit-identity-guard.md) for a kernel rule and ask prompts against setting a commit identity by
+override, refining ADR-001.
 
 ## Naming
 

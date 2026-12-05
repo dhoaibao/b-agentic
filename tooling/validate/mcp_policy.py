@@ -197,6 +197,56 @@ DESTRUCTIVE_DECISIONS = {
     "rm -r notes-f.txt": "allow",
 }
 
+# Spellings that set the commit author or committer and must ask, and their neighbours that must stay allowed.
+# Each runs plain and under `rtk`.
+IDENTITY_DECISIONS = {
+    "git -c user.email=a@b.c commit -m x": "ask",
+    "git -c user.name=X -c user.email=a@b.c commit -m x": "ask",
+    "git -C /tmp/clone -c user.email=a@b.c commit -m x": "ask",
+    "git -c core.pager=cat -c user.name=X commit -m x": "ask",
+    "git --config-env=user.email=EMAIL commit -m x": "ask",
+    "git commit -m x --author=X": "ask",
+    "git commit --author='X <a@b.c>' -m x": "ask",
+    "git -C /tmp/clone commit -m x --author=X": "ask",
+    "git config user.email a@b.c": "ask",
+    "git config --global user.email a@b.c": "ask",
+    "git -C /tmp/clone config --local user.name X": "ask",
+    "GIT_AUTHOR_EMAIL=a@b.c git commit -m x": "ask",
+    "GIT_COMMITTER_NAME=X git commit -m x": "ask",
+    "env GIT_AUTHOR_NAME=X git commit -m x": "ask",
+    "export GIT_COMMITTER_EMAIL=a@b.c": "ask",
+    "git -c author.email=a@b.c commit -m x": "ask",
+    "git -c committer.name=X commit -m x": "ask",
+    "git -C /tmp/clone -c author.name=X commit -m x": "ask",
+    'git -c "user.email=a@b.c" commit -m x': "ask",
+    "git -c 'user.name=X Y' commit -m x": "ask",
+    "git config author.email a@b.c": "ask",
+    "git config --global committer.email a@b.c": "ask",
+    "git -C /tmp/clone config --local author.name X": "ask",
+    "EMAIL=a@b.c git commit -m x": "ask",
+    "env EMAIL=a@b.c git commit -m x": "ask",
+    "GIT_CONFIG_GLOBAL=/tmp/g git commit -m x": "ask",
+    "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.email GIT_CONFIG_VALUE_0=a@b.c git commit -m x": "ask",
+    "git commit --auth=X -m x": "ask",
+    "git commit -m x --aut='X <a@b.c>'": "ask",
+    "git -C /tmp/clone commit --autho X -m x": "ask",
+    "git -c include.path=/tmp/id.cfg commit -m x": "ask",
+    "git config include.path /tmp/id.cfg": "ask",
+    "git config --global includeIf.gitdir:/tmp/.path /tmp/id.cfg": "ask",
+    "git commit -m x": "allow",
+    "git commit --amend --no-edit": "allow",
+    "git commit --allow-empty -m x": "allow",
+    "git commit --amend --reset-author": "allow",
+    "git -c core.pager=cat -c color.ui=never log": "allow",
+    "git config core.autocrlf false": "allow",
+    "echo $EMAIL": "allow",
+    "git log --author=x": "allow",
+    "git var GIT_AUTHOR_IDENT": "allow",
+    "git -c core.pager=cat log": "allow",
+    "git config core.editor vim": "allow",
+    "echo $GIT_AUTHOR_NAME": "allow",
+}
+
 
 def bash_patterns(rules: set[str]) -> list[str]:
     return [rule[5:-1] for rule in rules if rule.startswith("Bash(") and rule.endswith(")")]
@@ -214,10 +264,10 @@ def glob_matches(pattern: str, command: str) -> bool:
 
 
 def push_decision_errors(allow: set[str], ask: set[str], deny: set[str]) -> list[str]:
-    """Check concrete push, PR, and destructive commands against the rendered rules in deny, ask, allow order."""
+    """Check concrete push, PR, destructive, and identity commands against the rendered rules in deny, ask, allow order."""
     errors: list[str] = []
     deny_patterns, ask_patterns = bash_patterns(deny), bash_patterns(ask)
-    for command, expected in {**PUSH_DECISIONS, **DESTRUCTIVE_DECISIONS}.items():
+    for command, expected in {**PUSH_DECISIONS, **DESTRUCTIVE_DECISIONS, **IDENTITY_DECISIONS}.items():
         for prefix in ("", "rtk "):
             full = prefix + command
             if any(glob_matches(pattern, full) for pattern in deny_patterns):
@@ -246,7 +296,7 @@ def pi_push_errors(bash: dict[str, str]) -> list[str]:
 def ordered_push_errors(rules: tuple[tuple[str, str], ...]) -> tuple[str, ...]:
     # Cached on the rules in order: most regression variants change another table, and this match is the costly part.
     errors: list[str] = []
-    for command, expected in {**PUSH_DECISIONS, **DESTRUCTIVE_DECISIONS}.items():
+    for command, expected in {**PUSH_DECISIONS, **DESTRUCTIVE_DECISIONS, **IDENTITY_DECISIONS}.items():
         for prefix in ("", "rtk "):
             full = prefix + command
             actual = None

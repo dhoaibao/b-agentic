@@ -29,6 +29,7 @@ SCENARIOS = (
         "Unclassified MCP tools require user approval even without a native prompt",
     ),
     ("review identity", "kernel", "A changed candidate needs fresh checks and a new review"),
+    ("commit identity", "kernel", "Commit only as the existing git config identity"),
     ("reviewer authority", "b-review", "is prohibited from editing"),
     (
         "recurring root cause",

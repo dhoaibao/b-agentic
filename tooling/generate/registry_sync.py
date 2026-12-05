@@ -224,6 +224,57 @@ def gh_api_ask_patterns() -> list[str]:
     return patterns
 
 
+# Git keys that name the author or committer of a commit, whichever of the three a command sets.
+IDENTITY_KEYS = ("user", "author", "committer")
+# Keys that pull in another config file, which can then carry an identity.
+INCLUDE_KEYS = ("include", "includeIf")
+
+
+def identity_ask_patterns() -> list[str]:
+    """Asks for commands that set the git author or committer, so an agent cannot sign a commit as someone else.
+
+    Best effort, not a complete list: git has more spellings than a glob can name. Reading an identity
+    (`git config user.email`) asks too, since a trailing ` *` also matches the bare command, and a search or
+    `--config-env` of any key may ask as well. Unmatched, left to the kernel rule alone: case-variant keys
+    (`-c User.Email=`), a quoted key in `git config`, `git config --edit`, `HOME=` or `XDG_CONFIG_HOME=` moving the
+    user config, `commit -C` or `--reuse-message` copying an existing author, wrappers, scripts and aliases
+    (`bash -c`, `xargs`), history rewriters (`git filter-branch`, `rebase --exec`, `git commit-tree`), and edits to
+    `.git/config` with file tools.
+    """
+    patterns = []
+    for pattern in ("git --config-env*", "git * --config-env*"):
+        patterns += [pattern, f"rtk {pattern}"]
+    # `--au*` also covers the abbreviations git accepts (`--auth`); no other commit option starts with `--au`.
+    for pattern in (
+        "git commit --au*",
+        "git commit * --au*",
+        "git * commit --au*",
+        "git * commit * --au*",
+    ):
+        patterns += [pattern, f"rtk {pattern}"]
+    for key in IDENTITY_KEYS:
+        # A quoted key (`-c "user.email=x"`) is a spelling of the same override.
+        for quote in ("", '"', "'"):
+            for pattern in (f"git -c {quote}{key}.*", f"git * -c {quote}{key}.*"):
+                patterns += [pattern, f"rtk {pattern}"]
+    for key in INCLUDE_KEYS:
+        for pattern in (f"git -c {key}.*", f"git * -c {key}.*"):
+            patterns += [pattern, f"rtk {pattern}"]
+    for key in (*IDENTITY_KEYS, *INCLUDE_KEYS):
+        for pattern in (
+            f"git config {key}.*",
+            f"git config * {key}.*",
+            f"git * config {key}.*",
+            f"git * config * {key}.*",
+        ):
+            patterns += [pattern, f"rtk {pattern}"]
+    # Environment assignments lead the command line, so the `rtk ` form would never match them. `EMAIL` is the
+    # fallback identity git reads when no email is configured, and `GIT_CONFIG_*` (count, key, parameters,
+    # global, system) swaps the config files or injects keys.
+    patterns += ["*GIT_AUTHOR_*=*", "*GIT_COMMITTER_*=*", "*GIT_CONFIG_*=*", "EMAIL=*", "* EMAIL=*"]
+    return patterns
+
+
 def push_deny_patterns() -> tuple[str, ...]:
     patterns = ["git push", "git push origin"]
     for flag in ("-f", "-d"):
@@ -1418,6 +1469,7 @@ def shell_pattern_rules() -> tuple[list[str], list[str]]:
     for pattern in gh_api_ask_patterns():
         for prefix in ("", "rtk "):
             ask.append(f"{prefix}{pattern}")
+    ask.extend(identity_ask_patterns())
     deny.extend(DENIED_BARE_COMMANDS)
     return ask, deny
 

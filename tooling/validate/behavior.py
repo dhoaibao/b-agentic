@@ -96,6 +96,18 @@ GROUNDED_CLAIMS_REGRESSION = {
     ),
 }
 
+# Regression: an agent committed in a temporary clone with `git -c user.email=` set to the
+# session account email, overriding the user's own git identity on a personal repository.
+COMMIT_IDENTITY_REGRESSION = {
+    "observed_failure": "An agent set the commit author and committer with git -c user.email from session context, overriding the configured identity.",
+    "intended_behavior": "Commits use only the existing git config identity; an unset identity stops the agent to ask.",
+    "required_clauses": (
+        "Commit only as the existing git config identity",
+        "`-c user.*`, `--author`, `GIT_AUTHOR_*`/`GIT_COMMITTER_*`, or `git config user.*`",
+        "if none is set, stop and ask",
+    ),
+}
+
 # Regression: unscoped Git diffs could expose protected content without a
 # literal path token, and RTK guidance must not weaken that protection.
 SHELL_POLICY_REGRESSION = {
@@ -1039,6 +1051,14 @@ def validate_grounded_claims_regression(errors: list[str]) -> None:
     )
 
 
+def validate_commit_identity_regression(errors: list[str]) -> None:
+    validate_clause_regression(
+        "commit identity regression",
+        COMMIT_IDENTITY_REGRESSION,
+        errors,
+    )
+
+
 def validate_local_repository_qa_regression(errors: list[str]) -> None:
     clause = "A local, factual repository question needing no phase work -> answer directly from evidence"
     if clause not in routing_table_text():
@@ -1585,6 +1605,7 @@ def main() -> int:
     validate_helper_name_regression(errors)
     validate_output_shape_regression(errors)
     validate_grounded_claims_regression(errors)
+    validate_commit_identity_regression(errors)
     validate_peer_messaging_regression(errors)
     validate_requires_markers(errors)
     validate_local_repository_qa_regression(errors)

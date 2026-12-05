@@ -461,7 +461,14 @@ read-only, conditional-read, and trusted-mutation MCP tools, asks before private
 auth tools, asks before a `git push` that names its remote and branch and before `gh` commands that change reversible
 GitHub state (`gh pr create`/`close`/`edit`, `gh auth switch`, `gh release create`/`upload`/`edit`,
 `gh repo create`/`fork`, `gh issue close`/`edit`, `gh workflow run`, and `gh api` with a body or method
-flag such as `-f` or `-X`), and denies the
+flag such as `-f` or `-X`), asks before a command that sets the commit author or committer, best effort and not an exhaustive list (`git -c` or
+`git config` with a `user.`, `author.`, `committer.`, `include.`, or `includeIf.` key, `--config-env`,
+`git commit --author` and its abbreviations, and `GIT_AUTHOR_*=`, `GIT_COMMITTER_*=`, `GIT_CONFIG_*=`, or `EMAIL=`
+assignments, plain and under `rtk`; reading `git config user.email` and some benign commands whose text
+matches ask too; case-variant keys, a quoted `git config` key, `git config --edit`, `HOME=` or `XDG_CONFIG_HOME=`,
+`git commit -C`, wrappers, scripts, aliases, `git filter-branch`, `rebase --exec`, `.git/config` edits, and
+`git commit-tree` are not matched, so only the kernel rule stops them, and the match of a leading assignment was not
+run live; see [ADR-050](docs/decisions/ADR-050-commit-identity-guard.md)), and denies the
 named dangerous commands (`git pull`, `git reset --hard`, `git clean -f`,
 `git branch -D`, `rm -rf`, `sudo`, `doas`, `docker system prune`, bare shells,
 `bash -s`/`sh -s`, destructive, credential, or code-installing `gh` commands (`gh pr merge`,
