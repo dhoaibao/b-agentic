@@ -486,6 +486,7 @@ def main() -> int:
         "mcp__drawio__open_drawio_xml",
         "mcp__drawio__open_drawio_csv",
         "mcp__drawio__open_drawio_mermaid",
+        "mcp__drawio__create_drawio_file",
         "mcp__excalidraw__create_view",
         "mcp__excalidraw__export_to_excalidraw",
         "mcp__excalidraw__save_checkpoint",

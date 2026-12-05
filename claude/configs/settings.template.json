@@ -442,6 +442,7 @@
       "mcp__drawio__list_pages",
       "mcp__drawio__get_page",
       "mcp__drawio__set_page",
+      "mcp__drawio__create_drawio_file",
       "mcp__datagrip__preview_table_data",
       "mcp__datagrip__fetch_query_result",
       "mcp__datagrip__list_recent_sql_queries",
