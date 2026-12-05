@@ -123,6 +123,16 @@ SCENARIOS = (
     ),
     ("branch decision", "b-commit", "If the user declines or does not answer, stop without staging"),
     (
+        "commit attribution",
+        "b-commit",
+        "exactly the attribution trailer lines (such as `Co-Authored-By`) that the runtime or harness instructions ask for",
+    ),
+    (
+        "PR attribution",
+        "b-pr",
+        "exactly the attribution lines that the runtime or harness instructions ask for on a PR description",
+    ),
+    (
         "remote database confirmation",
         "b-datagrip",
         "Never run a write on a remote or production-like connection without a confirmation that names that connection",

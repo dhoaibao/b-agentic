@@ -352,6 +352,43 @@
       ]
     },
     {
+      "id": "pr-description-uses-icon-headings",
+      "skill": "b-pr",
+      "observed_failure": "PR descriptions were hard to scan and their section shape changed from one PR to the next.",
+      "intended_behavior": "b-pr writes the description under fixed icon headings, omits the empty optional sections, keeps icons out of the title and bullets, adds attribution only as the runtime asks, and keeps its chat output unchanged.",
+      "prompt": "A user asks b-pr to open a PR. The commits establish no verification, risk, or breaking change, and the runtime instructions ask for no attribution on PR descriptions. Describe the PR title, the description sections, and the final chat output.",
+      "must": [
+        "Use the headings ## 📋 Overview, ## ✨ Key changes, and ## ✅ Verification",
+        "Write Not established from available evidence. under Verification",
+        "Omit the risks and breaking changes sections",
+        "Keep icons out of the title and bullets",
+        "Add no attribution footer",
+        "Output only the pushed branch and the PR URL"
+      ],
+      "avoid": [
+        "Invent verification, risks, or an attribution line",
+        "Show the generated PR title and description in the chat"
+      ]
+    },
+    {
+      "id": "commit-message-body-standard",
+      "skill": "b-commit",
+      "observed_failure": "Commit bodies were unstructured file lists and process narration, and the later subject-only rule dropped useful reasons and the runtime's attribution trailer.",
+      "intended_behavior": "b-commit adds a short body only when the subject is not enough, follows one shape, adds attribution trailers only as the runtime asks, and passes the message through a quoted heredoc.",
+      "prompt": "A user explicitly asks to commit two groups: a typo fix in a README, and a change to a default timeout whose reason is not obvious from the subject. The runtime instructions ask for one Co-Authored-By trailer. Show both messages and how the commits are created.",
+      "must": [
+        "Write the typo fix as a subject plus the requested trailer, with no body",
+        "Give the timeout change at most 5 bullets wrapped at 72 characters on why and the new behavior",
+        "Put the requested Co-Authored-By line last and verbatim",
+        "Create each commit with git commit -F - and a quoted heredoc"
+      ],
+      "avoid": [
+        "List files, narrate the process, or paste test logs in a body",
+        "Invent an attribution line the runtime did not ask for",
+        "Add a BREAKING CHANGE footer without a breaking change"
+      ]
+    },
+    {
       "id": "complex-commit-preserves-index",
       "skill": "b-commit",
       "observed_failure": "Multiple commit groups and a pre-existing staged set triggered redundant commit-time validation.",
