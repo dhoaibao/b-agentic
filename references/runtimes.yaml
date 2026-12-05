@@ -32,7 +32,7 @@
         "b-planner": {"model": "openai/gpt-6.2-sol", "thinking": "high"},
         "b-researcher": {"model": "openai/gpt-6.1-terra", "thinking": "medium"},
         "b-debugger": {"model": "openai/gpt-6.2-sol", "thinking": "high"},
-        "b-auditor": {"model": "openai/gpt-6.2-astra", "thinking": "high"},
+        "b-auditor": {"model": "openai/gpt-6.2-sol", "thinking": "high"},
         "b-reviewer": {"model": "openai/gpt-6.2-sol", "thinking": "high"}
       },
       "workers": {
