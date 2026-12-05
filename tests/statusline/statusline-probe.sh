@@ -26,7 +26,7 @@ jq -nc --argjson r $((now + 5000)) --argjson w $((now + 200000)) '{
   rate_limits: {five_hour: {used_percentage: 12, resets_at: $r}, seven_day: {used_percentage: 85, resets_at: $w}}}' >"$work/full.json"
 raw=$("${js[@]}" "$cli" <"$work/full.json")
 line=$(plain <<<"$raw")
-[ "$line" = "Opus · high   context 55% (554k/1M)   5h 12% · 1h 23m   week 85%/71% · 2d 7h" ] || fail "full line: $line"
+[ "$line" = "Opus · high   context 55% (554k/1M)   5h 12% · 1h 23m   week 85%/71% · 2d 7h 33m" ] || fail "full line: $line"
 grep -Fq $'\033[31m85%' <<<"$raw" || fail "85% must be red"
 grep -Fq $'\033[33m55%' <<<"$raw" || fail "55% must be yellow"
 grep -Fq $'\033[32m12%' <<<"$raw" || fail "12% must be green"
@@ -41,7 +41,7 @@ printf '0123456789abcdef0123456789abcdef01234567\n' >"$work/detached/.git/HEAD"
 meta() { jq -c --arg d "$1" '.workspace = {current_dir: $d, repo: {name: "demo"}} | .cost = {total_cost_usd: 1.183}
   | .prompt_cache = {expires_at: 1, hit_ratio: 0.9006}' "$work/full.json" | "${js[@]}" "$cli" | plain; }
 raw=$(meta "$work/repo/sub")
-[ "$raw" = "Opus · high   demo@feat/x   context 55% (554k/1M)   \$1.18   cache 90% hit   5h 12% · 1h 23m   week 85%/71% · 2d 7h" ] || fail "meta line: $raw"
+[ "$raw" = "Opus · high   demo@feat/x   context 55% (554k/1M)   \$1.18   cache 90% hit   5h 12% · 1h 23m   week 85%/71% · 2d 7h 33m" ] || fail "meta line: $raw"
 grep -Fq 'demo@wt-branch' <<<"$(meta "$work/wt")" || fail "worktree branch"
 grep -Fq 'demo@0123456 ' <<<"$(meta "$work/detached")" || fail "detached HEAD short sha"
 grep -Fq 'demo ' <<<"$(meta "$work/none")" || fail "repo name without a repository"
