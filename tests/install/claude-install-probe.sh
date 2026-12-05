@@ -1987,7 +1987,7 @@ echo "install probe passed: tui"
 
 # --- opt-in vendor tool prompts (AC-1, AC-2, AC-3, AC-5, AC-7, AC-8) ---------------------------------
 # flat <text>: the text on one line without colors or box borders, so a warning wrapped inside a box can be matched whole.
-flat() { printf '%s' "$1" | sed 's/\x1b\[[0-9;]*m//g' | tr '\r\n│' '   ' | tr -s ' '; }
+flat() { printf '%s' "$1" | sed $'s/\033\\[[0-9;]*m//g; s/│/ /g' | tr '\r\n' '  ' | tr -s ' '; }
 novendor="$work/novendor-bin"
 mkdir -p "$novendor"
 for util in bash sh env python3 git bun jq cat echo mkdir rm mv cp ln chmod touch tr head cut grep find sort xargs sha256sum dirname basename readlink mktemp sed awk wc ls test '['; do
@@ -2261,13 +2261,17 @@ grep -Fq "$mods_question" <<<"$tui_out" || fail "AC-4 herdr-mods prompt must be 
 tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_TRACE_LOG="$trace_log" tui_run_path "$home" "$curl_bin:$present_stubs:$novendor" "$piped_install" "" y "")
 [ "$(grep -c 'dhoaibao/herdr-mods' "$trace_log")" = 1 ] || fail "AC-4 Enter must not run herdr-mods: $(cat "$trace_log")"
 
-# AC-5: the app is present but its config home is not: one line, no prompt, no folder created.
+# AC-5: the app is present but its config home is not: one warning, no prompt, no folder created.
 home=$(fresh_home vendor-herdr-nohome)
 curl_log="$work/curl-herdr-nohome.log"
 : >"$curl_log"
-tui_out=$(PROBE_CURL_LOG="$curl_log" tui_run_path "$home" "$curl_bin:$present_stubs:$novendor" "$piped_install" "" y)
-[ "$(grep -o 'open Herdr once' <<<"$(flat "$tui_out")" | wc -l)" = 1 ] || fail "AC-5 exactly one open-Herdr-once line expected: $tui_out"
-grep -Fq "$home/.config/herdr-app" <<<"$(flat "$tui_out")" || fail "AC-5 the line must name the config home: $tui_out"
+# Force the config path to wrap even with a short Linux temp directory.
+tui_out=$(PROBE_CURL_LOG="$curl_log" tui_run_path "$home" "$curl_bin:$present_stubs:$novendor" "export COLUMNS=40; $piped_install" "" y)
+warning=$(flat "$tui_out")
+[ "$(grep -Fo 'open Herdr once' <<<"$warning" | wc -l)" -eq 1 ] || fail "AC-5 exactly one open-Herdr-once warning expected: $tui_out"
+# Flattening a wrapped path inserts spaces inside it. Compare without them, bounded by the warning's text.
+expected="Herdr config home $home/.config/herdr-app not found; open Herdr once"
+grep -Fq "${expected// /}" <<<"${warning// /}" || fail "AC-5 the warning must name the config home: $tui_out"
 if grep -Fq 'Install or update herdr-mods' <<<"$tui_out"; then fail "AC-5 must not offer herdr-mods: $tui_out"; fi
 [ ! -s "$curl_log" ] || fail "AC-5 must not call curl: $(cat "$curl_log")"
 [ ! -e "$home/.config/herdr-app" ] || fail "AC-5 b-agentic must not create the Herdr config home"
