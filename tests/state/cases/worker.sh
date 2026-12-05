@@ -117,4 +117,3 @@ printf 'a\n' >"$repoWN/src/a.txt"
 ok "$repoWN" s1 record step S-1
 refused "$repoWN" s1 record step S-1 --by main
 [ "$(jq -c '.history[-1].detail | keys' "$(sfile "$repoWN")")" = '["fingerprint","outside","paths","step","tree"]' ] || fail "a step of a plan without worker_steps keeps its history keys"
-

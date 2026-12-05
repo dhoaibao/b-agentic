@@ -6,13 +6,13 @@
 repo6="$work/repo6"
 to_commit "$repo6" new:feat/demo
 base=$(git -C "$repo6" rev-parse HEAD)
-refused "$repo6" s1 record commit "$base"          # the base is not a run commit
-refused "$repo6" s1 advance "done"                   # nothing committed yet
+refused "$repo6" s1 record commit "$base" # the base is not a run commit
+refused "$repo6" s1 advance "done"        # nothing committed yet
 git -C "$repo6" switch -q -c feat/demo
 git -C "$repo6" add f.txt
 git -C "$repo6" commit -qm "feat: add f"
 sha=$(git -C "$repo6" rev-parse HEAD)
-ok "$repo6" s1 check                               # the approved new branch is not a branch change
+ok "$repo6" s1 check # the approved new branch is not a branch change
 [ "$(jq -r .branch "$(sfile "$repo6")")" = feat/demo ] || fail "state must follow the approved branch"
 [ "$(phase "$repo6")" = commit ] || fail "check must keep the commit phase after the commit"
 grep -Fq 'record commit' <<<"$(jq -r '.next | join("\n")' <<<"$out")" || fail "an unrecorded commit must be owed: $out"
@@ -110,4 +110,3 @@ ok "$repo12" s1 show --history
 [ "$(jq '.history | length' <<<"$out")" = 200 ] || fail "show --history must print every entry"
 jq '.history[0].detail.output = "command output does not belong here"' "$(sfile "$repo12")" >"$tmp" && cp "$tmp" "$(sfile "$repo12")"
 invalid "$repo12" s1 show
-

@@ -8,7 +8,10 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 work=$(mktemp -d)
 trap 'chmod -R u+rwX "$work" 2>/dev/null; rm -rf "$work"' EXIT
 
-fail() { echo "all install probe failed: $*" >&2; exit 1; }
+fail() {
+  echo "all install probe failed: $*" >&2
+  exit 1
+}
 for tool in bun jq node git python3; do command -v "$tool" >/dev/null 2>&1 || fail "this probe needs $tool on PATH"; done
 
 # Logging shims: every package-manager or download call is appended to $calls.
@@ -39,9 +42,12 @@ done
 
 # stock macOS has no GNU timeout; spawn the child in its own process group so a timeout kills descendants too
 bounded() { # bounded <seconds> <command...>
-  if command -v timeout >/dev/null 2>&1; then timeout -k 2 "$@"
-  elif command -v gtimeout >/dev/null 2>&1; then gtimeout -k 2 "$@"
-  else perl -e '
+  if command -v timeout >/dev/null 2>&1; then
+    timeout -k 2 "$@"
+  elif command -v gtimeout >/dev/null 2>&1; then
+    gtimeout -k 2 "$@"
+  else
+    perl -e '
     my $secs = shift;
     my $pid = fork();
     die "fork: $!\n" unless defined $pid;
@@ -78,15 +84,19 @@ expect_refused() { [ "$rc" -ne 0 ] || fail "$1 must be refused: $out"; }
 
 tree() {
   # shellcheck disable=SC2016 # The inner script runs in sh and expands its own variables.
-  ( cd "$1" && find . \( -type f -o -type l \) -not -path '*/b-agentic/backups/*' -print0 \
-      | sort -z | xargs -0 -r sh -c 'for f; do if [ -L "$f" ]; then printf "link %s -> %s\n" "$f" "$(readlink "$f")"; else printf "%s  %s\n" "$(sha256sum "$f" | cut -d" " -f1)" "$f"; fi; done' _ )
+  (cd "$1" && find . \( -type f -o -type l \) -not -path '*/b-agentic/backups/*' -print0 \
+    | sort -z | xargs -0 -r sh -c 'for f; do if [ -L "$f" ]; then printf "link %s -> %s\n" "$f" "$(readlink "$f")"; else printf "%s  %s\n" "$(sha256sum "$f" | cut -d" " -f1)" "$f"; fi; done' _)
 }
-fresh_home() { mkdir -p "$work/$1"; printf '%s' "$work/$1"; }
+fresh_home() {
+  mkdir -p "$work/$1"
+  printf '%s' "$work/$1"
+}
 
 # --- AC-1: fresh install, idempotent rerun, --dry-run, --with/--without ------------------------
 home=$(fresh_home fresh)
 : >"$calls"
-run "$home" -y; expect_ok "fresh --runtime=all -y"
+run "$home" -y
+expect_ok "fresh --runtime=all -y"
 [ -f "$home/.claude/b-agentic/install.json" ] || fail "Claude manifest missing"
 [ -f "$home/.claude/CLAUDE.md" ] || fail "CLAUDE.md missing"
 [ -f "$home/.claude.json" ] || fail ".claude.json missing"
@@ -109,27 +119,32 @@ claude_path_line='export PATH="$PATH:$HOME/.claude/b-agentic/bin"'
 grep -Fq "$claude_path_line" <<<"$out" || fail "the --runtime=all PATH line must name the Claude Code folder: $out"
 
 before=$(tree "$home")
-run "$home" -y; expect_ok "idempotent rerun"
+run "$home" -y
+expect_ok "idempotent rerun"
 [ "$before" = "$(tree "$home")" ] || fail "idempotent rerun modified files"
 
 for folder in "$home/.claude/b-agentic/bin" "$home/.pi/agent/b-agentic/bin"; do
-  PATH="$PATH:$folder" run "$home" -y; expect_ok "install with $folder on PATH"
+  PATH="$PATH:$folder" run "$home" -y
+  expect_ok "install with $folder on PATH"
   ! grep -q 'export PATH=' <<<"$out" || fail "no PATH line while $folder is on PATH: $out"
 done
 
 home=$(fresh_home dry-run)
-run "$home" --dry-run; expect_ok "--runtime=all --dry-run"
+run "$home" --dry-run
+expect_ok "--runtime=all --dry-run"
 [ -z "$(find "$home" -mindepth 1)" ] || fail "--dry-run must write nothing"
 grep -Fq 'for Claude Code' <<<"$out" || fail "--dry-run must report Claude Code plan: $out"
 grep -Fq 'for Pi' <<<"$out" || fail "--dry-run must report Pi plan: $out"
 
 home=$(fresh_home optional)
-run "$home" -y --with=drawio; expect_ok "--with=drawio"
+run "$home" -y --with=drawio
+expect_ok "--with=drawio"
 [ -f "$home/.claude/skills/b-drawio/SKILL.md" ] || fail "--with=drawio missing in Claude"
 [ "$(jq -r '.mcpServers | has("drawio")' "$home/.claude.json")" = true ] || fail "drawio MCP missing in Claude"
 [ -f "$home/.pi/agent/skills/b-drawio/SKILL.md" ] || fail "--with=drawio missing in Pi"
 [ "$(jq -r '.mcpServers | has("drawio")' "$home/.pi/agent/mcp.json")" = true ] || fail "drawio MCP missing in Pi"
-run "$home" -y --without=drawio; expect_ok "--without=drawio"
+run "$home" -y --without=drawio
+expect_ok "--without=drawio"
 [ ! -e "$home/.claude/skills/b-drawio" ] && [ "$(jq -r '.mcpServers | has("drawio")' "$home/.claude.json")" = false ] \
   || fail "--without=drawio must remove drawio from Claude"
 [ ! -e "$home/.pi/agent/skills/b-drawio" ] && [ "$(jq -r '.mcpServers | has("drawio")' "$home/.pi/agent/mcp.json")" = false ] \
@@ -141,7 +156,8 @@ home=$(fresh_home fail-pi-settings)
 mkdir -p "$home/.pi/agent"
 printf '{broken\n' >"$home/.pi/agent/settings.json"
 before=$(tree "$home")
-run "$home" -y; expect_refused "malformed Pi settings.json"
+run "$home" -y
+expect_refused "malformed Pi settings.json"
 [ ! -e "$home/.claude" ] && [ ! -e "$home/.claude.json" ] || fail "Pi refusal must not write Claude files"
 [ "$before" = "$(tree "$home")" ] || fail "Pi refusal modified existing files"
 
@@ -149,7 +165,8 @@ home=$(fresh_home fail-claude-settings)
 mkdir -p "$home/.claude"
 printf '{broken\n' >"$home/.claude/settings.json"
 before=$(tree "$home")
-run "$home" -y; expect_refused "malformed Claude settings.json"
+run "$home" -y
+expect_refused "malformed Claude settings.json"
 [ ! -e "$home/.pi" ] || fail "Claude refusal must not write Pi files"
 [ "$before" = "$(tree "$home")" ] || fail "Claude refusal modified existing files"
 
@@ -157,7 +174,8 @@ home=$(fresh_home fail-pi-claudemd)
 mkdir -p "$home/.pi/agent"
 printf '# clash\n' >"$home/.pi/agent/CLAUDE.md"
 before=$(tree "$home")
-run "$home" -y; expect_refused "CLAUDE.md under ~/.pi/agent"
+run "$home" -y
+expect_refused "CLAUDE.md under ~/.pi/agent"
 [ ! -e "$home/.claude" ] && [ ! -e "$home/.claude.json" ] || fail "Pi context clash must not write Claude files"
 [ "$before" = "$(tree "$home")" ] || fail "Pi context clash modified existing files"
 
@@ -197,7 +215,8 @@ EOF
 chmod +x "$gitshim/git"
 
 home=$(fresh_home flag-restrictions)
-run "$home" -y --statusline-only; expect_refused "--statusline-only with --runtime=all"
+run "$home" -y --statusline-only
+expect_refused "--statusline-only with --runtime=all"
 grep -Fq -- '--runtime=all' <<<"$err" || fail "statusline refusal must name --runtime=all: $err"
 for flag in --update --ref=main; do
   rc=0
@@ -219,8 +238,10 @@ echo "install probe passed: flag-restrictions"
 
 # --- AC-4: --runtime=all --uninstall -----------------------------------------------------------
 home=$(fresh_home uninstall-both)
-run "$home" -y; expect_ok "install before uninstall"
-run "$home" --uninstall; expect_ok "--runtime=all --uninstall"
+run "$home" -y
+expect_ok "install before uninstall"
+run "$home" --uninstall
+expect_ok "--runtime=all --uninstall"
 [ ! -e "$home/.claude/b-agentic/install.json" ] && [ ! -e "$home/.claude/skills" ] \
   || fail "Claude manifest or skills left behind after uninstall"
 [ ! -e "$home/.pi/agent/b-agentic/install.json" ] && [ ! -e "$home/.pi/agent/skills" ] \
@@ -233,21 +254,25 @@ run "$home" --uninstall; expect_ok "--runtime=all --uninstall"
 home=$(fresh_home uninstall-claude-only)
 env -u CLAUDE_CONFIG_DIR -u PI_CODING_AGENT_DIR HOME="$home" PATH="$shims:$PATH" \
   bash "$root/install.sh" -y >/dev/null || fail "claude-only install failed"
-run "$home" --uninstall; expect_ok "uninstall when only Claude installed"
+run "$home" --uninstall
+expect_ok "uninstall when only Claude installed"
 [ ! -e "$home/.claude/b-agentic/install.json" ] || fail "Claude must be uninstalled"
 [ ! -e "$home/.pi" ] || fail "Pi dir must not be created when Pi had no manifest"
 grep -Fq 'nothing to uninstall: no b-agentic Pi manifest found' <<<"$out" \
   || fail "missing Pi manifest message: $out"
 
 home=$(fresh_home uninstall-empty)
-run "$home" --uninstall; expect_ok "uninstall on empty HOME"
+run "$home" --uninstall
+expect_ok "uninstall on empty HOME"
 [ -z "$(find "$home" -mindepth 1)" ] || fail "empty uninstall must write nothing"
 
 home=$(fresh_home uninstall-malformed-pi)
-run "$home" -y; expect_ok "install before malformed uninstall"
+run "$home" -y
+expect_ok "install before malformed uninstall"
 printf '{broken\n' >"$home/.pi/agent/settings.json"
 claude_before=$(tree "$home/.claude")
-run "$home" --uninstall; expect_refused "uninstall with malformed Pi settings.json"
+run "$home" --uninstall
+expect_refused "uninstall with malformed Pi settings.json"
 [ "$claude_before" = "$(tree "$home/.claude")" ] || fail "failed Pi uninstall plan must not remove Claude files"
 echo "install probe passed: uninstall"
 
@@ -433,12 +458,15 @@ vbin="$work/vbin-all"
 curl_log="$work/curl-all.log"
 rtk_log="$work/rtk-all.log"
 trace_log="$work/trace-all.log"
-: >"$curl_log"; : >"$rtk_log"; : >"$trace_log"
+: >"$curl_log"
+: >"$rtk_log"
+: >"$trace_log"
 # shellcheck disable=SC2016
 both_manifests='!test -f "$HOME/.claude/b-agentic/install.json" && test -f "$HOME/.pi/agent/b-agentic/install.json"'
 tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_BIN_TARGET="$vbin" PROBE_RTK_LOG="$rtk_log" PROBE_TRACE_LOG="$trace_log" \
   tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$all_cmd" "" "" y "$both_manifests" y y y y y)
-expected_trace=$(cat <<'TRACE'
+expected_trace=$(
+  cat <<'TRACE'
 curl -fsSL https://claude.ai/install.sh
 curl -fsSL https://pi.dev/install.sh
 curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh
@@ -476,7 +504,8 @@ mkdir -p "$home/.claude" "$home/.pi/agent"
 ln -s "$shared" "$home/.claude/CLAUDE.md"
 ln -s "$shared" "$home/.pi/agent/AGENTS.md"
 before=$(tree "$home")
-run "$home" -y; expect_refused "cross-runtime alias on install -y"
+run "$home" -y
+expect_refused "cross-runtime alias on install -y"
 grep -Fq 'Claude Code CLAUDE.md' <<<"$err" || fail "cross-runtime install error must name Claude Code CLAUDE.md: $err"
 grep -Fq 'Pi AGENTS.md' <<<"$err" || fail "cross-runtime install error must name Pi AGENTS.md: $err"
 [ "$before" = "$(tree "$home")" ] || fail "cross-runtime install refusal modified HOME tree"
@@ -486,12 +515,14 @@ grep -Fq 'Pi AGENTS.md' <<<"$err" || fail "cross-runtime install error must name
 
 # (b) --uninstall after a clean install, then linking both kernel files to the same dotfiles file.
 home=$(fresh_home alias-uninstall)
-run "$home" -y; expect_ok "clean install before cross-runtime alias uninstall"
+run "$home" -y
+expect_ok "clean install before cross-runtime alias uninstall"
 rm -f "$home/.claude/CLAUDE.md" "$home/.pi/agent/AGENTS.md"
 ln -s "$shared" "$home/.claude/CLAUDE.md"
 ln -s "$shared" "$home/.pi/agent/AGENTS.md"
 before=$(tree "$home")
-run "$home" --uninstall; expect_refused "cross-runtime alias on --uninstall"
+run "$home" --uninstall
+expect_refused "cross-runtime alias on --uninstall"
 grep -Fq 'Claude Code CLAUDE.md' <<<"$err" || fail "cross-runtime uninstall error must name Claude Code CLAUDE.md: $err"
 grep -Fq 'Pi AGENTS.md' <<<"$err" || fail "cross-runtime uninstall error must name Pi AGENTS.md: $err"
 [ "$before" = "$(tree "$home")" ] || fail "cross-runtime uninstall refusal modified HOME tree"
@@ -518,7 +549,8 @@ mkdir -p "$home/.pi/agent"
 ln -s "$shared" "$home/.pi/agent/AGENTS.md"
 before=$(tree "$home")
 shared_claude_before=$(sha256sum "$shared" | cut -d" " -f1)
-run "$home" --uninstall; expect_refused "cross-runtime alias on claude-only --uninstall"
+run "$home" --uninstall
+expect_refused "cross-runtime alias on claude-only --uninstall"
 grep -Fq 'Claude Code CLAUDE.md' <<<"$err" || fail "claude-only alias uninstall must name Claude Code CLAUDE.md: $err"
 grep -Fq 'Pi AGENTS.md' <<<"$err" || fail "claude-only alias uninstall must name Pi AGENTS.md: $err"
 [ "$before" = "$(tree "$home")" ] || fail "claude-only alias uninstall refusal modified HOME tree"
@@ -534,7 +566,8 @@ mkdir -p "$home/.claude"
 ln -s "$shared" "$home/.claude/CLAUDE.md"
 before=$(tree "$home")
 shared_pi_before=$(sha256sum "$shared" | cut -d" " -f1)
-run "$home" --uninstall; expect_refused "cross-runtime alias on pi-only --uninstall"
+run "$home" --uninstall
+expect_refused "cross-runtime alias on pi-only --uninstall"
 grep -Fq 'Claude Code CLAUDE.md' <<<"$err" || fail "pi-only alias uninstall must name Claude Code CLAUDE.md: $err"
 grep -Fq 'Pi AGENTS.md' <<<"$err" || fail "pi-only alias uninstall must name Pi AGENTS.md: $err"
 [ "$before" = "$(tree "$home")" ] || fail "pi-only alias uninstall refusal modified HOME tree"
@@ -543,7 +576,8 @@ grep -Fq 'Pi AGENTS.md' <<<"$err" || fail "pi-only alias uninstall must name Pi 
 home=$(fresh_home uninstall-pi-only-clean)
 env -u CLAUDE_CONFIG_DIR -u PI_CODING_AGENT_DIR HOME="$home" PATH="$shims:$PATH" \
   bash "$root/install.sh" --runtime=pi -y >/dev/null || fail "pi-only clean install failed"
-run "$home" --uninstall; expect_ok "unaliased uninstall when only Pi installed"
+run "$home" --uninstall
+expect_ok "unaliased uninstall when only Pi installed"
 [ ! -e "$home/.pi/agent/b-agentic/install.json" ] || fail "Pi must be uninstalled"
 [ ! -e "$home/.claude" ] || fail "Claude dir must not be created when Claude had no manifest"
 
@@ -554,19 +588,22 @@ mkdir -p "$home/.claude" "$home/.pi/agent"
 ln -s "$shared" "$home/.claude/CLAUDE.md"
 ln -s "$shared" "$home/.pi/agent/settings.json"
 before=$(tree "$home")
-run "$home" -y; expect_refused "mixed-format cross-runtime alias on install -y"
+run "$home" -y
+expect_refused "mixed-format cross-runtime alias on install -y"
 grep -Fq 'Claude Code CLAUDE.md' <<<"$err" || fail "mixed-format install error must name Claude Code CLAUDE.md: $err"
 grep -Fq 'Pi settings.json' <<<"$err" || fail "mixed-format install error must name Pi settings.json: $err"
 [ "$before" = "$(tree "$home")" ] || fail "mixed-format install refusal modified HOME tree"
 [ "$shared_before" = "$(sha256sum "$shared" | cut -d" " -f1)" ] || fail "mixed-format install refusal modified shared target"
 
 home=$(fresh_home alias-mixed-uninstall)
-run "$home" -y; expect_ok "clean install before mixed-format uninstall"
+run "$home" -y
+expect_ok "clean install before mixed-format uninstall"
 rm -f "$home/.claude/CLAUDE.md" "$home/.pi/agent/settings.json"
 ln -s "$shared" "$home/.claude/CLAUDE.md"
 ln -s "$shared" "$home/.pi/agent/settings.json"
 before=$(tree "$home")
-run "$home" --uninstall; expect_refused "mixed-format cross-runtime alias on --uninstall"
+run "$home" --uninstall
+expect_refused "mixed-format cross-runtime alias on --uninstall"
 grep -Fq 'Claude Code CLAUDE.md' <<<"$err" || fail "mixed-format uninstall error must name Claude Code CLAUDE.md: $err"
 grep -Fq 'Pi settings.json' <<<"$err" || fail "mixed-format uninstall error must name Pi settings.json: $err"
 [ "$before" = "$(tree "$home")" ] || fail "mixed-format uninstall refusal modified HOME tree"
@@ -585,14 +622,17 @@ grep -Fq 'Pi settings.json' <<<"$tui_out" || fail "mixed-format replan error mus
 # (f) config hard-linked to opposite-runtime managed payload (Claude settings.json <-> Pi skills/b-review/SKILL.md).
 for mode in install uninstall; do
   home=$(fresh_home "alias-payload-config-$mode")
-  run "$home" -y; expect_ok "clean install before payload config $mode"
+  run "$home" -y
+  expect_ok "clean install before payload config $mode"
   ln -f "$home/.pi/agent/skills/b-review/SKILL.md" "$home/.claude/settings.json"
   before=$(tree "$home")
   inode_before=$(sha256sum "$home/.pi/agent/skills/b-review/SKILL.md" | cut -d" " -f1)
   if [ "$mode" = "install" ]; then
-    run "$home" -y; expect_refused "config-to-payload hard link on install -y"
+    run "$home" -y
+    expect_refused "config-to-payload hard link on install -y"
   else
-    run "$home" --uninstall; expect_refused "config-to-payload hard link on --uninstall"
+    run "$home" --uninstall
+    expect_refused "config-to-payload hard link on --uninstall"
   fi
   grep -Fq 'Claude Code settings.json' <<<"$err" || fail "payload-config $mode error must name Claude Code settings.json: $err"
   grep -Fq 'Pi skills/b-review/SKILL.md' <<<"$err" || fail "payload-config $mode error must name Pi skills/b-review/SKILL.md: $err"
@@ -602,7 +642,8 @@ for mode in install uninstall; do
 done
 
 home=$(fresh_home alias-payload-config-replan)
-run "$home" -y; expect_ok "clean install before payload config replan"
+run "$home" -y
+expect_ok "clean install before payload config replan"
 # shellcheck disable=SC2016
 link_payload_cfg="!ln -f \"\$HOME/.pi/agent/skills/b-review/SKILL.md\" \"\$HOME/.claude/settings.json\" && (cd \"\$HOME\" && find . \\( -type f -o -type l \\) -not -path '*/b-agentic/backups/*' -print0 | sort -z | xargs -0 sha256sum >\"$work/replan-cfg.tree\")"
 inode_before=$(sha256sum "$home/.pi/agent/skills/b-review/SKILL.md" | cut -d" " -f1)
@@ -617,14 +658,17 @@ after=$(cd "$home" && find . \( -type f -o -type l \) -not -path '*/b-agentic/ba
 # (g) manifest hard-linked to opposite-runtime managed payload (Claude install.json <-> Pi skills/b-review/SKILL.md).
 for mode in install uninstall; do
   home=$(fresh_home "alias-payload-manifest-$mode")
-  run "$home" -y; expect_ok "clean install before payload manifest $mode"
+  run "$home" -y
+  expect_ok "clean install before payload manifest $mode"
   ln -f "$home/.pi/agent/skills/b-review/SKILL.md" "$home/.claude/b-agentic/install.json"
   before=$(tree "$home")
   inode_before=$(sha256sum "$home/.pi/agent/skills/b-review/SKILL.md" | cut -d" " -f1)
   if [ "$mode" = "install" ]; then
-    run "$home" -y; expect_refused "manifest-to-payload hard link on install -y"
+    run "$home" -y
+    expect_refused "manifest-to-payload hard link on install -y"
   else
-    run "$home" --uninstall; expect_refused "manifest-to-payload hard link on --uninstall"
+    run "$home" --uninstall
+    expect_refused "manifest-to-payload hard link on --uninstall"
   fi
   grep -Fq 'Claude Code the install manifest' <<<"$err" || fail "payload-manifest $mode error must name Claude Code the install manifest: $err"
   grep -Fq 'Pi skills/b-review/SKILL.md' <<<"$err" || fail "payload-manifest $mode error must name Pi skills/b-review/SKILL.md: $err"
@@ -634,7 +678,8 @@ for mode in install uninstall; do
 done
 
 home=$(fresh_home alias-payload-manifest-replan)
-run "$home" -y; expect_ok "clean install before payload manifest replan"
+run "$home" -y
+expect_ok "clean install before payload manifest replan"
 # shellcheck disable=SC2016
 link_payload_manifest="!ln -f \"\$HOME/.pi/agent/skills/b-review/SKILL.md\" \"\$HOME/.claude/b-agentic/install.json\" && (cd \"\$HOME\" && find . \\( -type f -o -type l \\) -not -path '*/b-agentic/backups/*' -print0 | sort -z | xargs -0 sha256sum >\"$work/replan-manifest.tree\")"
 inode_before=$(sha256sum "$home/.pi/agent/skills/b-review/SKILL.md" | cut -d" " -f1)
@@ -656,13 +701,15 @@ for dir_case in claude-to-pi pi-to-claude; do
     ln -s "$home/.claude/CLAUDE.md" "$home/.pi/agent/AGENTS.md"
   fi
   before=$(tree "$home")
-  run "$home" -y; expect_refused "direct cross-root symlink $dir_case on install -y"
+  run "$home" -y
+  expect_refused "direct cross-root symlink $dir_case on install -y"
   grep -Fq 'Claude Code CLAUDE.md' <<<"$err" || fail "direct $dir_case install error must name Claude Code CLAUDE.md: $err"
   grep -Fq 'Pi AGENTS.md' <<<"$err" || fail "direct $dir_case install error must name Pi AGENTS.md: $err"
   [ "$before" = "$(tree "$home")" ] || fail "direct $dir_case install refusal modified HOME tree"
 
   home=$(fresh_home "alias-direct-uninstall-$dir_case")
-  run "$home" -y; expect_ok "clean install before direct $dir_case uninstall"
+  run "$home" -y
+  expect_ok "clean install before direct $dir_case uninstall"
   if [ "$dir_case" = "claude-to-pi" ]; then
     rm -f "$home/.claude/CLAUDE.md"
     ln -s "$home/.pi/agent/AGENTS.md" "$home/.claude/CLAUDE.md"
@@ -672,7 +719,8 @@ for dir_case in claude-to-pi pi-to-claude; do
   fi
   before=$(tree "$home")
   target_before=$(sha256sum "$home/.claude/CLAUDE.md" 2>/dev/null || sha256sum "$home/.pi/agent/AGENTS.md")
-  run "$home" --uninstall; expect_refused "direct cross-root symlink $dir_case on --uninstall"
+  run "$home" --uninstall
+  expect_refused "direct cross-root symlink $dir_case on --uninstall"
   grep -Fq 'Claude Code CLAUDE.md' <<<"$err" || fail "direct $dir_case uninstall error must name Claude Code CLAUDE.md: $err"
   grep -Fq 'Pi AGENTS.md' <<<"$err" || fail "direct $dir_case uninstall error must name Pi AGENTS.md: $err"
   [ "$before" = "$(tree "$home")" ] || fail "direct $dir_case uninstall refusal modified HOME tree"
@@ -703,20 +751,23 @@ ln -s "$shared" "$home/.claude/CLAUDE.md"
 ln -s "$shared" "$home/.claude/settings.json"
 ln -s "$shared" "$home/.pi/agent/AGENTS.md"
 before=$(tree "$home")
-run "$home" -y; expect_refused "local duplicate + cross-runtime alias on install -y"
+run "$home" -y
+expect_refused "local duplicate + cross-runtime alias on install -y"
 grep -Fq 'Claude Code CLAUDE.md' <<<"$err" || fail "dup+cross install must name Claude Code CLAUDE.md: $err"
 grep -Fq 'Pi AGENTS.md' <<<"$err" || fail "dup+cross install must name Pi AGENTS.md: $err"
 [ "$before" = "$(tree "$home")" ] || fail "dup+cross install refusal modified HOME tree"
 [ "$shared_before" = "$(sha256sum "$shared" | cut -d" " -f1)" ] || fail "dup+cross install modified shared target"
 
 home=$(fresh_home alias-dup-uninstall)
-run "$home" -y; expect_ok "clean install before dup+cross uninstall"
+run "$home" -y
+expect_ok "clean install before dup+cross uninstall"
 rm -f "$home/.claude/CLAUDE.md" "$home/.claude/settings.json" "$home/.pi/agent/AGENTS.md"
 ln -s "$shared" "$home/.claude/CLAUDE.md"
 ln -s "$shared" "$home/.claude/settings.json"
 ln -s "$shared" "$home/.pi/agent/AGENTS.md"
 before=$(tree "$home")
-run "$home" --uninstall; expect_refused "local duplicate + cross-runtime alias on --uninstall"
+run "$home" --uninstall
+expect_refused "local duplicate + cross-runtime alias on --uninstall"
 grep -Fq 'Claude Code CLAUDE.md' <<<"$err" || fail "dup+cross uninstall must name Claude Code CLAUDE.md: $err"
 grep -Fq 'Pi AGENTS.md' <<<"$err" || fail "dup+cross uninstall must name Pi AGENTS.md: $err"
 [ "$before" = "$(tree "$home")" ] || fail "dup+cross uninstall refusal modified HOME tree"
@@ -734,22 +785,24 @@ grep -Fq 'Pi AGENTS.md' <<<"$tui_out" || fail "dup+cross replan must name Pi AGE
 # (j) manifest-free uninstall and --without exclusions ignore unowned hard-linked user files (R3-2).
 home=$(fresh_home unowned-uninstall)
 mkdir -p "$home/.claude/skills/b-plan" "$home/.claude/skills/b-review" \
-         "$home/.pi/agent/skills/b-plan" "$home/.pi/agent/skills/b-review"
+  "$home/.pi/agent/skills/b-plan" "$home/.pi/agent/skills/b-review"
 printf '# user claude plan\n' >"$home/.claude/skills/b-plan/SKILL.md"
 ln -f "$home/.claude/skills/b-plan/SKILL.md" "$home/.claude/skills/b-review/SKILL.md"
 printf '# user pi plan\n' >"$home/.pi/agent/skills/b-plan/SKILL.md"
 ln -f "$home/.pi/agent/skills/b-plan/SKILL.md" "$home/.pi/agent/skills/b-review/SKILL.md"
 before=$(tree "$home")
-run "$home" --uninstall; expect_ok "manifest-free uninstall with hard-linked user skills"
+run "$home" --uninstall
+expect_ok "manifest-free uninstall with hard-linked user skills"
 [ "$before" = "$(tree "$home")" ] || fail "manifest-free uninstall modified user files"
 
 home=$(fresh_home excluded-install)
 mkdir -p "$home/.claude/skills/b-drawio" "$home/.claude/skills/b-plan" \
-         "$home/.pi/agent/skills/b-drawio"
+  "$home/.pi/agent/skills/b-drawio"
 printf '# user claude drawio\n' >"$home/.claude/skills/b-drawio/SKILL.md"
 ln -f "$home/.claude/skills/b-drawio/SKILL.md" "$home/.claude/skills/b-plan/SKILL.md"
 ln -f "$home/.claude/skills/b-drawio/SKILL.md" "$home/.pi/agent/skills/b-drawio/SKILL.md"
-run "$home" -y --without=drawio; expect_ok "install with --without=drawio and unowned hard-linked drawio files"
+run "$home" -y --without=drawio
+expect_ok "install with --without=drawio and unowned hard-linked drawio files"
 [ -f "$home/.claude/b-agentic/install.json" ] && [ -f "$home/.pi/agent/b-agentic/install.json" ] \
   || fail "--without=drawio install missing manifests"
 
@@ -773,17 +826,20 @@ mkdir -p "$home/.pi/agent"
 printf '{}\n' >"$home/.pi/agent/settings.json"
 ln -s "$home/.pi/agent/settings.json" "$home/.claude.json"
 before=$(tree "$home")
-run "$home" -y; expect_refused ".claude.json -> Pi settings.json on install -y"
+run "$home" -y
+expect_refused ".claude.json -> Pi settings.json on install -y"
 grep -Fq 'Claude Code .claude.json' <<<"$err" || fail "mcp-link install must name Claude Code .claude.json: $err"
 grep -Fq 'Pi settings.json' <<<"$err" || fail "mcp-link install must name Pi settings.json: $err"
 [ "$before" = "$(tree "$home")" ] || fail "mcp-link install refusal modified HOME tree"
 
 home=$(fresh_home alias-mcp-uninstall)
-run "$home" -y; expect_ok "clean install before mcp-link uninstall"
+run "$home" -y
+expect_ok "clean install before mcp-link uninstall"
 rm -f "$home/.claude.json"
 ln -s "$home/.pi/agent/settings.json" "$home/.claude.json"
 before=$(tree "$home")
-run "$home" --uninstall; expect_refused ".claude.json -> Pi settings.json on --uninstall"
+run "$home" --uninstall
+expect_refused ".claude.json -> Pi settings.json on --uninstall"
 grep -Fq 'Claude Code .claude.json' <<<"$err" || fail "mcp-link uninstall must name Claude Code .claude.json: $err"
 grep -Fq 'Pi settings.json' <<<"$err" || fail "mcp-link uninstall must name Pi settings.json: $err"
 [ "$before" = "$(tree "$home")" ] || fail "mcp-link uninstall refusal modified HOME tree"
@@ -801,9 +857,11 @@ for dir_case in claude-root-to-pi pi-root-to-claude; do
     fi
     before=$(tree "$home")
     if [ "$mode" = "install" ]; then
-      run "$home" -y; expect_refused "symlinked root $dir_case on install -y"
+      run "$home" -y
+      expect_refused "symlinked root $dir_case on install -y"
     else
-      run "$home" --uninstall; expect_refused "symlinked root $dir_case on --uninstall"
+      run "$home" --uninstall
+      expect_refused "symlinked root $dir_case on --uninstall"
     fi
     grep -Fq 'Claude Code ' <<<"$err" || fail "root-link $dir_case $mode must name Claude Code destination: $err"
     grep -Fq 'Pi ' <<<"$err" || fail "root-link $dir_case $mode must name Pi destination: $err"
@@ -859,9 +917,11 @@ for runtime_dir in ".claude" ".pi/agent"; do
     mkdir -p "$home/$runtime_dir"
     ln -s "$outside_bag" "$home/$runtime_dir/b-agentic"
     if [ "$mode" = "install" ]; then
-      run "$home" -y; expect_refused "symlinked b-agentic dir $runtime_dir $mode"
+      run "$home" -y
+      expect_refused "symlinked b-agentic dir $runtime_dir $mode"
     else
-      run "$home" --uninstall; expect_refused "symlinked b-agentic dir $runtime_dir $mode"
+      run "$home" --uninstall
+      expect_refused "symlinked b-agentic dir $runtime_dir $mode"
     fi
     grep -Fq 'is a symlink' <<<"$err" || fail "symlinked b-agentic $runtime_dir $mode must refuse symlink, not parse outside JSON: $err"
 
@@ -869,9 +929,11 @@ for runtime_dir in ".claude" ".pi/agent"; do
     ln -sf "$shared" "$home/.claude/CLAUDE.md"
     ln -sf "$shared" "$home/.pi/agent/AGENTS.md"
     if [ "$mode" = "install" ]; then
-      run "$home" -y; expect_refused "symlinked b-agentic+alias $runtime_dir $mode"
+      run "$home" -y
+      expect_refused "symlinked b-agentic+alias $runtime_dir $mode"
     else
-      run "$home" --uninstall; expect_refused "symlinked b-agentic+alias $runtime_dir $mode"
+      run "$home" --uninstall
+      expect_refused "symlinked b-agentic+alias $runtime_dir $mode"
     fi
     grep -Fq 'Claude Code CLAUDE.md' <<<"$err" || fail "symdir+alias $runtime_dir $mode must name Claude Code CLAUDE.md: $err"
     grep -Fq 'Pi AGENTS.md' <<<"$err" || fail "symdir+alias $runtime_dir $mode must name Pi AGENTS.md: $err"
@@ -914,17 +976,20 @@ home=$(fresh_home alias-mcp-fresh-payload)
 mkdir -p "$home/.pi/agent/skills/b-review"
 ln -s "$home/.pi/agent/skills/b-review/SKILL.md" "$home/.claude.json"
 before=$(tree "$home")
-run "$home" -y; expect_refused ".claude.json -> Pi b-review SKILL.md on fresh install -y"
+run "$home" -y
+expect_refused ".claude.json -> Pi b-review SKILL.md on fresh install -y"
 grep -Fq 'Claude Code .claude.json' <<<"$err" || fail "fresh mcp->payload must name Claude Code .claude.json: $err"
 grep -Fq 'Pi skills/b-review/SKILL.md' <<<"$err" || fail "fresh mcp->payload must name Pi skills/b-review/SKILL.md: $err"
 [ "$before" = "$(tree "$home")" ] || fail "fresh mcp->payload refusal modified HOME tree"
 
 home=$(fresh_home alias-mcp-uninstall-payload)
-run "$home" -y; expect_ok "clean install before mcp->payload uninstall"
+run "$home" -y
+expect_ok "clean install before mcp->payload uninstall"
 rm -f "$home/.claude.json"
 ln -s "$home/.pi/agent/skills/b-review/SKILL.md" "$home/.claude.json"
 before=$(tree "$home")
-run "$home" --uninstall; expect_refused ".claude.json -> Pi b-review SKILL.md on --uninstall"
+run "$home" --uninstall
+expect_refused ".claude.json -> Pi b-review SKILL.md on --uninstall"
 grep -Fq 'Claude Code .claude.json' <<<"$err" || fail "uninstall mcp->payload must name Claude Code .claude.json: $err"
 grep -Fq 'Pi skills/b-review/SKILL.md' <<<"$err" || fail "uninstall mcp->payload must name Pi skills/b-review/SKILL.md: $err"
 [ "$before" = "$(tree "$home")" ] || fail "uninstall mcp->payload refusal modified HOME tree"
@@ -933,7 +998,8 @@ home=$(fresh_home alias-cfg-fresh-payload-claude)
 mkdir -p "$home/.claude" "$home/.pi/agent/skills/b-review"
 ln -s "$home/.pi/agent/skills/b-review/SKILL.md" "$home/.claude/CLAUDE.md"
 before=$(tree "$home")
-run "$home" -y; expect_refused "CLAUDE.md -> Pi b-review SKILL.md on fresh install -y"
+run "$home" -y
+expect_refused "CLAUDE.md -> Pi b-review SKILL.md on fresh install -y"
 grep -Fq 'Claude Code CLAUDE.md' <<<"$err" || fail "fresh CLAUDE.md->payload must name Claude Code CLAUDE.md: $err"
 grep -Fq 'Pi skills/b-review/SKILL.md' <<<"$err" || fail "fresh CLAUDE.md->payload must name Pi skills/b-review/SKILL.md: $err"
 [ "$before" = "$(tree "$home")" ] || fail "fresh CLAUDE.md->payload refusal modified HOME tree"
@@ -942,7 +1008,8 @@ home=$(fresh_home alias-cfg-fresh-payload-pi)
 mkdir -p "$home/.claude/skills/b-review" "$home/.pi/agent"
 ln -s "$home/.claude/skills/b-review/SKILL.md" "$home/.pi/agent/AGENTS.md"
 before=$(tree "$home")
-run "$home" -y; expect_refused "AGENTS.md -> Claude b-review SKILL.md on fresh install -y"
+run "$home" -y
+expect_refused "AGENTS.md -> Claude b-review SKILL.md on fresh install -y"
 grep -Fq 'Claude Code skills/b-review/SKILL.md' <<<"$err" || fail "fresh AGENTS.md->payload must name Claude Code skills/b-review/SKILL.md: $err"
 grep -Fq 'Pi AGENTS.md' <<<"$err" || fail "fresh AGENTS.md->payload must name Pi AGENTS.md: $err"
 [ "$before" = "$(tree "$home")" ] || fail "fresh AGENTS.md->payload refusal modified HOME tree"
@@ -952,7 +1019,8 @@ mkdir -p "$home/.claude/b-agentic" "$home/.pi/agent/skills/b-review"
 printf '# not json\n' >"$home/.pi/agent/skills/b-review/SKILL.md"
 ln -f "$home/.pi/agent/skills/b-review/SKILL.md" "$home/.claude/b-agentic/install.json"
 before=$(tree "$home")
-run "$home" -y; expect_refused "manifest hard-linked to fresh Pi payload on install -y"
+run "$home" -y
+expect_refused "manifest hard-linked to fresh Pi payload on install -y"
 grep -Fq 'Claude Code the install manifest' <<<"$err" || fail "fresh manifest->payload must name Claude Code the install manifest: $err"
 grep -Fq 'Pi skills/b-review/SKILL.md' <<<"$err" || fail "fresh manifest->payload must name Pi skills/b-review/SKILL.md: $err"
 [ "$before" = "$(tree "$home")" ] || fail "fresh manifest->payload refusal modified HOME tree"
@@ -992,10 +1060,12 @@ ext_pi="$work/ext-pi-root"
 mkdir -p "$ext_claude" "$ext_pi" "$home/.pi"
 ln -s "$ext_claude" "$home/.claude"
 ln -s "$ext_pi" "$home/.pi/agent"
-run "$home" -y; expect_ok "disjoint symlinked roots on install -y"
+run "$home" -y
+expect_ok "disjoint symlinked roots on install -y"
 [ -f "$ext_claude/b-agentic/install.json" ] && [ -f "$ext_pi/b-agentic/install.json" ] \
   || fail "disjoint symlinked roots must install into targets"
-run "$home" --uninstall; expect_ok "disjoint symlinked roots on --uninstall"
+run "$home" --uninstall
+expect_ok "disjoint symlinked roots on --uninstall"
 [ ! -e "$ext_claude/b-agentic/install.json" ] && [ ! -e "$ext_pi/b-agentic/install.json" ] \
   || fail "disjoint symlinked roots must uninstall cleanly"
 
@@ -1004,12 +1074,14 @@ for runtime_dir in ".claude" ".pi/agent"; do
   for mode in install uninstall; do
     home=$(fresh_home "badmanifest-${runtime_dir//\//-}-$mode")
     mkdir -p "$home/$runtime_dir/b-agentic"
-    printf '{"schema":1,"target":"%s","pending":null}\n' "$( [ "$runtime_dir" = ".claude" ] && echo claude || echo pi )" \
+    printf '{"schema":1,"target":"%s","pending":null}\n' "$([ "$runtime_dir" = ".claude" ] && echo claude || echo pi)" \
       >"$home/$runtime_dir/b-agentic/install.json"
     if [ "$mode" = "install" ]; then
-      run "$home" -y; expect_refused "pending:null $runtime_dir $mode without alias"
+      run "$home" -y
+      expect_refused "pending:null $runtime_dir $mode without alias"
     else
-      run "$home" --uninstall; expect_refused "pending:null $runtime_dir $mode without alias"
+      run "$home" --uninstall
+      expect_refused "pending:null $runtime_dir $mode without alias"
     fi
     grep -Fq 'pending must be an object' <<<"$err" || fail "pending:null must raise InstallError, not AttributeError: $err"
 
@@ -1018,9 +1090,11 @@ for runtime_dir in ".claude" ".pi/agent"; do
     ln -sf "$shared" "$home/.pi/agent/AGENTS.md"
     before=$(tree "$home")
     if [ "$mode" = "install" ]; then
-      run "$home" -y; expect_refused "pending:null + alias $runtime_dir $mode"
+      run "$home" -y
+      expect_refused "pending:null + alias $runtime_dir $mode"
     else
-      run "$home" --uninstall; expect_refused "pending:null + alias $runtime_dir $mode"
+      run "$home" --uninstall
+      expect_refused "pending:null + alias $runtime_dir $mode"
     fi
     grep -Fq 'Claude Code CLAUDE.md' <<<"$err" || fail "pending:null+alias must name Claude Code CLAUDE.md: $err"
     grep -Fq 'Pi AGENTS.md' <<<"$err" || fail "pending:null+alias must name Pi AGENTS.md: $err"
@@ -1042,7 +1116,8 @@ mkdir -p "$home/.pi/agent"
 ln -s "$home/.pi/agent/loop-b" "$home/.pi/agent/settings.json"
 ln -s "$home/.pi/agent/settings.json" "$home/.pi/agent/loop-b"
 before=$(tree "$home")
-run "$home" -y; expect_refused "eloop-only on install -y"
+run "$home" -y
+expect_refused "eloop-only on install -y"
 [ "$before" = "$(tree "$home")" ] || fail "eloop-only refusal modified HOME tree"
 
 for mode in install uninstall; do
@@ -1054,9 +1129,11 @@ for mode in install uninstall; do
   ln -s "$shared" "$home/.pi/agent/AGENTS.md"
   before=$(tree "$home")
   if [ "$mode" = "install" ]; then
-    run "$home" -y; expect_refused "eloop+alias on install -y"
+    run "$home" -y
+    expect_refused "eloop+alias on install -y"
   else
-    run "$home" --uninstall; expect_refused "eloop+alias on --uninstall"
+    run "$home" --uninstall
+    expect_refused "eloop+alias on --uninstall"
   fi
   grep -Fq 'Claude Code CLAUDE.md' <<<"$err" || fail "eloop+alias $mode must name Claude Code CLAUDE.md: $err"
   grep -Fq 'Pi AGENTS.md' <<<"$err" || fail "eloop+alias $mode must name Pi AGENTS.md: $err"
@@ -1086,17 +1163,21 @@ else
       mkdir -p "$home/.pi/agent/$target_dir" "$home/.claude"
       chmod 000 "$home/.pi/agent/$target_dir"
       if [ "$mode" = "install" ]; then
-        run "$home" -y; expect_refused "EACCES $target_dir $mode without alias"
+        run "$home" -y
+        expect_refused "EACCES $target_dir $mode without alias"
       else
-        run "$home" --uninstall; expect_refused "EACCES $target_dir $mode without alias"
+        run "$home" --uninstall
+        expect_refused "EACCES $target_dir $mode without alias"
       fi
 
       ln -sf "$shared" "$home/.claude/CLAUDE.md"
       ln -sf "$shared" "$home/.pi/agent/AGENTS.md"
       if [ "$mode" = "install" ]; then
-        run "$home" -y; expect_refused "EACCES+alias $target_dir $mode"
+        run "$home" -y
+        expect_refused "EACCES+alias $target_dir $mode"
       else
-        run "$home" --uninstall; expect_refused "EACCES+alias $target_dir $mode"
+        run "$home" --uninstall
+        expect_refused "EACCES+alias $target_dir $mode"
       fi
       chmod 700 "$home/.pi/agent/$target_dir"
       grep -Fq 'Claude Code CLAUDE.md' <<<"$err" || fail "EACCES+alias $target_dir $mode must name Claude Code CLAUDE.md: $err"
@@ -1173,7 +1254,7 @@ PY
 
 # (w) malformed manifest values (embedded NUL in files/pending.files and 5000-digit int) defer cleanly (R7-2).
 for runtime_dir in ".claude" ".pi/agent"; do
-  target_val=$( [ "$runtime_dir" = ".claude" ] && echo claude || echo pi )
+  target_val=$([ "$runtime_dir" = ".claude" ] && echo claude || echo pi)
   for case_kind in nul-files nul-pending bigint; do
     for mode in install uninstall; do
       home=$(fresh_home "badval-${target_val}-${case_kind}-$mode")
@@ -1196,9 +1277,11 @@ for runtime_dir in ".claude" ".pi/agent"; do
           ;;
       esac
       if [ "$mode" = "install" ]; then
-        run "$home" -y; expect_refused "$target_val $case_kind $mode without alias"
+        run "$home" -y
+        expect_refused "$target_val $case_kind $mode without alias"
       else
-        run "$home" --uninstall; expect_refused "$target_val $case_kind $mode without alias"
+        run "$home" --uninstall
+        expect_refused "$target_val $case_kind $mode without alias"
       fi
       grep -Fq "$expect_msg" <<<"$err" || fail "$target_val $case_kind $mode expected InstallError ($expect_msg), got: $err"
 
@@ -1207,9 +1290,11 @@ for runtime_dir in ".claude" ".pi/agent"; do
       ln -sf "$shared" "$home/.pi/agent/AGENTS.md"
       before=$(tree "$home")
       if [ "$mode" = "install" ]; then
-        run "$home" -y; expect_refused "$target_val $case_kind + alias $mode"
+        run "$home" -y
+        expect_refused "$target_val $case_kind + alias $mode"
       else
-        run "$home" --uninstall; expect_refused "$target_val $case_kind + alias $mode"
+        run "$home" --uninstall
+        expect_refused "$target_val $case_kind + alias $mode"
       fi
       grep -Fq 'Claude Code CLAUDE.md' <<<"$err" || fail "$target_val $case_kind+alias $mode must name Claude Code CLAUDE.md: $err"
       grep -Fq 'Pi AGENTS.md' <<<"$err" || fail "$target_val $case_kind+alias $mode must name Pi AGENTS.md: $err"
@@ -1232,7 +1317,8 @@ printf '# shared theme and claude md\n' >"$home/.pi/agent/themes/dracula.json"
 ln -f "$home/.pi/agent/themes/dracula.json" "$home/.claude/CLAUDE.md"
 before=$(tree "$home")
 inode_before=$(sha256sum "$home/.pi/agent/themes/dracula.json" | cut -d" " -f1)
-run "$home" -y --force; expect_refused "CLAUDE.md <-> Pi themes/dracula.json on install -y --force"
+run "$home" -y --force
+expect_refused "CLAUDE.md <-> Pi themes/dracula.json on install -y --force"
 grep -Fq 'Claude Code CLAUDE.md' <<<"$err" || fail "theme alias install must name Claude Code CLAUDE.md: $err"
 grep -Fq 'Pi themes/dracula.json' <<<"$err" || fail "theme alias install must name Pi themes/dracula.json: $err"
 [ "$before" = "$(tree "$home")" ] || fail "theme alias install refusal modified HOME tree"
@@ -1251,16 +1337,18 @@ grep -Fq 'Pi themes/dracula.json' <<<"$tui_out" || fail "theme alias replan must
 echo "install probe: cross-runtime-alias (y)-(cc)"
 # (y) RecursionError from deeply nested JSON or long symlink chains defers cleanly (R8-2).
 for runtime_dir in ".claude" ".pi/agent"; do
-  target_val=$( [ "$runtime_dir" = ".claude" ] && echo claude || echo pi )
+  target_val=$([ "$runtime_dir" = ".claude" ] && echo claude || echo pi)
   for mode in install uninstall; do
     home=$(fresh_home "deepjson-${target_val}-$mode")
     mkdir -p "$home/$runtime_dir/b-agentic"
     python3 -c "import sys; open(sys.argv[1], 'w').write(('{\"a\":' * 2000) + '{}' + ('}' * 2000))" \
       "$home/$runtime_dir/b-agentic/install.json"
     if [ "$mode" = "install" ]; then
-      run "$home" -y; expect_refused "deep JSON $target_val $mode without alias"
+      run "$home" -y
+      expect_refused "deep JSON $target_val $mode without alias"
     else
-      run "$home" --uninstall; expect_refused "deep JSON $target_val $mode without alias"
+      run "$home" --uninstall
+      expect_refused "deep JSON $target_val $mode without alias"
     fi
     grep -Eq 'not valid JSON|unsupported schema|not a Pi manifest' <<<"$err" || fail "deep JSON $target_val $mode must raise InstallError, got: $err"
 
@@ -1269,9 +1357,11 @@ for runtime_dir in ".claude" ".pi/agent"; do
     ln -sf "$shared" "$home/.pi/agent/AGENTS.md"
     before=$(tree "$home")
     if [ "$mode" = "install" ]; then
-      run "$home" -y; expect_refused "deep JSON + alias $target_val $mode"
+      run "$home" -y
+      expect_refused "deep JSON + alias $target_val $mode"
     else
-      run "$home" --uninstall; expect_refused "deep JSON + alias $target_val $mode"
+      run "$home" --uninstall
+      expect_refused "deep JSON + alias $target_val $mode"
     fi
     grep -Fq 'Claude Code CLAUDE.md' <<<"$err" || fail "deep JSON+alias $mode must name Claude Code CLAUDE.md: $err"
     grep -Fq 'Pi AGENTS.md' <<<"$err" || fail "deep JSON+alias $mode must name Pi AGENTS.md: $err"
@@ -1411,9 +1501,11 @@ for runtime in claude pi; do
       ln -s "$home" "$home/.pi/agent"
     fi
     if [ "$mode" = "install" ]; then
-      run "$home" -y; expect_refused "root->$HOME $runtime $mode"
+      run "$home" -y
+      expect_refused "root->$HOME $runtime $mode"
     else
-      run "$home" --uninstall; expect_refused "root->$HOME $runtime $mode"
+      run "$home" --uninstall
+      expect_refused "root->$HOME $runtime $mode"
     fi
     grep -Fq 'refusing to manage' <<<"$err" || fail "root->$HOME $runtime $mode must refuse root: $err"
     if grep -Fq 'not valid JSON' <<<"$err"; then
@@ -1431,9 +1523,11 @@ for runtime in claude pi; do
       ln -f "$home/.pi/agent/mcp.json" "$home/.pi/agent/b-agentic/install.json"
     fi
     if [ "$mode" = "install" ]; then
-      run "$home" -y; expect_refused "manifest<->mcp $runtime $mode"
+      run "$home" -y
+      expect_refused "manifest<->mcp $runtime $mode"
     else
-      run "$home" --uninstall; expect_refused "manifest<->mcp $runtime $mode"
+      run "$home" --uninstall
+      expect_refused "manifest<->mcp $runtime $mode"
     fi
     grep -Fq 'resolve to the same file' <<<"$err" || fail "manifest<->mcp $runtime $mode must report alias: $err"
     if grep -Fq 'not valid JSON' <<<"$err"; then
@@ -1454,9 +1548,19 @@ fi
 # (bb) malformed sibling manifest fields/keys do not hide valid aliased files or pending.files entries (R9-2).
 for runtime in claude pi; do
   if [ "$runtime" = "claude" ]; then
-    mdir=".claude"; mtarget="claude"; opp_dir=".pi/agent"; opp_file="AGENTS.md"; opp_label="Pi AGENTS.md"; self_prefix="Claude Code"
+    mdir=".claude"
+    mtarget="claude"
+    opp_dir=".pi/agent"
+    opp_file="AGENTS.md"
+    opp_label="Pi AGENTS.md"
+    self_prefix="Claude Code"
   else
-    mdir=".pi/agent"; mtarget="pi"; opp_dir=".claude"; opp_file="CLAUDE.md"; opp_label="Claude Code CLAUDE.md"; self_prefix="Pi"
+    mdir=".pi/agent"
+    mtarget="pi"
+    opp_dir=".claude"
+    opp_file="CLAUDE.md"
+    opp_label="Claude Code CLAUDE.md"
+    self_prefix="Pi"
   fi
   for case_kind in files-pending-null pending-mcp-null; do
     for mode in install uninstall; do
@@ -1472,9 +1576,11 @@ for runtime in claude pi; do
       fi
       # Without alias: strict validation error still fires.
       if [ "$mode" = "install" ]; then
-        run "$home" -y; expect_refused "partial manifest $runtime $case_kind $mode without alias"
+        run "$home" -y
+        expect_refused "partial manifest $runtime $case_kind $mode without alias"
       else
-        run "$home" --uninstall; expect_refused "partial manifest $runtime $case_kind $mode without alias"
+        run "$home" --uninstall
+        expect_refused "partial manifest $runtime $case_kind $mode without alias"
       fi
       grep -Eq 'must be an object|unsafe managed path' <<<"$err" || fail "partial manifest without alias: $err"
 
@@ -1482,9 +1588,11 @@ for runtime in claude pi; do
       ln -f "$home/$mdir/skills/b-retired/SKILL.md" "$home/$opp_dir/$opp_file"
       before=$(tree "$home")
       if [ "$mode" = "install" ]; then
-        run "$home" -y; expect_refused "partial manifest+alias $runtime $case_kind $mode"
+        run "$home" -y
+        expect_refused "partial manifest+alias $runtime $case_kind $mode"
       else
-        run "$home" --uninstall; expect_refused "partial manifest+alias $runtime $case_kind $mode"
+        run "$home" --uninstall
+        expect_refused "partial manifest+alias $runtime $case_kind $mode"
       fi
       grep -Fq "$self_prefix skills/b-retired/SKILL.md" <<<"$err" || fail "partial manifest+alias must name $self_prefix skills/b-retired/SKILL.md: $err"
       grep -Fq "$opp_label" <<<"$err" || fail "partial manifest+alias must name $opp_label: $err"

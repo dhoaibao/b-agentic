@@ -1060,7 +1060,8 @@ has '.stores.claude | .truncated and .counted == 1 and .malformed == 1' "an over
 # A failure after the open: the summary reports that store unreadable and keeps the other; plain stats still fails.
 # faulty CALL ARGS...: stats from repoS with os.CALL failing on the claude store only; $out, and stderr in sum-err.
 faulty() {
-  out=$(cd "$repoS" && HOME="$sum_home" python3 -I -B - "$run_lib" "$sum_claude/run-stats.jsonl" "$@" 2>"$work/sum-err" <<'PY'
+  out=$(
+    cd "$repoS" && HOME="$sum_home" python3 -I -B - "$run_lib" "$sum_claude/run-stats.jsonl" "$@" 2>"$work/sum-err" <<'PY'
 import errno
 import importlib.util
 import os
@@ -1256,8 +1257,8 @@ ev_fixture() {
   rm -rf "$ev_repo" "$ev_home"
   make_repo "$ev_repo"
   mkdir -p "$ev_home"
-  { printf 'exec(open(%s).read())\nrepo = %s\n' "'$work/evidence_runs.py'" "'$ev_repo'" && cat; } |
-    store_py unused || fail "writing the evidence run folders"
+  { printf 'exec(open(%s).read())\nrepo = %s\n' "'$work/evidence_runs.py'" "'$ev_repo'" && cat; } \
+    | store_py unused || fail "writing the evidence run folders"
 }
 # evidence [ARGS...]: one page from repoE, in $out, checked to be one line of printable ASCII.
 evidence() {
@@ -1418,7 +1419,8 @@ ev_swap() {
 folder(repo, "20261101-x", [blocker(1, summary="inside")])
 folder(repo + "/outside", "20261101-x", [blocker(1, summary="leak-outside")])
 PY
-  out=$(cd "$ev_repo" && HOME="$ev_home" python3 -I -B - "$run_lib" "$ev_repo" "$1" "$2" <<'PY'
+  out=$(
+    cd "$ev_repo" && HOME="$ev_home" python3 -I -B - "$run_lib" "$ev_repo" "$1" "$2" <<'PY'
 import importlib.util
 import os
 import sys
@@ -1522,9 +1524,9 @@ printf '#!/bin/sh\nexec sleep 30\n' >"$work/rg-slow-git/git"
 chmod +x "$work/rg-fake-git/git" "$work/rg-slow-git/git"
 rg_want=$(git -C "$rg_key_repo" rev-list --max-parents=0 HEAD | python3 -I -B -c 'import hashlib, sys; print(hashlib.sha256(("b-agentic-run-stats:v1:" + "\n".join(sorted(sys.stdin.read().split()))).encode()).hexdigest()[:16])')
 : >"$rg_log"
-out=$(cd "$rg_key_repo" && printf '%s\n' 'from pathlib import Path' 'print(b_run.stats_repo_key(Path.cwd()))' |
-  GIT_DIR="$work/rg-nowhere" GIT_CONFIG_PARAMETERS="'core.bare'='true'" GIT_TRACE="$work/rg-trace" PATH="$work/rg-fake-git:$PATH" store_py unused) ||
-  fail "the hardened key lookup failed"
+out=$(cd "$rg_key_repo" && printf '%s\n' 'from pathlib import Path' 'print(b_run.stats_repo_key(Path.cwd()))' \
+  | GIT_DIR="$work/rg-nowhere" GIT_CONFIG_PARAMETERS="'core.bare'='true'" GIT_TRACE="$work/rg-trace" PATH="$work/rg-fake-git:$PATH" store_py unused) \
+  || fail "the hardened key lookup failed"
 [ "$out" = "$rg_want" ] || fail "a full clone keeps its key under the hardened lookup: $out != $rg_want"
 [ ! -e "$work/rg-trace" ] || fail "an inherited GIT_ variable must not reach git"
 [ "$(grep -c '^args -c core.fsmonitor=false ' "$rg_log")" = 2 ] || fail "both lookups must turn the filesystem monitor off: $(cat "$rg_log")"
@@ -1628,8 +1630,8 @@ rg_saved_home=$HOME
 export HOME="$rg_home"
 finish_run "$rg_a" first
 export HOME="$rg_saved_home"
-jq -e '.run_stats == "written" and (.notice | contains("run-stats.jsonl") and contains("~/.claude/b-agentic/run-stats-repos.jsonl") and contains("checkout paths") and contains("run-stats.off"))' <<<"$out" >/dev/null ||
-  fail "the first finished run must create the registry and name it in the notice: $out"
+jq -e '.run_stats == "written" and (.notice | contains("run-stats.jsonl") and contains("~/.claude/b-agentic/run-stats-repos.jsonl") and contains("checkout paths") and contains("run-stats.off"))' <<<"$out" >/dev/null \
+  || fail "the first finished run must create the registry and name it in the notice: $out"
 [ "$(mode_of "$rg_file")" = 600 ] || fail "the registry must be 0600"
 rg_key=$(jq -r .repo "$rg_store")
 jq -e -s --arg key "$rg_key" --arg path "$rg_a" '. == [{v: 1, repo: $key, path: $path}]' "$rg_file" >/dev/null || fail "the registry holds one line for the checkout: $(cat "$rg_file")"
@@ -1802,8 +1804,8 @@ repos() {
 # registry_file FILE: write the Python on stdin's `lines` (a list of bytes or of (key, path) pairs) as a registry.
 registry_file() {
   { cat && printf '%s\n' 'out = b"".join(x + b"\n" if isinstance(x, bytes) else (json.dumps({"v": 1, "repo": x[0], "path": x[1]}) + "\n").encode() for x in lines)' \
-    'fd = os.open(sys.argv[2], os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)' 'os.write(fd, out)' 'os.fchmod(fd, 0o600)'; } |
-    { printf 'import json\n' && cat; } | store_py "$1" || fail "writing a registry: $1"
+    'fd = os.open(sys.argv[2], os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)' 'os.write(fd, out)' 'os.fchmod(fd, 0o600)'; } \
+    | { printf 'import json\n' && cat; } | store_py "$1" || fail "writing a registry: $1"
 }
 rm -f "$rg_file" "$rg_pi/run-stats-repos.jsonl"
 repos
@@ -1954,7 +1956,8 @@ PY
 # A path swapped after its checkout was checked cannot bring another tree in: the runs are read from the held folder.
 register "$rv_file" "$rv_key" "$rv/good"
 cp -R "$rv/good" "$rv/good-copy"
-out=$(cd "$work/rg-outside" && HOME="$rg_home" python3 -I -B - "$run_lib" "$rv/good" "$rv/other" "$rv_key" <<'PY'
+out=$(
+  cd "$work/rg-outside" && HOME="$rg_home" python3 -I -B - "$run_lib" "$rv/good" "$rv/other" "$rv_key" <<'PY'
 import importlib.util
 import os
 import sys

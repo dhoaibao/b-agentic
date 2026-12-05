@@ -12,7 +12,7 @@ plan_json | jq '.steps += [{id: "S-2", action: "second", paths: ["a.txt"], done_
 owed_steps() { jq -c '[.next[] | select(test("record step")) | capture("record step (?<id>S-[0-9]+)").id]' <<<"$out"; }
 step_keys() { jq -c '.steps | keys' "$(sfile "$repoS")"; }
 ok "$repoS" s1 approve --commit yes --branch-target current
-refused "$repoS" s1 record step S-1                 # steps are recorded in implement only
+refused "$repoS" s1 record step S-1 # steps are recorded in implement only
 ok "$repoS" s1 advance implement
 ok "$repoS" s1 check
 [ "$(jq -r '.next[0]' <<<"$out")" = "b-run handoff implement" ] || fail "implement must start from its packet: $out"
@@ -23,17 +23,17 @@ before=$(jq -S . "$(sfile "$repoS")")
 refused "$repoS" s1 advance verify
 grep -Fq 'plan steps not recorded: S-1, S-2, S-3' "$work/err" || fail "the unrecorded steps must be named: $(cat "$work/err")"
 [ "$before" = "$(jq -S . "$(sfile "$repoS")")" ] || fail "a refused advance verify must not change the state"
-invalid "$repoS" s1 record step S-9                 # not a plan step
-refused "$repoS" s1 record step S-2                 # waits for the step before it
+invalid "$repoS" s1 record step S-9 # not a plan step
+refused "$repoS" s1 record step S-2 # waits for the step before it
 grep -Fq 'S-1' "$work/err" || fail "the step a step waits for must be named: $(cat "$work/err")"
-ok "$repoS" s1 record step S-3                      # depends on none
+ok "$repoS" s1 record step S-3 # depends on none
 ok "$repoS" s1 record step S-1
 [ "$(jq -c '.history[-1] | [.op, .detail.step, (.detail.fingerprint | length)]' "$(sfile "$repoS")")" = '["record step","S-1",64]' ] \
   || fail "a recorded step must add one history entry with its fingerprint"
 [ "$(jq -c '.steps["S-1"] | [.status, (.fingerprint | length)]' "$(sfile "$repoS")")" = '["done",64]' ] || fail "a recorded step must carry its evidence"
 refused "$repoS" s1 advance verify
 grep -Fq 'plan steps not recorded: S-2' "$work/err" || fail "only the remaining step must be named: $(cat "$work/err")"
-ok "$repoS" cold check --takeover                   # a session that never saw the run
+ok "$repoS" cold check --takeover # a session that never saw the run
 [ "$(owed_steps)" = '["S-2"]' ] || fail "a cold session must be told the one step still owed: $out"
 ok "$repoS" s1 lock --takeover
 ok "$repoS" s1 record step S-2
@@ -48,7 +48,7 @@ ok "$repoS" s1 check
 ok "$repoS" s1 advance blocked --reason "probe" --needs "nothing"
 ok "$repoS" s1 unblock fix --reason "probe"
 [ "$(step_keys)" = '["S-1","S-2","S-3"]' ] || fail "unblock fix must keep the step cursor"
-ok "$repoS" s1 advance verify                       # a fix round owes no step
+ok "$repoS" s1 advance verify # a fix round owes no step
 ok "$repoS" s1 advance blocked --reason "probe" --needs "nothing"
 ok "$repoS" s1 unblock verify --reason "probe"
 [ "$(step_keys)" = '["S-1","S-2","S-3"]' ] || fail "unblock verify must keep the step cursor"
@@ -355,4 +355,3 @@ late_commit=$(step_js 'const capture = async (root, st) => { const captured = aw
   return JSON.stringify([result.ok, result.recorded, result.phase, result.blocked.reason]);')
 [ "$late_commit" = '[false,false,"blocked","HEAD moved during the step"]' ] || fail "a commit made after capture must block the run too: $late_commit"
 step_repo=
-

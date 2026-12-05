@@ -9,7 +9,10 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 work=$(mktemp -d)
 trap 'chmod -R u+rwX "$work" 2>/dev/null; rm -rf "$work"' EXIT
 
-fail() { echo "install probe failed: $*" >&2; exit 1; }
+fail() {
+  echo "install probe failed: $*" >&2
+  exit 1
+}
 
 # The managed hooks and status line run with Bun (ADR-018), so the installer needs a real bun on PATH.
 command -v bun >/dev/null 2>&1 || fail "this probe needs bun on PATH (the installer refuses without it)"
@@ -25,8 +28,8 @@ fresh_home() {
 # tree <dir> [exclude-backups]: sorted `sha256  relative-path` list, symlinks included.
 tree() {
   # shellcheck disable=SC2016 # The inner script runs in sh and expands its own variables.
-  ( cd "$1" && find . \( -type f -o -type l \) -not -path './.claude/b-agentic/backups/*' -print0 \
-      | sort -z | xargs -0 -r sh -c 'for f; do if [ -L "$f" ]; then printf "link %s -> %s\n" "$f" "$(readlink "$f")"; else printf "%s  %s\n" "$(sha256sum "$f" | cut -d" " -f1)" "$f"; fi; done' _ )
+  (cd "$1" && find . \( -type f -o -type l \) -not -path './.claude/b-agentic/backups/*' -print0 \
+    | sort -z | xargs -0 -r sh -c 'for f; do if [ -L "$f" ]; then printf "link %s -> %s\n" "$f" "$(readlink "$f")"; else printf "%s  %s\n" "$(sha256sum "$f" | cut -d" " -f1)" "$f"; fi; done' _)
 }
 # run <home> [args...]: stdout to $out, stderr to $err, exit code to $rc.
 out="" err="" rc=0
@@ -42,7 +45,7 @@ run() {
 # writing tar is still padding it, which can fail the writer with "Write error" on macOS.
 copy_source() {
   mkdir -p "$1"
-  ( cd "$root" && git ls-files -co --exclude-standard -z | while IFS= read -r -d '' file; do if [[ -e "$file" || -L "$file" ]]; then printf '%s\0' "$file"; fi; done | tar --null -T - -cf - ) >"$work/source.tar"
+  (cd "$root" && git ls-files -co --exclude-standard -z | while IFS= read -r -d '' file; do if [[ -e "$file" || -L "$file" ]]; then printf '%s\0' "$file"; fi; done | tar --null -T - -cf -) >"$work/source.tar"
   tar -xf "$work/source.tar" -C "$1"
 }
 # run_from <home> <source> [args...]: like run, installing from another source tree.
@@ -71,7 +74,8 @@ skills_expected=$(jq -r '(.skills | length) - ([.optional_components[].skills[]]
 # --- fresh install -------------------------------------------------------------
 home=$(fresh_home fresh)
 pi_before=$(tree "$home/.pi")
-run "$home"; expect_ok "fresh install"
+run "$home"
+expect_ok "fresh install"
 claude="$home/.claude"
 [ "$(find "$claude/skills" -name SKILL.md | wc -l | tr -d ' ')" = "$skills_expected" ] || fail "skill count"
 [ "$(find "$claude/agents" -name 'b-*.md' | wc -l | tr -d ' ')" = 6 ] || fail "agent count (five specialists and the b-worker writer)"
@@ -144,16 +148,19 @@ echo "install probe passed: fresh"
 
 # --- idempotent re-run ------------------------------------------------------------
 before=$(tree "$home")
-run "$home"; expect_ok "second install"
+run "$home"
+expect_ok "second install"
 [ "$before" = "$(tree "$home")" ] || fail "a re-run changed files"
 grep -Fq 'no changes' <<<"$out" || grep -Fq 'unchanged' <<<"$out" || fail "re-run should report nothing to do: $out"
-run "$home" --dry-run; expect_ok "dry-run"
+run "$home" --dry-run
+expect_ok "dry-run"
 grep -Fq '[dry-run]' <<<"$out" || fail "dry-run label missing"
 [ "$before" = "$(tree "$home")" ] || fail "dry-run changed files"
 echo "install probe passed: idempotent"
 
 # --- uninstall restores a pristine home -----------------------------------------
-run "$home" --uninstall; expect_ok "uninstall"
+run "$home" --uninstall
+expect_ok "uninstall"
 [ ! -e "$claude/skills" ] || fail "skills left after uninstall: $(ls "$claude/skills")"
 [ ! -e "$claude/CLAUDE.md" ] || fail "created CLAUDE.md must be removed"
 [ ! -e "$claude/b-agentic/install.json" ] || fail "manifest left"
@@ -161,7 +168,8 @@ run "$home" --uninstall; expect_ok "uninstall"
 [ "$(jq -c . "$claude/settings.json")" = '{}' ] || fail "settings entries left: $(cat "$claude/settings.json")"
 [ "$(jq -c . "$home/.claude.json")" = '{}' ] || fail "MCP servers left: $(cat "$home/.claude.json")"
 [ "$pi_before" = "$(tree "$home/.pi")" ] || fail "uninstall changed the Pi tree"
-run "$home" --uninstall; expect_ok "second uninstall"
+run "$home" --uninstall
+expect_ok "second uninstall"
 grep -Fq 'nothing to uninstall' <<<"$out" || fail "second uninstall should be a no-op"
 echo "install probe passed: uninstall"
 
@@ -169,9 +177,14 @@ echo "install probe passed: uninstall"
 home=$(fresh_home path-hint)
 path_hints() { grep -c 'export PATH=' <<<"$out" || true; }
 no_path_hint() { [ "$(path_hints)" = 0 ] || fail "$1 must not print the PATH line: $out"; }
-run "$home" -y --dry-run; expect_ok "path hint dry-run"; no_path_hint "a dry run"
-run "$home" -y --statusline-only; expect_ok "path hint status line only"; no_path_hint "--statusline-only"
-run "$home" -y; expect_ok "path hint install"
+run "$home" -y --dry-run
+expect_ok "path hint dry-run"
+no_path_hint "a dry run"
+run "$home" -y --statusline-only
+expect_ok "path hint status line only"
+no_path_hint "--statusline-only"
+run "$home" -y
+expect_ok "path hint install"
 # shellcheck disable=SC2016 # The printed line holds the variables as written.
 claude_line='export PATH="$PATH:$HOME/.claude/b-agentic/bin"'
 [ "$(path_hints)" = 1 ] || fail "the PATH line must print once: $out"
@@ -182,14 +195,19 @@ for startup in .bashrc .zshrc .profile .bash_profile; do
 done
 ln -s "$home/.claude/b-agentic/bin" "$work/linked-helpers"
 for folder in "$home/.claude/b-agentic/bin" "$home/.pi/agent/b-agentic/bin" "$work/linked-helpers"; do
-  runenv "$home" "PATH=$PATH:$folder" -y; expect_ok "install with $folder on PATH"; no_path_hint "$folder on PATH"
+  runenv "$home" "PATH=$PATH:$folder" -y
+  expect_ok "install with $folder on PATH"
+  no_path_hint "$folder on PATH"
 done
-run "$home" -y --uninstall; expect_ok "path hint uninstall"; no_path_hint "--uninstall"
+run "$home" -y --uninstall
+expect_ok "path hint uninstall"
+no_path_hint "--uninstall"
 echo "install probe passed: path-hint"
 
 # --- the run CLI's bytecode follows the managed-file rules (ADR-040) ---------------------
 home=$(fresh_home cli-bytecode)
-run "$home"; expect_ok "bytecode install"
+run "$home"
+expect_ok "bytecode install"
 bytecode="$home/.claude/$cli_pyc"
 manifest="$home/.claude/b-agentic/install.json"
 # A pyc left by the Python an earlier install ran with is retired like any file this source no longer ships.
@@ -197,17 +215,21 @@ old_pyc="b-agentic/bin/__pycache__/b_run_lib.cpython-00.pyc"
 printf 'old bytecode\n' >"$home/.claude/$old_pyc"
 jq --arg f "$old_pyc" --arg digest "$(sha256sum "$home/.claude/$old_pyc" | cut -d' ' -f1)" '.files[$f] = $digest' "$manifest" >"$work/manifest.next"
 cp "$work/manifest.next" "$manifest"
-run "$home"; expect_ok "install after a Python change"
+run "$home"
+expect_ok "install after a Python change"
 [ ! -e "$home/.claude/$old_pyc" ] || fail "the other Python's pyc must be retired"
 [ -f "$bytecode" ] || fail "the current pyc must stay"
 printf 'x' >>"$bytecode"
 cp "$bytecode" "$work/pyc.edited"
-run "$home"; expect_ok "install over a modified pyc"
+run "$home"
+expect_ok "install over a modified pyc"
 cmp -s "$bytecode" "$work/pyc.edited" || fail "a modified pyc must be kept"
 grep -Fq "$cli_pyc (modified since install)" <<<"$err" || fail "a modified pyc must warn: $err"
-run "$home" --force; expect_ok "forced install over a modified pyc"
+run "$home" --force
+expect_ok "forced install over a modified pyc"
 ! cmp -s "$bytecode" "$work/pyc.edited" || fail "--force must replace a modified pyc"
-run "$home" --uninstall; expect_ok "uninstall after the bytecode cases"
+run "$home" --uninstall
+expect_ok "uninstall after the bytecode cases"
 [ ! -e "$home/.claude/b-agentic/bin" ] || fail "uninstall left the helper folder"
 echo "install probe passed: cli bytecode"
 
@@ -261,7 +283,8 @@ cat >"$home/.claude.json" <<'JSON'
 }
 JSON
 before=$(tree "$home")
-run "$home"; expect_ok "install over user content"
+run "$home"
+expect_ok "install over user content"
 [ "$(jq -r .theme "$claude/settings.json")" = dark ] || fail "user key lost"
 [ "$(jq -r '.permissions.allow | index("Bash(ls *)") != null' "$claude/settings.json")" = true ] || fail "user allow rule lost"
 [ "$(jq -r '.permissions.deny | index("Bash(curl *)") != null' "$claude/settings.json")" = true ] || fail "user deny rule lost"
@@ -275,7 +298,8 @@ grep -Fq '# My notes' "$claude/CLAUDE.md" || fail "user CLAUDE.md text lost"
 [ -f "$claude/skills/synced/mine/SKILL.md" ] || fail "user skill lost"
 [ -f "$claude/agents/mine.md" ] || fail "user agent lost"
 ls "$claude/b-agentic/backups"/*/* >/dev/null 2>&1 || fail "no backups of the modified user files"
-run "$home" --uninstall; expect_ok "uninstall over user content"
+run "$home" --uninstall
+expect_ok "uninstall over user content"
 [ "$before" = "$(tree "$home")" ] || fail "uninstall did not restore user content byte for byte: $(diff <(printf '%s\n' "$before") <(tree "$home"))"
 echo "install probe passed: user-content"
 
@@ -286,105 +310,130 @@ mkdir -p "$claude/skills/b-plan" "$claude/skills/b-debug"
 printf 'someone elses b-plan\n' >"$claude/skills/b-plan/SKILL.md"
 ln -s "$work/outside-target" "$claude/skills/b-debug/SKILL.md"
 printf 'outside\n' >"$work/outside-target"
-run "$home"; expect_ok "install beside conflicting files"
+run "$home"
+expect_ok "install beside conflicting files"
 [ "$(cat "$claude/skills/b-plan/SKILL.md")" = 'someone elses b-plan' ] || fail "unmanaged file was overwritten"
 grep -Fq 'not installed by b-agentic' <<<"$err" || fail "no warning for the unmanaged file"
 [ -L "$claude/skills/b-debug/SKILL.md" ] || fail "symlink replaced"
 [ "$(cat "$work/outside-target")" = outside ] || fail "wrote through a symlink"
 grep -Fq 'symlink' <<<"$err" || fail "no warning for the symlink"
-run "$home" --force; expect_ok "forced install"
+run "$home" --force
+expect_ok "forced install"
 cmp -s "$root/skills/b-plan/SKILL.md" "$claude/skills/b-plan/SKILL.md" || fail "--force did not replace the unmanaged file"
 [ -L "$claude/skills/b-debug/SKILL.md" ] || fail "--force must not replace a symlink"
 find "$claude/b-agentic/backups" -type f | grep -q 'b-plan' || fail "--force made no backup"
 # A managed file edited by the user is kept on sync and on uninstall.
 printf 'edited\n' >>"$claude/skills/b-research/SKILL.md"
-run "$home"; expect_ok "sync with an edited managed file"
+run "$home"
+expect_ok "sync with an edited managed file"
 grep -Fq 'modified since install' <<<"$err" || fail "no warning for the edited file"
 grep -Fq 'edited' "$claude/skills/b-research/SKILL.md" || fail "edited file was overwritten"
-run "$home" --uninstall; expect_ok "uninstall with an edited managed file"
+run "$home" --uninstall
+expect_ok "uninstall with an edited managed file"
 [ -f "$claude/skills/b-research/SKILL.md" ] || fail "edited file removed by uninstall"
 echo "install probe passed: guarded-files"
 
 # --- refusals leave the home untouched ---------------------------------------------------
 home=$(fresh_home refusals)
 pi_before=$(tree "$home/.pi")
-runenv "$home" "CLAUDE_CONFIG_DIR=$home/.pi/agent"; expect_refused "installing into the Pi directory"
+runenv "$home" "CLAUDE_CONFIG_DIR=$home/.pi/agent"
+expect_refused "installing into the Pi directory"
 grep -Fq 'not supported' <<<"$err" || fail "custom directory refusal reason missing: $err"
 [ "$pi_before" = "$(tree "$home/.pi")" ] || fail "Pi tree changed by a refused install"
 mkdir -p "$home/.config/opencode"
 printf '{"opencode":true}\n' >"$home/.config/opencode/opencode.json"
 oc_before=$(tree "$home/.config")
-runenv "$home" "CLAUDE_CONFIG_DIR=$home/.config/opencode"; expect_refused "installing into the OpenCode directory"
+runenv "$home" "CLAUDE_CONFIG_DIR=$home/.config/opencode"
+expect_refused "installing into the OpenCode directory"
 [ "$oc_before" = "$(tree "$home/.config")" ] || fail "OpenCode tree changed by a refused install"
-run "$home" --claude-dir="$home/x"; expect_refused "the removed --claude-dir flag"
+run "$home" --claude-dir="$home/x"
+expect_refused "the removed --claude-dir flag"
 mkdir -p "$home/.claude"
 printf '{broken' >"$home/.claude/settings.json"
 before=$(tree "$home")
-run "$home"; expect_refused "invalid settings.json"
+run "$home"
+expect_refused "invalid settings.json"
 grep -Fq 'settings.json is not valid JSON' <<<"$err" || fail "invalid JSON reason missing: $err"
 [ "$before" = "$(tree "$home")" ] || fail "an invalid settings.json left a partial install"
 printf '{}\n' >"$home/.claude/settings.json"
 printf '[1]' >"$home/.claude.json"
-run "$home"; expect_refused "non-object .claude.json"
-run "$home" --bogus; expect_refused "unknown argument"
-run "$home" --with-clickup; expect_refused "retired --with-clickup flag"
-run "$home" --without-clickup; expect_refused "retired --without-clickup flag"
+run "$home"
+expect_refused "non-object .claude.json"
+run "$home" --bogus
+expect_refused "unknown argument"
+run "$home" --with-clickup
+expect_refused "retired --with-clickup flag"
+run "$home" --without-clickup
+expect_refused "retired --without-clickup flag"
 echo "install probe passed: refusals"
 
 # --- retired managed server -----------------------------------------------------
 home=$(fresh_home retired-clickup)
 claude="$home/.claude"
-run "$home"; expect_ok "install before retirement"
+run "$home"
+expect_ok "install before retirement"
 jq '.mcpServers.clickup = {"type":"stdio","command":"legacy","args":[]}' "$home/.claude.json" >"$work/legacy.json" && mv "$work/legacy.json" "$home/.claude.json"
 jq '.mcp.servers.clickup = {"type":"stdio","command":"legacy","args":[]}' "$claude/b-agentic/install.json" >"$work/manifest.json" && mv "$work/manifest.json" "$claude/b-agentic/install.json"
-run "$home"; expect_ok "retire managed ClickUp"
+run "$home"
+expect_ok "retire managed ClickUp"
 [ "$(jq -r '.mcpServers | has("clickup")' "$home/.claude.json")" = false ] || fail "owned ClickUp server not removed"
 jq '.mcpServers.clickup = {"type":"stdio","command":"user","args":[]}' "$home/.claude.json" >"$work/user.json" && mv "$work/user.json" "$home/.claude.json"
 jq '.mcp.servers.clickup = {"type":"stdio","command":"legacy","args":[]}' "$claude/b-agentic/install.json" >"$work/manifest.json" && mv "$work/manifest.json" "$claude/b-agentic/install.json"
-run "$home"; expect_ok "keep user ClickUp"
+run "$home"
+expect_ok "keep user ClickUp"
 [ "$(jq -r '.mcpServers.clickup.command' "$home/.claude.json")" = user ] || fail "user-modified ClickUp server removed"
 # A user-edited server of the same name is kept, with a warning.
 jq '.mcpServers.context7.url = "https://example.invalid/mcp"' "$home/.claude.json" >"$work/edited.json" && mv "$work/edited.json" "$home/.claude.json"
-run "$home"; expect_ok "sync with an edited server"
+run "$home"
+expect_ok "sync with an edited server"
 [ "$(jq -r '.mcpServers.context7.url' "$home/.claude.json")" = "https://example.invalid/mcp" ] || fail "user-edited MCP server overwritten"
 grep -Fq "kept your existing MCP server 'context7'" <<<"$err" || fail "no warning for the edited server"
-run "$home" --uninstall; expect_ok "uninstall with an edited server"
+run "$home" --uninstall
+expect_ok "uninstall with an edited server"
 [ "$(jq -r '.mcpServers | keys | join(",")' "$home/.claude.json")" = clickup,context7 ] || fail "uninstall must keep user-owned servers"
 echo "install probe passed: retired server"
 
 # --- a recorded bare bunx entry moves to @latest; an unrecorded one is the user's ---------------
 home=$(fresh_home bunx-latest)
 claude="$home/.claude"
-run "$home"; expect_ok "install before the bunx upgrade"
+run "$home"
+expect_ok "install before the bunx upgrade"
 jq '.mcpServers.firecrawl.args = ["firecrawl-mcp"] | .mcpServers.playwright.args[0] = "@playwright/mcp"' "$home/.claude.json" >"$work/old.json" && mv "$work/old.json" "$home/.claude.json"
 jq '.mcp.servers.firecrawl.args = ["firecrawl-mcp"] | del(.mcp.servers.playwright)' "$claude/b-agentic/install.json" >"$work/manifest.json" && mv "$work/manifest.json" "$claude/b-agentic/install.json"
-run "$home"; expect_ok "upgrade a bare bunx entry"
+run "$home"
+expect_ok "upgrade a bare bunx entry"
 [ "$(jq -r '.mcpServers.firecrawl.args[0]' "$home/.claude.json")" = firecrawl-mcp@latest ] || fail "the recorded bare bunx entry was not upgraded"
 grep -Fq "kept your existing MCP server 'firecrawl'" <<<"$err" && fail "a recorded bare bunx entry was treated as the user's: $err"
 [ "$(jq -r '.mcpServers.playwright.args[0]' "$home/.claude.json")" = @playwright/mcp ] || fail "an unrecorded bare bunx entry was overwritten"
 grep -Fq "kept your existing MCP server 'playwright'" <<<"$err" || fail "no warning for the unrecorded bare bunx entry"
-run "$home" --uninstall; expect_ok "uninstall after the bunx upgrade"
+run "$home" --uninstall
+expect_ok "uninstall after the bunx upgrade"
 [ "$(jq -r '.mcpServers | keys | join(",")' "$home/.claude.json")" = playwright ] || fail "uninstall must remove only the recorded bunx entry"
 echo "install probe passed: bunx latest upgrade"
 
 # --- only the default ~/.claude directory is supported ------------------------------------
 home=$(fresh_home custom)
-runenv "$home" "CLAUDE_CONFIG_DIR=$work/custom-config"; expect_refused "custom CLAUDE_CONFIG_DIR"
+runenv "$home" "CLAUDE_CONFIG_DIR=$work/custom-config"
+expect_refused "custom CLAUDE_CONFIG_DIR"
 grep -Fq 'not supported' <<<"$err" || fail "custom directory refusal reason missing: $err"
 [ ! -e "$work/custom-config" ] && [ ! -e "$home/.claude" ] && [ ! -e "$home/.claude.json" ] || fail "a refused custom directory wrote files"
-runenv "$home" "CLAUDE_CONFIG_DIR=$home/.claude"; expect_ok "CLAUDE_CONFIG_DIR equal to the default"
+runenv "$home" "CLAUDE_CONFIG_DIR=$home/.claude"
+expect_ok "CLAUDE_CONFIG_DIR equal to the default"
 [ -f "$home/.claude/skills/b-plan/SKILL.md" ] || fail "default directory install failed"
 echo "install probe passed: default-dir-only"
 
 # --- hook identity: matcher, fields, and ownership -----------------------------------------------
 home=$(fresh_home hooks)
 claude="$home/.claude"
-run "$home"; expect_ok "install for hook identity"
+run "$home"
+expect_ok "install for hook identity"
 jq '(.hooks.PreToolUse[] | select(.matcher == "Read|Edit|Write|NotebookEdit|Grep|Glob")) |= (.matcher = "Read" | .hooks[0].timeout = 5)' "$claude/settings.json" >"$work/moved.json" && mv "$work/moved.json" "$claude/settings.json"
-run "$home"; expect_ok "reinstall after the user moved a hook"
+run "$home"
+expect_ok "reinstall after the user moved a hook"
 grep -Fq 'different matcher or fields' <<<"$err" || fail "no warning for a moved safety hook: $err"
 [ "$(jq -r '[.. | objects | select(.command? != null and (.command | contains("b-path-guard.mjs")))] | length' "$claude/settings.json")" = 1 ] || fail "a moved hook was duplicated"
-run "$home" --uninstall; expect_ok "uninstall with a moved hook"
+run "$home" --uninstall
+expect_ok "uninstall with a moved hook"
 [ "$(jq -r '[.. | objects | select(.command? != null and (.command | contains("b-path-guard.mjs")))] | length' "$claude/settings.json")" = 1 ] || fail "uninstall removed a user-modified hook"
 
 home=$(fresh_home identical-hook)
@@ -408,10 +457,13 @@ cat >"$claude/settings.json" <<'JSON'
 JSON
 # Portable: BSD sed takes a different -i argument, so write a copy and move it over.
 sed "s|BUNPATH|$(command -v bun)|" "$claude/settings.json" >"$work/settings.bun" && mv "$work/settings.bun" "$claude/settings.json"
-run "$home"; expect_ok "install beside an identical user hook"
+run "$home"
+expect_ok "install beside an identical user hook"
 [ "$(jq -r '.hooks.Stop | length' "$claude/settings.json")" = 1 ] || fail "an identical user hook was duplicated"
-run "$home"; expect_ok "second install beside an identical user hook"
-run "$home" --uninstall; expect_ok "uninstall beside an identical user hook"
+run "$home"
+expect_ok "second install beside an identical user hook"
+run "$home" --uninstall
+expect_ok "uninstall beside an identical user hook"
 [ "$(jq -r '.hooks.Stop | length' "$claude/settings.json")" = 1 ] || fail "uninstall removed an identical user-owned hook"
 echo "install probe passed: hook-identity"
 
@@ -420,10 +472,13 @@ home=$(fresh_home identical-file)
 claude="$home/.claude"
 mkdir -p "$claude/agents"
 cp "$root/claude/agents/b-planner.md" "$claude/agents/b-planner.md"
-run "$home"; expect_ok "install beside an identical file"
-run "$home"; expect_ok "second install beside an identical file"
+run "$home"
+expect_ok "install beside an identical file"
+run "$home"
+expect_ok "second install beside an identical file"
 [ "$(jq -r '.files | has("agents/b-planner.md")' "$claude/b-agentic/install.json")" = false ] || fail "an identical unmanaged file was recorded as owned"
-run "$home" --uninstall; expect_ok "uninstall beside an identical file"
+run "$home" --uninstall
+expect_ok "uninstall beside an identical file"
 cmp -s "$root/claude/agents/b-planner.md" "$claude/agents/b-planner.md" || fail "uninstall deleted an identical user-owned file"
 echo "install probe passed: identical-file"
 
@@ -438,24 +493,30 @@ for label in orphan-start duplicate-start reversed; do
     reversed) printf '<!-- b-agentic:end -->\nx\n<!-- b-agentic:start -->\n' >"$claude/CLAUDE.md" ;;
   esac
   before=$(tree "$home")
-  run "$home"; expect_refused "malformed markers ($label)"
+  run "$home"
+  expect_refused "malformed markers ($label)"
   grep -Fq 'markers' <<<"$err" || fail "marker refusal reason missing ($label): $err"
   [ "$before" = "$(tree "$home")" ] || fail "malformed markers left a partial install ($label)"
 done
 home=$(fresh_home markers-edited)
 claude="$home/.claude"
-run "$home"; expect_ok "install for an edited kernel block"
+run "$home"
+expect_ok "install for an edited kernel block"
 printf 'MY LOCAL RULE\n' >"$work/rule.txt"
 awk '/<!-- b-agentic:end -->/ { while ((getline line < rule) > 0) print line } { print }' rule="$work/rule.txt" "$claude/CLAUDE.md" >"$work/CLAUDE.edited"
 mv "$work/CLAUDE.edited" "$claude/CLAUDE.md"
 grep -Fq 'MY LOCAL RULE' "$claude/CLAUDE.md" || fail "could not edit the kernel block fixture"
-run "$home"; expect_ok "reinstall with an edited kernel block"
+run "$home"
+expect_ok "reinstall with an edited kernel block"
 grep -Fq 'kept the kernel block' <<<"$err" || fail "no warning for the edited kernel block: $err"
 grep -Fq 'MY LOCAL RULE' "$claude/CLAUDE.md" || fail "an edited kernel block was replaced without --force"
-run "$home" --uninstall; expect_ok "uninstall with an edited kernel block"
+run "$home" --uninstall
+expect_ok "uninstall with an edited kernel block"
 grep -Fq 'MY LOCAL RULE' "$claude/CLAUDE.md" || fail "uninstall removed an edited kernel block"
-run "$home" --force; expect_ok "forced install over an edited kernel block"
-run "$home" --force; expect_ok "second forced install"
+run "$home" --force
+expect_ok "forced install over an edited kernel block"
+run "$home" --force
+expect_ok "second forced install"
 grep -Fq 'MY LOCAL RULE' "$claude/CLAUDE.md" && fail "--force did not replace the edited kernel block"
 echo "install probe passed: kernel-markers"
 
@@ -467,12 +528,14 @@ printf '{"theme":"dark"}\n' >"$home/dotfiles/settings.json"
 printf '# dotfile notes\n' >"$home/dotfiles/CLAUDE.md"
 ln -s "$home/dotfiles/settings.json" "$claude/settings.json"
 ln -s "$home/dotfiles/CLAUDE.md" "$claude/CLAUDE.md"
-run "$home"; expect_ok "install with symlinked config files"
+run "$home"
+expect_ok "install with symlinked config files"
 [ -L "$claude/settings.json" ] && [ -L "$claude/CLAUDE.md" ] || fail "a symlinked config file was replaced"
 [ "$(jq -r '.permissions.deny | length > 0' "$home/dotfiles/settings.json")" = true ] || fail "settings were not written through the symlink"
 grep -Fq 'Claude Code Workflow Kernel' "$home/dotfiles/CLAUDE.md" || fail "the kernel was not written through the symlink"
 [ "$(jq -r .theme "$home/dotfiles/settings.json")" = dark ] || fail "user key lost behind the symlink"
-run "$home" --uninstall; expect_ok "uninstall with symlinked config files"
+run "$home" --uninstall
+expect_ok "uninstall with symlinked config files"
 [ -L "$claude/settings.json" ] && [ -L "$claude/CLAUDE.md" ] || fail "uninstall replaced a symlinked config file"
 [ "$(jq -c . "$home/dotfiles/settings.json")" = '{"theme":"dark"}' ] || fail "uninstall did not restore the symlinked settings: $(cat "$home/dotfiles/settings.json")"
 [ "$(cat "$home/dotfiles/CLAUDE.md")" = '# dotfile notes' ] || fail "uninstall did not restore the symlinked CLAUDE.md"
@@ -481,7 +544,8 @@ home=$(fresh_home symlinked-parent)
 claude="$home/.claude"
 mkdir -p "$claude" "$work/elsewhere"
 ln -s "$work/elsewhere" "$claude/skills"
-run "$home"; expect_refused "a symlinked managed parent"
+run "$home"
+expect_refused "a symlinked managed parent"
 grep -Fq 'is a symlink' <<<"$err" || fail "symlink refusal reason missing: $err"
 [ -z "$(ls -A "$work/elsewhere")" ] || fail "wrote through a symlinked managed parent"
 [ ! -e "$home/.claude/b-agentic/install.json" ] || fail "a refused install wrote a manifest"
@@ -491,7 +555,8 @@ mv "$home/.pi" "$work/realpi"
 ln -s "$work/realpi" "$home/.pi"
 ln -s "$home/.pi/agent" "$home/.claude"
 pi_before=$(tree "$work/realpi")
-run "$home"; expect_refused "a ~/.claude that resolves into a symlinked ~/.pi"
+run "$home"
+expect_refused "a ~/.claude that resolves into a symlinked ~/.pi"
 grep -Fq 'Pi runtime' <<<"$err" || fail "Pi refusal reason missing: $err"
 [ "$pi_before" = "$(tree "$work/realpi")" ] || fail "a symlinked Pi tree was changed"
 echo "install probe passed: symlinks"
@@ -506,20 +571,24 @@ for label in permissions-array hooks-event-object mcp-array; do
     mcp-array) printf '{"mcpServers":[]}\n' >"$home/.claude.json" ;;
   esac
   before=$(tree "$home")
-  run "$home"; expect_refused "invalid nested shape ($label)"
+  run "$home"
+  expect_refused "invalid nested shape ($label)"
   [ "$before" = "$(tree "$home")" ] || fail "an invalid nested shape left a partial install ($label)"
   [ ! -e "$home/.claude/skills" ] && [ ! -e "$home/.claude/b-agentic" ] || fail "assets were written before the refusal ($label)"
 done
 home=$(fresh_home uninstall-malformed)
 claude="$home/.claude"
-run "$home"; expect_ok "install before a malformed uninstall"
+run "$home"
+expect_ok "install before a malformed uninstall"
 cp "$claude/settings.json" "$work/settings.good.json"
 printf '{broken' >"$claude/settings.json"
 before=$(tree "$home")
-run "$home" --uninstall; expect_refused "uninstall with a malformed settings.json"
+run "$home" --uninstall
+expect_refused "uninstall with a malformed settings.json"
 [ "$before" = "$(tree "$home")" ] || fail "a refused uninstall changed files"
 cp "$work/settings.good.json" "$claude/settings.json"
-run "$home" --uninstall; expect_ok "uninstall retry after repairing settings.json"
+run "$home" --uninstall
+expect_ok "uninstall retry after repairing settings.json"
 [ ! -e "$claude/skills" ] || fail "retry left skills behind"
 echo "install probe passed: structural-refusals"
 
@@ -528,10 +597,12 @@ home=$(fresh_home backups)
 claude="$home/.claude"
 mkdir -p "$claude"
 printf '{"theme":"a"}\n' >"$claude/settings.json"
-run "$home"; expect_ok "first install for backups"
+run "$home"
+expect_ok "first install for backups"
 printf '{"theme":"b"}\n' >"$work/theme-b.json"
 jq -s '.[0] * .[1]' "$claude/settings.json" "$work/theme-b.json" >"$work/merged.json" && mv "$work/merged.json" "$claude/settings.json"
-run "$home" --force; expect_ok "second install for backups"
+run "$home" --force
+expect_ok "second install for backups"
 [ "$(find "$claude/b-agentic/backups" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')" -ge 1 ] || fail "no backup directory"
 find "$claude/b-agentic/backups" -type f -name '*settings.json' | grep -q . || fail "settings backup missing"
 echo "install probe passed: backups"
@@ -539,12 +610,14 @@ echo "install probe passed: backups"
 # --- an upgrade retires the old managed push deny and keeps a user-owned one ---------------------------
 home=$(fresh_home push-rule-upgrade)
 claude="$home/.claude"
-run "$home"; expect_ok "install before the push-rule upgrade"
+run "$home"
+expect_ok "install before the push-rule upgrade"
 # Simulate the previous release: a managed deny on plain pushes recorded in the manifest, and no ask rule.
 jq '.permissions.deny += ["Bash(git push *)"] | .permissions.ask -= ["Bash(git push *)"]' "$claude/settings.json" >"$work/old-settings.json" && mv "$work/old-settings.json" "$claude/settings.json"
 jq '.settings.permissions.deny += ["Bash(git push *)"] | .settings.permissions.ask -= ["Bash(git push *)"]' "$claude/b-agentic/install.json" >"$work/old-manifest.json" && mv "$work/old-manifest.json" "$claude/b-agentic/install.json"
 jq '.permissions.deny += ["Bash(git push origin feature)"]' "$claude/settings.json" >"$work/user-settings.json" && mv "$work/user-settings.json" "$claude/settings.json"
-run "$home" --force; expect_ok "upgrade over the old push deny"
+run "$home" --force
+expect_ok "upgrade over the old push deny"
 [ "$(jq -r '.permissions.deny | index("Bash(git push *)") == null' "$claude/settings.json")" = true ] || fail "the old managed push deny survived the upgrade"
 [ "$(jq -r '.permissions.ask | index("Bash(git push *)") != null' "$claude/settings.json")" = true ] || fail "the push ask rule was not added on upgrade"
 [ "$(jq -r '.permissions.deny | index("Bash(git push origin feature)") != null' "$claude/settings.json")" = true ] || fail "the upgrade removed a user-owned deny rule"
@@ -553,7 +626,8 @@ echo "install probe passed: push-rule-upgrade"
 # --- an upgrade retires the renamed skill: removed when unmodified, kept with a warning when edited ---
 home=$(fresh_home skill-rename)
 claude="$home/.claude"
-run "$home"; expect_ok "install before the skill rename"
+run "$home"
+expect_ok "install before the skill rename"
 [ -f "$claude/skills/b-pr/SKILL.md" ] || fail "b-pr skill not installed"
 [ ! -e "$claude/skills/b-pr-summary" ] || fail "retired b-pr-summary installed"
 # Simulate the previous release: b-pr-summary installed and recorded in the manifest.
@@ -561,7 +635,8 @@ mkdir -p "$claude/skills/b-pr-summary"
 printf 'old skill\n' >"$claude/skills/b-pr-summary/SKILL.md"
 digest=$(sha256sum "$claude/skills/b-pr-summary/SKILL.md" | cut -d' ' -f1)
 jq --arg d "$digest" '.files["skills/b-pr-summary/SKILL.md"] = $d' "$claude/b-agentic/install.json" >"$work/old-manifest.json" && mv "$work/old-manifest.json" "$claude/b-agentic/install.json"
-run "$home" --force; expect_ok "upgrade over the retired b-pr-summary skill"
+run "$home" --force
+expect_ok "upgrade over the retired b-pr-summary skill"
 [ ! -e "$claude/skills/b-pr-summary" ] || fail "the unmodified retired skill was not removed"
 [ -f "$claude/skills/b-pr/SKILL.md" ] || fail "the renamed skill disappeared"
 # An edited retired copy is user-owned: keep it and warn.
@@ -569,7 +644,8 @@ mkdir -p "$claude/skills/b-pr-summary"
 printf 'old skill\n' >"$claude/skills/b-pr-summary/SKILL.md"
 jq --arg d "$digest" '.files["skills/b-pr-summary/SKILL.md"] = $d' "$claude/b-agentic/install.json" >"$work/old-manifest.json" && mv "$work/old-manifest.json" "$claude/b-agentic/install.json"
 printf 'my own edit\n' >"$claude/skills/b-pr-summary/SKILL.md"
-run "$home" --force; expect_ok "upgrade over an edited retired skill"
+run "$home" --force
+expect_ok "upgrade over an edited retired skill"
 [ -f "$claude/skills/b-pr-summary/SKILL.md" ] || fail "an edited retired skill was removed"
 grep -Fq 'modified since install' <<<"$err" || fail "no warning for the kept edited retired skill: $err"
 echo "install probe passed: skill-rename"
@@ -577,25 +653,30 @@ echo "install probe passed: skill-rename"
 # --- an upgrade from a release that shipped the PreToolUse guards without onFailure replaces them, never duplicates ---
 home=$(fresh_home hook-onfailure)
 claude="$home/.claude"
-run "$home"; expect_ok "install before the onFailure upgrade"
+run "$home"
+expect_ok "install before the onFailure upgrade"
 [ "$(jq '[.hooks.PreToolUse[].hooks[] | select(.onFailure == "block")] | length' "$claude/settings.json")" = 2 ] || fail "a fresh install must set onFailure block on both PreToolUse guards"
 jq 'del(.hooks.PreToolUse[].hooks[].onFailure)' "$claude/settings.json" >"$work/s.json" && mv "$work/s.json" "$claude/settings.json"
 jq 'del(.settings.hooks[].hook.onFailure)' "$claude/b-agentic/install.json" >"$work/m.json" && mv "$work/m.json" "$claude/b-agentic/install.json"
-run "$home"; expect_ok "upgrade over guards without onFailure"
+run "$home"
+expect_ok "upgrade over guards without onFailure"
 [ "$(jq '[.hooks.PreToolUse[].hooks[] | select(.onFailure == "block")] | length' "$claude/settings.json")" = 2 ] || fail "the upgrade did not add onFailure block to the guards"
 [ "$(jq '[.hooks.PreToolUse[].hooks[] | select(.command | contains("b-path-guard.mjs"))] | length' "$claude/settings.json")" = 1 ] || fail "the upgrade duplicated the path guard"
 if grep -Fq 'different matcher or fields' <<<"$err"; then fail "a clean onFailure upgrade must not warn: $err"; fi
 before=$(tree "$home")
-run "$home"; expect_ok "second upgrade after adding onFailure"
+run "$home"
+expect_ok "second upgrade after adding onFailure"
 [ "$before" = "$(tree "$home")" ] || fail "a re-run after the onFailure upgrade changed files"
 
 # A guard the user edited is kept as is and reported; the installer never adds a second copy beside it.
 home=$(fresh_home hook-onfailure-edited)
 claude="$home/.claude"
-run "$home"; expect_ok "install before the edited onFailure upgrade"
+run "$home"
+expect_ok "install before the edited onFailure upgrade"
 jq '(.hooks.PreToolUse[] | select(.matcher == "Read|Edit|Write|NotebookEdit|Grep|Glob") | .hooks[0]) |= (del(.onFailure) | .timeout = 5)' "$claude/settings.json" >"$work/s.json" && mv "$work/s.json" "$claude/settings.json"
 jq 'del(.settings.hooks[].hook.onFailure)' "$claude/b-agentic/install.json" >"$work/m.json" && mv "$work/m.json" "$claude/b-agentic/install.json"
-run "$home"; expect_ok "upgrade over an edited guard"
+run "$home"
+expect_ok "upgrade over an edited guard"
 grep -Fq 'different matcher or fields' <<<"$err" || fail "no warning for the kept edited guard: $err"
 [ "$(jq '[.hooks.PreToolUse[].hooks[] | select(.command | contains("b-path-guard.mjs")) | select(.timeout == 5)] | length' "$claude/settings.json")" = 1 ] || fail "the user-edited guard was lost"
 [ "$(jq '[.hooks.PreToolUse[].hooks[] | select(.command | contains("b-path-guard.mjs"))] | length' "$claude/settings.json")" = 1 ] || fail "a second path guard was added beside the edited one"
@@ -620,18 +701,22 @@ settings_has_old_hook() { jq -e --arg s "${2:-b-old-hook.mjs}" '[.. | objects | 
 
 home=$(fresh_home clickup-guard-retire)
 claude="$home/.claude"
-run "$home"; expect_ok "install before ClickUp guard retirement"
+run "$home"
+expect_ok "install before ClickUp guard retirement"
 plant_old_hook "$home" 'mcp__clickup__createTask|mcp__clickup__updateTask' b-clickup-guard.mjs
-run "$home"; expect_ok "retire the managed ClickUp guard"
+run "$home"
+expect_ok "retire the managed ClickUp guard"
 [ ! -e "$claude/b-agentic/hooks/b-clickup-guard.mjs" ] || fail "owned ClickUp guard was not removed"
 if settings_has_old_hook "$home" b-clickup-guard.mjs; then fail "settings still name the retired ClickUp guard"; fi
 
 home=$(fresh_home hook-retire)
 claude="$home/.claude"
-run "$home"; expect_ok "install before retiring a hook"
+run "$home"
+expect_ok "install before retiring a hook"
 plant_old_hook "$home" Notify
 jq '.hooks.PreToolUse += [{matcher: "Mine", hooks: [{type: "command", command: "echo mine"}]}]' "$claude/settings.json" >"$work/s.json" && mv "$work/s.json" "$claude/settings.json"
-run "$home"; expect_ok "upgrade over a retired hook"
+run "$home"
+expect_ok "upgrade over a retired hook"
 [ ! -e "$claude/b-agentic/hooks/b-old-hook.mjs" ] || fail "the retired hook script was not removed"
 if settings_has_old_hook "$home"; then fail "settings still name the retired hook"; fi
 [ "$(jq '[.hooks.PreToolUse[] | select(.matcher == "Notify")] | length' "$claude/settings.json")" = 0 ] || fail "the emptied retired group was left behind"
@@ -640,38 +725,46 @@ if settings_has_old_hook "$home"; then fail "settings still name the retired hoo
 [ "$(jq '[.settings.hooks[] | select(.hook.command | contains("b-old-hook"))] | length' "$claude/b-agentic/install.json")" = 0 ] || fail "the manifest still records the retired hook"
 if grep -Fq 'no longer ships' <<<"$err"; then fail "a clean retirement must not warn: $err"; fi
 before=$(tree "$home")
-run "$home"; expect_ok "second upgrade over a retired hook"
+run "$home"
+expect_ok "second upgrade over a retired hook"
 [ "$before" = "$(tree "$home")" ] || fail "a re-run after the retirement changed files"
-run "$home" --uninstall; expect_ok "uninstall after the retirement"
+run "$home" --uninstall
+expect_ok "uninstall after the retirement"
 [ "$(jq -c 'if .hooks then .hooks.PreToolUse | map(.matcher) else [] end' "$claude/settings.json")" = '["Mine"]' ] || fail "uninstall removed or kept the wrong hooks: $(cat "$claude/settings.json")"
 
 # A user hook sharing the retired hook's group stays in that group.
 home=$(fresh_home hook-retire-sibling)
 claude="$home/.claude"
-run "$home"; expect_ok "install before retiring a shared-group hook"
+run "$home"
+expect_ok "install before retiring a shared-group hook"
 plant_old_hook "$home" Notify
 jq '(.hooks.PreToolUse[] | select(.matcher == "Notify") | .hooks) += [{type: "command", command: "echo mine"}]' "$claude/settings.json" >"$work/s.json" && mv "$work/s.json" "$claude/settings.json"
-run "$home"; expect_ok "upgrade over a retired hook sharing a group"
+run "$home"
+expect_ok "upgrade over a retired hook sharing a group"
 if settings_has_old_hook "$home"; then fail "settings still name the retired hook (shared group)"; fi
 [ "$(jq -c '[.hooks.PreToolUse[] | select(.matcher == "Notify") | .hooks[].command]' "$claude/settings.json")" = '["echo mine"]' ] || fail "the user hook sharing the group was lost: $(cat "$claude/settings.json")"
 
 # A hook the user edited is kept and reported, and so is the script it runs, until the entry is gone.
 home=$(fresh_home hook-retire-modified)
 claude="$home/.claude"
-run "$home"; expect_ok "install before retiring an edited hook"
+run "$home"
+expect_ok "install before retiring an edited hook"
 plant_old_hook "$home" Notify
 jq '(.hooks.PreToolUse[] | select(.matcher == "Notify") | .hooks[0]) += {timeout: 5}' "$claude/settings.json" >"$work/s.json" && mv "$work/s.json" "$claude/settings.json"
-run "$home"; expect_ok "upgrade over an edited retired hook"
+run "$home"
+expect_ok "upgrade over an edited retired hook"
 settings_has_old_hook "$home" || fail "an edited retired hook was removed"
 grep -Fq 'no longer ships' <<<"$err" || fail "no warning for the kept edited retired hook: $err"
 [ -f "$claude/b-agentic/hooks/b-old-hook.mjs" ] || fail "the script of a kept hook was deleted, leaving a dangling hook"
 [ "$(jq -r '.files["b-agentic/hooks/b-old-hook.mjs"] != null' "$claude/b-agentic/install.json")" = true ] || fail "the kept script lost its ownership record"
 before=$(tree "$home")
-run "$home"; expect_ok "second upgrade over an edited retired hook"
+run "$home"
+expect_ok "second upgrade over an edited retired hook"
 [ "$before" = "$(tree "$home")" ] || fail "a re-run changed files after keeping an edited hook"
 # Once the user removes the entry, the next run deletes the script and its record.
 jq 'del(.hooks.PreToolUse[] | select(.matcher == "Notify"))' "$claude/settings.json" >"$work/s.json" && mv "$work/s.json" "$claude/settings.json"
-run "$home"; expect_ok "upgrade after the user removed the edited hook"
+run "$home"
+expect_ok "upgrade after the user removed the edited hook"
 [ ! -e "$claude/b-agentic/hooks/b-old-hook.mjs" ] || fail "the script survived after its hook entry was removed"
 [ "$(jq -r '.files["b-agentic/hooks/b-old-hook.mjs"] == null' "$claude/b-agentic/install.json")" = true ] || fail "the manifest still records the deleted script"
 if grep -Fq 'no longer ships' <<<"$err"; then fail "a warning remained after the entry was removed: $err"; fi
@@ -679,34 +772,41 @@ if grep -Fq 'no longer ships' <<<"$err"; then fail "a warning remained after the
 # An identical hook the manifest never recorded is not ours: kept and reported.
 home=$(fresh_home hook-retire-unrecorded)
 claude="$home/.claude"
-run "$home"; expect_ok "install before an unrecorded hook"
+run "$home"
+expect_ok "install before an unrecorded hook"
 plant_old_hook "$home" Notify
 jq 'del(.settings.hooks[] | select(.hook.command | contains("b-old-hook")))' "$claude/b-agentic/install.json" >"$work/m.json" && mv "$work/m.json" "$claude/b-agentic/install.json"
-run "$home"; expect_ok "upgrade over an unrecorded hook"
+run "$home"
+expect_ok "upgrade over an unrecorded hook"
 settings_has_old_hook "$home" || fail "an unrecorded hook was removed"
 grep -Fq 'no longer ships' <<<"$err" || fail "no warning for the unrecorded hook: $err"
 [ -f "$claude/b-agentic/hooks/b-old-hook.mjs" ] || fail "the script of an unrecorded hook was deleted, leaving a dangling hook"
 # A chained command naming the script is still found, and an unrelated path is not.
 jq '.hooks.PreToolUse += [{matcher: "Chain", hooks: [{type: "command", command: "node /opt/my-b-agentic/hooks/other.mjs && echo done"}]}]' "$claude/settings.json" >"$work/s.json" && mv "$work/s.json" "$claude/settings.json"
-run "$home"; expect_ok "upgrade with an unrelated user hook path"
+run "$home"
+expect_ok "upgrade with an unrelated user hook path"
 if grep -Fq 'other.mjs' <<<"$err"; then fail "a user path outside .claude/b-agentic/hooks was reported: $err"; fi
 
 # The script is already gone: the recorded settings entry is still retired.
 home=$(fresh_home hook-retire-file-gone)
 claude="$home/.claude"
-run "$home"; expect_ok "install before a vanished hook script"
+run "$home"
+expect_ok "install before a vanished hook script"
 plant_old_hook "$home" Notify
 rm "$claude/b-agentic/hooks/b-old-hook.mjs"
-run "$home"; expect_ok "upgrade when the retired hook script is already gone"
+run "$home"
+expect_ok "upgrade when the retired hook script is already gone"
 if settings_has_old_hook "$home"; then fail "the recorded hook survived its missing script"; fi
 
 # A dry run over a retiring state writes nothing.
 home=$(fresh_home hook-retire-dry-run)
 claude="$home/.claude"
-run "$home"; expect_ok "install before a dry-run retirement"
+run "$home"
+expect_ok "install before a dry-run retirement"
 plant_old_hook "$home" Notify
 before=$(tree "$home")
-run "$home" --dry-run; expect_ok "dry-run over a retiring hook"
+run "$home" --dry-run
+expect_ok "dry-run over a retiring hook"
 [ "$before" = "$(tree "$home")" ] || fail "dry-run changed files while retiring a hook"
 
 # Order: an interrupted run has already stopped naming the script when its file removal fails.
@@ -716,7 +816,8 @@ else
   for mode in upgrade uninstall; do
     home=$(fresh_home "hook-retire-order-$mode")
     claude="$home/.claude"
-    run "$home"; expect_ok "install before the ordering check ($mode)"
+    run "$home"
+    expect_ok "install before the ordering check ($mode)"
     plant_old_hook "$home" Notify
     chmod 555 "$claude/b-agentic/hooks"
     if [ "$mode" = upgrade ]; then run "$home"; else run "$home" --uninstall; fi
@@ -756,11 +857,13 @@ codex_hooks() { jq '[.. | objects | select(.command? != null and (.command | con
 
 home=$(fresh_home codex-retire)
 claude="$home/.claude"
-run "$home"; expect_ok "install before the Codex gate removal"
+run "$home"
+expect_ok "install before the Codex gate removal"
 plant_codex_gate "$home"
 jq '.hooks.PreToolUse += [{matcher: "Bash", hooks: [{type: "command", command: "echo mine"}]}]' "$claude/settings.json" >"$work/s.json" && mv "$work/s.json" "$claude/settings.json"
 printf '["/repo"]\n' >"$claude/b-agentic/codex-approved-repos.json"
-run "$home"; expect_ok "upgrade that removes the Codex gate"
+run "$home"
+expect_ok "upgrade that removes the Codex gate"
 for file in "${codex_files[@]}"; do
   [ ! -e "$claude/b-agentic/$file" ] || fail "the upgrade left $file"
   [ "$(jq -r --arg k "b-agentic/$file" '.files[$k] == null' "$claude/b-agentic/install.json")" = true ] || fail "the manifest still records $file"
@@ -770,15 +873,18 @@ done
 [ "$(jq -c '[.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[].command]' "$claude/settings.json")" = '["echo mine"]' ] || fail "the user's Bash hook was lost: $(cat "$claude/settings.json")"
 [ "$(cat "$claude/b-agentic/codex-approved-repos.json")" = '["/repo"]' ] || fail "the user's approval store was touched"
 before=$(tree "$home")
-run "$home"; expect_ok "second upgrade after the Codex gate removal"
+run "$home"
+expect_ok "second upgrade after the Codex gate removal"
 [ "$before" = "$(tree "$home")" ] || fail "a re-run after removing the Codex gate changed files"
 
 home=$(fresh_home codex-retire-uninstall)
 claude="$home/.claude"
-run "$home"; expect_ok "install before the uninstall over the Codex gate"
+run "$home"
+expect_ok "install before the uninstall over the Codex gate"
 plant_codex_gate "$home"
 printf '["/repo"]\n' >"$claude/b-agentic/codex-approved-repos.json"
-run "$home" --uninstall; expect_ok "uninstall over the Codex gate"
+run "$home" --uninstall
+expect_ok "uninstall over the Codex gate"
 for file in "${codex_files[@]}"; do
   [ ! -e "$claude/b-agentic/$file" ] || fail "uninstall left $file"
 done
@@ -788,11 +894,13 @@ done
 # An edited helper is kept with a warning, and an edited hook entry keeps its script.
 home=$(fresh_home codex-retire-edited)
 claude="$home/.claude"
-run "$home"; expect_ok "install before the edited Codex gate upgrade"
+run "$home"
+expect_ok "install before the edited Codex gate upgrade"
 plant_codex_gate "$home"
 printf 'my own edit\n' >"$claude/b-agentic/bin/b-codex-review.mjs"
 jq '(.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[0]) |= (.timeout = 5)' "$claude/settings.json" >"$work/s.json" && mv "$work/s.json" "$claude/settings.json"
-run "$home"; expect_ok "upgrade over an edited Codex gate"
+run "$home"
+expect_ok "upgrade over an edited Codex gate"
 [ -f "$claude/b-agentic/bin/b-codex-review.mjs" ] || fail "an edited retired helper was removed"
 grep -Fq 'modified since install' <<<"$err" || fail "no warning for the kept edited helper: $err"
 [ "$(codex_hooks "$home")" = 1 ] || fail "the user-edited Codex hook was lost"
@@ -801,15 +909,19 @@ echo "install probe passed: codex-retire"
 
 # --- identical unmanaged kernel content is not ownership -------------------------------------------
 home=$(fresh_home kernel-source)
-run "$home"; expect_ok "install to capture the kernel block"
+run "$home"
+expect_ok "install to capture the kernel block"
 cp "$home/.claude/CLAUDE.md" "$work/identical-claude.md"
 home=$(fresh_home kernel-identical)
 mkdir -p "$home/.claude"
 cp "$work/identical-claude.md" "$home/.claude/CLAUDE.md"
-run "$home"; expect_ok "install beside an identical kernel block"
-run "$home"; expect_ok "second install beside an identical kernel block"
+run "$home"
+expect_ok "install beside an identical kernel block"
+run "$home"
+expect_ok "second install beside an identical kernel block"
 [ "$(jq -r '.kernel_sha256' "$home/.claude/b-agentic/install.json")" = null ] || fail "an identical unmanaged kernel block was recorded as owned"
-run "$home" --uninstall; expect_ok "uninstall beside an identical kernel block"
+run "$home" --uninstall
+expect_ok "uninstall beside an identical kernel block"
 cmp -s "$work/identical-claude.md" "$home/.claude/CLAUDE.md" || fail "uninstall changed an identical user-owned kernel block"
 echo "install probe passed: kernel-identical"
 
@@ -818,7 +930,8 @@ home=$(fresh_home preflight-backups)
 mkdir -p "$home/.claude/b-agentic"
 ln -s "$home/.pi/agent" "$home/.claude/b-agentic/backups"
 before=$(tree "$home")
-run "$home"; expect_refused "a symlinked backups directory"
+run "$home"
+expect_refused "a symlinked backups directory"
 [ "$before" = "$(tree "$home")" ] || fail "a symlinked backups directory left a partial install"
 [ ! -e "$home/.claude/skills" ] || fail "assets were written before the backups refusal"
 
@@ -827,7 +940,8 @@ mkdir -p "$home/.claude/b-agentic"
 printf '{"schema":1}\n' >"$home/real-manifest.json"
 ln -s "$home/real-manifest.json" "$home/.claude/b-agentic/install.json"
 before=$(tree "$home")
-run "$home"; expect_refused "a symlinked manifest file"
+run "$home"
+expect_refused "a symlinked manifest file"
 [ "$before" = "$(tree "$home")" ] || fail "a symlinked manifest left a partial install"
 
 home=$(fresh_home preflight-uninstall)
@@ -835,14 +949,16 @@ mkdir -p "$home/.pi/agent/ba" "$home/.claude"
 printf '{"schema":1,"files":{}}\n' >"$home/.pi/agent/ba/install.json"
 ln -s "$home/.pi/agent/ba" "$home/.claude/b-agentic"
 pi_before=$(tree "$home/.pi")
-run "$home" --uninstall; expect_refused "uninstall with the assets directory behind a Pi symlink"
+run "$home" --uninstall
+expect_refused "uninstall with the assets directory behind a Pi symlink"
 [ -f "$home/.pi/agent/ba/install.json" ] && [ "$pi_before" = "$(tree "$home/.pi")" ] || fail "uninstall removed or changed a protected manifest"
 
 home=$(fresh_home preflight-ancestor)
 mkdir -p "$home/.claude"
 printf 'not a directory\n' >"$home/.claude/agents"
 before=$(tree "$home")
-run "$home"; expect_refused "a regular file where a managed directory belongs"
+run "$home"
+expect_refused "a regular file where a managed directory belongs"
 [ "$before" = "$(tree "$home")" ] || fail "a file ancestor left a partial install"
 [ ! -e "$home/.claude/skills" ] && [ ! -e "$home/.claude/b-agentic" ] || fail "assets were written before the ancestor refusal"
 echo "install probe passed: preflight"
@@ -862,24 +978,29 @@ else
   for mode in retry uninstall; do
     home=$(fresh_home "interrupted-$mode")
     claude="$home/.claude"
-    run "$home"; expect_ok "install v1 ($mode)"
+    run "$home"
+    expect_ok "install v1 ($mode)"
     chmod 555 "$claude/agents"
-    run_from "$home" "$src2"; expect_refused "an update interrupted by an unwritable agents directory ($mode)"
+    run_from "$home" "$src2"
+    expect_refused "an update interrupted by an unwritable agents directory ($mode)"
     grep -Fq 'interrupted' <<<"$err" || fail "the interruption message is missing ($mode): $err"
     [ "$(jq -r '.files["skills/b-plan/SKILL.md"]' "$claude/b-agentic/install.json")" = "$old_skill" ] || fail "the committed ownership was overwritten by the intent ($mode)"
     [ "$(jq -r '.pending.files["skills/b-plan/SKILL.md"] | length' "$claude/b-agentic/install.json")" -ge 1 ] || fail "the pending update was not recorded ($mode)"
     chmod 755 "$claude/agents"
     if [ "$mode" = retry ]; then
-      run_from "$home" "$src2"; expect_ok "retry after an interrupted update"
+      run_from "$home" "$src2"
+      expect_ok "retry after an interrupted update"
       grep -Eq 'kept|modified since install' <<<"$err" && fail "the retry treated its own interrupted update as user changes: $err"
       cmp -s "$src2/skills/b-plan/SKILL.md" "$claude/skills/b-plan/SKILL.md" || fail "the retry did not finish the skill update"
       cmp -s "$src2/claude/agents/b-planner.md" "$claude/agents/b-planner.md" || fail "the retry did not finish the agent update"
       grep -Fq '<!-- v2 kernel -->' "$claude/CLAUDE.md" || fail "the retry did not update the kernel block"
       [ "$(jq -r '.mcpServers.shadcn.args | index("--v2") != null' "$home/.claude.json")" = true ] || fail "the retry did not update the MCP server"
       [ "$(jq -r 'has("pending")' "$claude/b-agentic/install.json")" = false ] || fail "a committed manifest still carries pending state"
-      run_from "$home" "$src2" --uninstall; expect_ok "uninstall after a recovered update"
+      run_from "$home" "$src2" --uninstall
+      expect_ok "uninstall after a recovered update"
     else
-      run_from "$home" "$src2" --uninstall; expect_ok "uninstall of an interrupted update"
+      run_from "$home" "$src2" --uninstall
+      expect_ok "uninstall of an interrupted update"
       grep -Fq 'modified since install' <<<"$err" && fail "uninstall treated its own interrupted update as user changes: $err"
     fi
     [ ! -e "$claude/skills" ] && [ ! -e "$claude/agents" ] && [ ! -e "$claude/b-agentic/install.json" ] && [ ! -e "$claude/b-agentic/hooks" ] || fail "uninstall left managed assets behind ($mode)"
@@ -904,22 +1025,26 @@ else
   jq --argjson entry "$probe_entry" '.mcpServers.legacy_probe = $entry' "$src_new/claude/configs/mcp.base.json" >"$work/mcp.json" && mv "$work/mcp.json" "$src_new/claude/configs/mcp.base.json"
   home=$(fresh_home repeated-interruption)
   claude="$home/.claude"
-  run "$home"; expect_ok "install the base payload"
+  run "$home"
+  expect_ok "install the base payload"
   # Interruption 1: b-extra.md is written, then the read-only hooks directory stops the run.
   chmod 555 "$claude/b-agentic/hooks"
-  run_from "$home" "$src_new"; expect_refused "first interruption"
+  run_from "$home" "$src_new"
+  expect_refused "first interruption"
   [ -f "$claude/agents/b-extra.md" ] || fail "the first run should have written the extra agent before stopping"
   [ "$(jq -r '.pending.files["agents/b-extra.md"] | length' "$claude/b-agentic/install.json")" -ge 1 ] || fail "the extra agent was not recorded as pending"
   [ "$(jq -r '.pending.mcp_servers | has("legacy_probe")' "$claude/b-agentic/install.json")" = true ] || fail "the pending-only server was not recorded"
   # The server write happens after the payload, so simulate it having landed before a crash.
   jq --argjson entry "$probe_entry" '.mcpServers.legacy_probe = $entry' "$home/.claude.json" >"$work/with-probe.json" && mv "$work/with-probe.json" "$home/.claude.json"
   # Interruption 2: the next run schedules both for removal but stops before it gets there.
-  run_from "$home" "$src_gone"; expect_refused "second interruption"
+  run_from "$home" "$src_gone"
+  expect_refused "second interruption"
   [ -f "$claude/agents/b-extra.md" ] || fail "the second run removed the extra agent despite stopping early"
   [ "$(jq -r '.pending.files["agents/b-extra.md"] | length' "$claude/b-agentic/install.json")" -ge 1 ] || fail "the second interruption dropped the pending ownership of the retired file"
   [ "$(jq -r '.pending.mcp_servers | has("legacy_probe")' "$claude/b-agentic/install.json")" = true ] || fail "the second interruption dropped the pending-only server"
   chmod 755 "$claude/b-agentic/hooks"
-  run_from "$home" "$src_gone" --uninstall; expect_ok "uninstall after two interruptions"
+  run_from "$home" "$src_gone" --uninstall
+  expect_ok "uninstall after two interruptions"
   grep -Fq 'modified since install' <<<"$err" && fail "uninstall treated its own pending files as user changes: $err"
   [ ! -e "$claude/agents/b-extra.md" ] || fail "uninstall left the retired file behind"
   [ "$(jq -r '.mcpServers // {} | has("legacy_probe")' "$home/.claude.json")" = false ] || fail "uninstall left the pending-only server behind"
@@ -938,7 +1063,8 @@ for leaf in CLAUDE.md settings.json claude.json; do
     *) ln -s "$home/blocker/$leaf" "$claude/$leaf" ;;
   esac
   before=$(tree "$home")
-  run "$home"; expect_refused "a $leaf symlink resolving beneath a regular file"
+  run "$home"
+  expect_refused "a $leaf symlink resolving beneath a regular file"
   grep -Fq 'not a directory' <<<"$err" || fail "ancestor refusal reason missing ($leaf): $err"
   [ "$before" = "$(tree "$home")" ] || fail "a bad $leaf topology left a partial install"
   [ ! -e "$claude/skills" ] && [ ! -e "$claude/b-agentic" ] || fail "assets were written before the $leaf refusal"
@@ -947,19 +1073,28 @@ done
 for leaf in CLAUDE.md settings.json claude.json; do
   home=$(fresh_home "uninstall-ancestor-$leaf")
   claude="$home/.claude"
-  run "$home"; expect_ok "install before the $leaf topology changes"
+  run "$home"
+  expect_ok "install before the $leaf topology changes"
   printf 'not a directory\n' >"$home/blocker"
   case "$leaf" in
-    claude.json) rm "$home/.claude.json"; ln -s "$home/blocker/claude.json" "$home/.claude.json" ;;
-    *) rm "$claude/$leaf"; ln -s "$home/blocker/$leaf" "$claude/$leaf" ;;
+    claude.json)
+      rm "$home/.claude.json"
+      ln -s "$home/blocker/claude.json" "$home/.claude.json"
+      ;;
+    *)
+      rm "$claude/$leaf"
+      ln -s "$home/blocker/$leaf" "$claude/$leaf"
+      ;;
   esac
   before=$(tree "$home")
-  run "$home" --uninstall; expect_refused "uninstall with a $leaf symlink beneath a regular file"
+  run "$home" --uninstall
+  expect_refused "uninstall with a $leaf symlink beneath a regular file"
   [ "$before" = "$(tree "$home")" ] || fail "a refused uninstall changed files ($leaf)"
 done
 home=$(fresh_home claude-dir-file)
 printf 'a file\n' >"$home/.claude"
-run "$home"; expect_refused "the Claude directory being a regular file"
+run "$home"
+expect_refused "the Claude directory being a regular file"
 echo "install probe passed: config-ancestors"
 
 # --- destinations that resolve to the same file are refused (each is planned independently) ---------
@@ -970,14 +1105,24 @@ for alias in settings-mcp claudemd-settings settings-manifest settings-payload h
   mkdir -p "$claude/b-agentic"
   printf '{}\n' >"$home/shared.json"
   case "$alias" in
-    settings-mcp) ln -s "$home/shared.json" "$claude/settings.json"; ln -s "$home/shared.json" "$home/.claude.json" ;;
-    claudemd-settings) ln -s "$home/shared.json" "$claude/CLAUDE.md"; ln -s "$home/shared.json" "$claude/settings.json" ;;
+    settings-mcp)
+      ln -s "$home/shared.json" "$claude/settings.json"
+      ln -s "$home/shared.json" "$home/.claude.json"
+      ;;
+    claudemd-settings)
+      ln -s "$home/shared.json" "$claude/CLAUDE.md"
+      ln -s "$home/shared.json" "$claude/settings.json"
+      ;;
     settings-manifest) ln -s "$claude/b-agentic/install.json" "$claude/settings.json" ;;
     settings-payload) ln -s "$claude/skills/b-plan/SKILL.md" "$claude/settings.json" ;;
-    hardlink) printf '{}\n' >"$claude/settings.json"; ln "$claude/settings.json" "$home/.claude.json" ;;
+    hardlink)
+      printf '{}\n' >"$claude/settings.json"
+      ln "$claude/settings.json" "$home/.claude.json"
+      ;;
   esac
   before=$(tree "$home")
-  run "$home"; expect_refused "install with aliased destinations ($alias)"
+  run "$home"
+  expect_refused "install with aliased destinations ($alias)"
   grep -Fq 'resolve to the same file' <<<"$err" || fail "alias refusal reason missing ($alias): $err"
   [ "$before" = "$(tree "$home")" ] || fail "an alias left a partial install ($alias)"
   [ ! -e "$claude/skills" ] && [ ! -e "$claude/agents" ] || fail "assets were written before the alias refusal ($alias)"
@@ -986,14 +1131,25 @@ done
 for alias in settings-mcp claudemd-settings hardlink; do
   home=$(fresh_home "uninstall-alias-$alias")
   claude="$home/.claude"
-  run "$home"; expect_ok "install before the $alias alias appears"
+  run "$home"
+  expect_ok "install before the $alias alias appears"
   case "$alias" in
-    settings-mcp) rm "$home/.claude.json"; ln -s "$claude/settings.json" "$home/.claude.json" ;;
-    claudemd-settings) rm "$claude/CLAUDE.md"; ln -s "$claude/settings.json" "$claude/CLAUDE.md" ;;
-    hardlink) rm "$home/.claude.json"; ln "$claude/settings.json" "$home/.claude.json" ;;
+    settings-mcp)
+      rm "$home/.claude.json"
+      ln -s "$claude/settings.json" "$home/.claude.json"
+      ;;
+    claudemd-settings)
+      rm "$claude/CLAUDE.md"
+      ln -s "$claude/settings.json" "$claude/CLAUDE.md"
+      ;;
+    hardlink)
+      rm "$home/.claude.json"
+      ln "$claude/settings.json" "$home/.claude.json"
+      ;;
   esac
   before=$(tree "$home")
-  run "$home" --uninstall; expect_refused "uninstall with aliased destinations ($alias)"
+  run "$home" --uninstall
+  expect_refused "uninstall with aliased destinations ($alias)"
   grep -Fq 'resolve to the same file' <<<"$err" || fail "uninstall alias refusal reason missing ($alias): $err"
   [ "$before" = "$(tree "$home")" ] || fail "an alias let an uninstall change files ($alias)"
 done
@@ -1004,15 +1160,18 @@ printf '{}\n' >"$home/dotfiles/a.json"
 printf '{}\n' >"$home/dotfiles/b.json"
 ln -s "$home/dotfiles/a.json" "$home/.claude/settings.json"
 ln -s "$home/dotfiles/b.json" "$home/.claude.json"
-run "$home"; expect_ok "install with distinct symlinked config files"
-run "$home" --uninstall; expect_ok "uninstall with distinct symlinked config files"
+run "$home"
+expect_ok "install with distinct symlinked config files"
+run "$home" --uninstall
+expect_ok "uninstall with distinct symlinked config files"
 echo "install probe passed: config-aliases"
 
 # --- a pending-only retired file that is also a config target is refused (interrupted-update state) ----
 for leaf in CLAUDE.md settings.json claude.json; do
   home=$(fresh_home "pending-alias-$leaf")
   claude="$home/.claude"
-  run "$home"; expect_ok "install before the pending-alias fixture ($leaf)"
+  run "$home"
+  expect_ok "install before the pending-alias fixture ($leaf)"
   case "$leaf" in claude.json) config="$home/.claude.json" ;; *) config="$claude/$leaf" ;; esac
   retired="$claude/b-agentic/retired.json"
   cp "$config" "$retired"
@@ -1021,11 +1180,13 @@ for leaf in CLAUDE.md settings.json claude.json; do
   digest=$(sha256sum "$retired" | cut -d' ' -f1)
   jq --arg d "$digest" '.pending = {files: {"b-agentic/retired.json": [$d]}, kernel: [], mcp_servers: {}}' "$claude/b-agentic/install.json" >"$work/pending-manifest.json" && mv "$work/pending-manifest.json" "$claude/b-agentic/install.json"
   before=$(tree "$home")
-  run "$home"; expect_refused "install with a pending-only retired file aliasing $leaf"
+  run "$home"
+  expect_refused "install with a pending-only retired file aliasing $leaf"
   grep -Fq 'resolve to the same file' <<<"$err" || fail "pending alias refusal reason missing ($leaf): $err"
   [ "$before" = "$(tree "$home")" ] || fail "a pending-only alias let an install change files ($leaf)"
   [ -e "$retired" ] || fail "the config target was removed as a retired file ($leaf)"
-  run "$home" --uninstall; expect_refused "uninstall with a pending-only retired file aliasing $leaf"
+  run "$home" --uninstall
+  expect_refused "uninstall with a pending-only retired file aliasing $leaf"
   [ "$before" = "$(tree "$home")" ] || fail "a pending-only alias let an uninstall change files ($leaf)"
 done
 echo "install probe passed: pending-aliases"
@@ -1033,10 +1194,12 @@ echo "install probe passed: pending-aliases"
 # --- a rule an earlier version shipped and this version retired is removed only if it was ours -----------
 home=$(fresh_home retired-rule)
 claude="$home/.claude"
-run "$home"; expect_ok "install before retiring a rule"
+run "$home"
+expect_ok "install before retiring a rule"
 jq '.permissions.deny += ["Write(**/.env)", "Write(**/mine)"]' "$claude/settings.json" >"$work/s.json" && mv "$work/s.json" "$claude/settings.json"
 jq '.settings.permissions.deny += ["Write(**/.env)"]' "$claude/b-agentic/install.json" >"$work/m.json" && mv "$work/m.json" "$claude/b-agentic/install.json"
-run "$home"; expect_ok "reinstall retiring a recorded rule"
+run "$home"
+expect_ok "reinstall retiring a recorded rule"
 [ "$(jq -r '.permissions.deny | index("Write(**/.env)")' "$claude/settings.json")" = null ] || fail "a retired recorded rule was kept"
 [ "$(jq -r '.permissions.deny | index("Write(**/mine)") != null' "$claude/settings.json")" = true ] || fail "a user rule that was never recorded was removed"
 [ "$(jq -r '.settings.permissions.deny | index("Write(**/.env)")' "$claude/b-agentic/install.json")" = null ] || fail "the retired rule is still recorded as owned"
@@ -1046,8 +1209,10 @@ echo "install probe passed: retired-rules"
 
 # --- bootstrap: dry-run mutates nothing, clones stay out of ~/.pi --------------------------------
 home=$(fresh_home bootstrap)
-run "$home" --dry-run --ref='bad ref'; expect_refused "invalid ref"
-run "$home" --dry-run; expect_ok "checkout dry-run"
+run "$home" --dry-run --ref='bad ref'
+expect_refused "invalid ref"
+run "$home" --dry-run
+expect_ok "checkout dry-run"
 [ ! -e "$home/.claude" ] || fail "a checkout dry-run wrote files"
 srcrepo="$work/srcrepo"
 copy_source "$srcrepo"
@@ -1062,19 +1227,24 @@ piped() {
   out=$(cat "$root/install.sh" | env -u CLAUDE_CONFIG_DIR HOME="$home" B_AGENTIC_REPO="$srcrepo" B_AGENTIC_DIR="$clone" bash -s -- "$@" 2>"$work/stderr") || rc=$?
   err=$(cat "$work/stderr")
 }
-piped "$home" --dry-run; expect_refused "piped dry-run without a checkout"
+piped "$home" --dry-run
+expect_refused "piped dry-run without a checkout"
 [ ! -e "$clone" ] && [ ! -e "$home/.claude" ] || fail "a piped dry-run cloned or wrote files"
-piped "$home" --uninstall; expect_refused "piped uninstall without a checkout"
+piped "$home" --uninstall
+expect_refused "piped uninstall without a checkout"
 [ ! -e "$clone" ] || fail "a piped uninstall cloned the source"
-piped "$home"; expect_ok "piped install"
+piped "$home"
+expect_ok "piped install"
 [ -d "$clone/.git" ] && [ -f "$home/.claude/skills/b-plan/SKILL.md" ] || fail "piped install did not clone and install"
 head_before=$(git -C "$clone" rev-parse HEAD)
 printf 'next\n' >"$srcrepo/NEXT.md"
 git -C "$srcrepo" add NEXT.md
 git -C "$srcrepo" -c user.email=probe@example.invalid -c user.name=probe commit -qm next
-piped "$home" --update --dry-run; expect_ok "piped update dry-run"
+piped "$home" --update --dry-run
+expect_ok "piped update dry-run"
 [ "$(git -C "$clone" rev-parse HEAD)" = "$head_before" ] || fail "an update dry-run advanced the checkout"
-piped "$home" --update; expect_ok "piped update"
+piped "$home" --update
+expect_ok "piped update"
 [ -f "$clone/NEXT.md" ] || fail "an update did not fast-forward the checkout"
 # --- bootstrap: a requested ref or --update is applied or refused, never ignored ------------------
 home=$(fresh_home bootstrap-ref)
@@ -1098,19 +1268,29 @@ local_run() { # <env assignment or -> [args...]
   err=$(cat "$work/stderr")
 }
 local_head=$(git -C "$localsrc" rev-parse HEAD)
-local_run - --ref=main; refused_ref "a local ref without --update" "needs --update"
-local_run - --dry-run --ref=main; refused_ref "a local dry-run ref without --update" "needs --update"
-local_run - --statusline-only --ref=main; refused_ref "a local status line ref without --update" "needs --update"
-local_run B_AGENTIC_REF=main; refused_ref "a local B_AGENTIC_REF without --update" "needs --update"
-local_run - --uninstall --ref=main; refused_ref "a ref with --uninstall" "no effect with --uninstall"
-local_run - --uninstall --update; refused_ref "--update with --uninstall" "--update has no effect with --uninstall"
-local_run - --dry-run --update --ref=main; expect_ok "a local update dry-run with a ref"
+local_run - --ref=main
+refused_ref "a local ref without --update" "needs --update"
+local_run - --dry-run --ref=main
+refused_ref "a local dry-run ref without --update" "needs --update"
+local_run - --statusline-only --ref=main
+refused_ref "a local status line ref without --update" "needs --update"
+local_run B_AGENTIC_REF=main
+refused_ref "a local B_AGENTIC_REF without --update" "needs --update"
+local_run - --uninstall --ref=main
+refused_ref "a ref with --uninstall" "no effect with --uninstall"
+local_run - --uninstall --update
+refused_ref "--update with --uninstall" "--update has no effect with --uninstall"
+local_run - --dry-run --update --ref=main
+expect_ok "a local update dry-run with a ref"
 grep -Fq "would update the source checkout: $localsrc to main" <<<"$out" || fail "a local update dry-run must name the ref: $out"
 [ "$local_head" = "$(git -C "$localsrc" rev-parse HEAD)" ] || fail "a refused or dry run moved the checkout"
 rm -rf "$localsrc/.git"
-local_run - --ref=main; refused_ref "a ref in a source without .git" "needs a git checkout"
-local_run - --update; refused_ref "--update in a source without .git" "--update needs a git checkout"
-local_run - --dry-run; expect_ok "a plain dry-run from a source without .git"
+local_run - --ref=main
+refused_ref "a ref in a source without .git" "needs a git checkout"
+local_run - --update
+refused_ref "--update in a source without .git" "--update needs a git checkout"
+local_run - --dry-run
+expect_ok "a plain dry-run from a source without .git"
 # Live ref installs: the tag lives on a side branch and changes one managed skill, so the
 # installed content, not only the checkout commit, shows that the requested ref was synced.
 clone_branch=$(git -C "$clone" symbolic-ref --short HEAD)
@@ -1200,17 +1380,21 @@ rm -f "$work/git-called"
 # Without a ref or --update an empty destination is still cloned into, as before.
 livehome=$(fresh_home bootstrap-empty)
 clone="$work/empty-dest"
-piped "$livehome"; expect_ok "a plain piped install into an empty destination"
+piped "$livehome"
+expect_ok "a plain piped install into an empty destination"
 clone=$keep_clone
 # Piped: a ref alone is applied to the existing clone, and a plain uninstall still works although
 # the run turns the update setting on by itself.
 grep -Fq probe-ref-marker "$home/.claude/skills/b-plan/SKILL.md" 2>/dev/null && fail "the marker was installed before the ref was asked for"
 piped "$home" --ref=probe-ref
 synced_ref "a piped existing clone with a ref" "$clone" "$home"
-piped "$home" --uninstall --ref=probe-ref; expect_refused "piped uninstall with a ref"
-piped "$home" --uninstall --update; expect_refused "piped uninstall with --update"
+piped "$home" --uninstall --ref=probe-ref
+expect_refused "piped uninstall with a ref"
+piped "$home" --uninstall --update
+expect_refused "piped uninstall with --update"
 [ -f "$home/.claude/skills/b-plan/SKILL.md" ] || fail "a refused piped uninstall removed files"
-piped "$home" --uninstall; expect_ok "plain piped uninstall"
+piped "$home" --uninstall
+expect_ok "plain piped uninstall"
 [ ! -e "$home/.claude/skills/b-plan/SKILL.md" ] || fail "a plain piped uninstall left files"
 # The later cases update this clone again, which needs it back on its branch.
 git -C "$clone" checkout -q "$clone_branch"
@@ -1245,7 +1429,6 @@ out=$(cat "$root/install.sh" | env -u CLAUDE_CONFIG_DIR HOME="$home" B_AGENTIC_R
 [ "$pi_before" = "$(tree "$home/.pi")" ] || fail "a refused update touched the Pi tree"
 echo "install probe passed: bootstrap-git"
 
-
 # --- optional components: flags, persistence, removal, legacy inference ------------------------------------
 opt_state() { jq -c '.optional_components' "$1/.claude/b-agentic/install.json"; }
 # opt_present <home> <id>: skill (when the component has one), routing line, rules, and server of one component are all installed.
@@ -1255,7 +1438,7 @@ opt_present() {
   server=$(jq -r --arg i "$2" '.optional_components[$i].mcp_servers[0]' "$root/skills/registry.yaml")
   { [ -z "$skill" ] || { [ -f "$dir/skills/$skill/SKILL.md" ] && grep -Fq "\`$skill\`" "$dir/CLAUDE.md"; }; } \
     && { ! jq -e --arg s "$server" '.mcpServers | has($s)' "$root/claude/configs/mcp.base.json" >/dev/null \
-         || [ "$(jq -r --arg s "$server" '.mcpServers | has($s)' "$1/.claude.json")" = true ]; } \
+      || [ "$(jq -r --arg s "$server" '.mcpServers | has($s)' "$1/.claude.json")" = true ]; } \
     && jq -e --arg p "mcp__${server}__" '[.permissions.allow[] | select(startswith($p))] | length > 0' "$dir/settings.json" >/dev/null
 }
 # opt_absent <home> <id>: none of the four (or the three, for a component without a skill) is installed.
@@ -1268,84 +1451,106 @@ opt_absent() {
     && ! jq -e --arg p "mcp__${server}__" '[.permissions.allow[] | select(startswith($p))] | length > 0' "$dir/settings.json" >/dev/null
 }
 home=$(fresh_home optional)
-run "$home" -y; expect_ok "default install"
+run "$home" -y
+expect_ok "default install"
 for id in datagrip tablepro excalidraw drawio notion; do opt_absent "$home" "$id" || fail "$id must be absent by default"; done
-run "$home" -y --with=excalidraw,drawio; expect_ok "select two components"
+run "$home" -y --with=excalidraw,drawio
+expect_ok "select two components"
 { opt_present "$home" excalidraw && opt_present "$home" drawio; } || fail "selected components must be installed"
 opt_absent "$home" datagrip || fail "unselected components must stay absent"
 home_one=$(fresh_home optional-one)
-run "$home_one" -y --with=drawio; expect_ok "select one component"
+run "$home_one" -y --with=drawio
+expect_ok "select one component"
 { opt_present "$home_one" drawio && opt_absent "$home_one" excalidraw && opt_absent "$home_one" datagrip; } || fail "an unselected component that ships an MCP server must stay absent"
-run "$home" -y; expect_ok "plain re-run keeps the recorded choice"
+run "$home" -y
+expect_ok "plain re-run keeps the recorded choice"
 { opt_present "$home" excalidraw && opt_present "$home" drawio; } || fail "a plain re-run must not drop components"
 [ "$(opt_state "$home")" = '{"datagrip":false,"tablepro":false,"excalidraw":true,"drawio":true,"notion":false}' ] || fail "selection not persisted"
 before=$(tree "$home")
-run "$home" -y; expect_ok "idempotent re-run"
+run "$home" -y
+expect_ok "idempotent re-run"
 [ "$before" = "$(tree "$home")" ] || fail "re-run changed files"
-run "$home" --dry-run --with=datagrip; expect_ok "dry-run"
+run "$home" --dry-run --with=datagrip
+expect_ok "dry-run"
 [ "$before" = "$(tree "$home")" ] || fail "dry-run changed files"
-run "$home" -y --without=excalidraw; expect_ok "deselect excalidraw"
+run "$home" -y --without=excalidraw
+expect_ok "deselect excalidraw"
 { opt_absent "$home" excalidraw && opt_present "$home" drawio; } || fail "deselecting must remove only that component"
 # A modified skill and an edited server survive deselection (the server with a warning).
 printf 'mine\n' >>"$home/.claude/skills/b-drawio/SKILL.md"
 jq '.mcpServers.drawio.args += ["--mine"]' "$home/.claude.json" >"$work/edited.json"
 cp "$work/edited.json" "$home/.claude.json"
-run "$home" -y --without=drawio; expect_ok "deselect an edited component"
+run "$home" -y --without=drawio
+expect_ok "deselect an edited component"
 [ -f "$home/.claude/skills/b-drawio/SKILL.md" ] || fail "an edited skill must be kept"
 [ "$(jq -r '.mcpServers | has("drawio")' "$home/.claude.json")" = true ] || fail "an edited server must be kept"
 grep -Fq "although its optional component is not selected" <<<"$err" || fail "a kept edited server must warn: $err"
 if grep -Fq "\`b-drawio\`" "$home/.claude/CLAUDE.md"; then fail "the routing line must go even when the skill is kept"; fi
 # Invalid combinations refuse without changing anything.
 before=$(tree "$home")
-run "$home" -y --with=nope; expect_refused "unknown id"
-run "$home" -y --with=drawio --without=drawio; expect_refused "same id in both flags"
-run "$home" --uninstall --with=drawio; expect_refused "flag with uninstall"
+run "$home" -y --with=nope
+expect_refused "unknown id"
+run "$home" -y --with=drawio --without=drawio
+expect_refused "same id in both flags"
+run "$home" --uninstall --with=drawio
+expect_refused "flag with uninstall"
 [ "$before" = "$(tree "$home")" ] || fail "refusals changed files"
 # A manifest that predates the choice is inferred from what it owns.
 home=$(fresh_home optional-legacy)
-run "$home" -y --with=datagrip,excalidraw,drawio; expect_ok "full install"
+run "$home" -y --with=datagrip,excalidraw,drawio
+expect_ok "full install"
 jq 'del(.optional_components)' "$home/.claude/b-agentic/install.json" >"$work/legacy-manifest.json"
 cp "$work/legacy-manifest.json" "$home/.claude/b-agentic/install.json"
-run "$home" -y; expect_ok "upgrade a manifest without a recorded choice"
+run "$home" -y
+expect_ok "upgrade a manifest without a recorded choice"
 for id in datagrip excalidraw drawio; do opt_present "$home" "$id" || fail "$id must be kept for an existing install"; done
 opt_absent "$home" notion || fail "a component the manifest never owned must stay absent"
 [ "$(opt_state "$home")" = '{"datagrip":true,"tablepro":false,"excalidraw":true,"drawio":true,"notion":false}' ] || fail "inferred selection must be recorded"
 # Notion shipped in every install before it became optional, so an install that owns it keeps it when
 # its recorded choice has no notion key, and only an explicit --without removes it.
 home=$(fresh_home optional-notion-upgrade)
-run "$home" -y --with=notion; expect_ok "select notion"
+run "$home" -y --with=notion
+expect_ok "select notion"
 opt_present "$home" notion || fail "--with=notion must install the server and its allow rules"
 [ "$(jq -c '.mcpServers.notion' "$home/.claude.json")" = "$(jq -c '.mcpServers.notion' "$root/claude/configs/mcp.base.json")" ] || fail "the notion entry must equal the managed entry"
 jq 'del(.optional_components.notion)' "$home/.claude/b-agentic/install.json" >"$work/notion-manifest.json"
 cp "$work/notion-manifest.json" "$home/.claude/b-agentic/install.json"
-run "$home" -y; expect_ok "upgrade a recorded choice without a notion key"
+run "$home" -y
+expect_ok "upgrade a recorded choice without a notion key"
 opt_present "$home" notion || fail "an install that owns notion must keep it when the recorded choice lacks the key"
 [ "$(jq -r '.notion' <<<"$(opt_state "$home")")" = true ] || fail "the kept notion selection must be recorded as true"
-run "$home" -y --without=notion; expect_ok "deselect notion"
+run "$home" -y --without=notion
+expect_ok "deselect notion"
 opt_absent "$home" notion || fail "--without=notion must remove an owned unmodified entry and its allow rules"
 [ "$(jq -r '.permissions.ask | index("mcp__notion__notion-calendar-list-events") != null' "$home/.claude/settings.json")" = true ] || fail "notion ask rules must stay after deselecting"
-run "$home" -y --with=notion; expect_ok "select notion again"
+run "$home" -y --with=notion
+expect_ok "select notion again"
 jq '.mcpServers.notion.mine = true' "$home/.claude.json" >"$work/notion-edited.json"
 cp "$work/notion-edited.json" "$home/.claude.json"
-run "$home" -y --without=notion; expect_ok "deselect an edited notion entry"
+run "$home" -y --without=notion
+expect_ok "deselect an edited notion entry"
 [ "$(jq -r '.mcpServers | has("notion")' "$home/.claude.json")" = true ] || fail "an edited notion entry must be kept"
 grep -Fq "although its optional component is not selected" <<<"$err" || fail "a kept edited notion entry must warn: $err"
 home=$(fresh_home optional-notion-user)
-run "$home" -y; expect_ok "default install before a user adds notion"
+run "$home" -y
+expect_ok "default install before a user adds notion"
 jq '.mcpServers.notion = {"type":"http","url":"https://example.invalid/notion"}' "$home/.claude.json" >"$work/notion-user.json"
 cp "$work/notion-user.json" "$home/.claude.json"
-run "$home" -y; expect_ok "re-run with a user-owned notion entry"
+run "$home" -y
+expect_ok "re-run with a user-owned notion entry"
 [ "$(jq -c '.mcpServers.notion' "$home/.claude.json")" = '{"type":"http","url":"https://example.invalid/notion"}' ] || fail "a user-owned notion entry must be left untouched"
 # The doctor accepts a selection that leaves components out, and flags a missing selected one.
 home=$(fresh_home optional-doctor)
-run "$home" -y --with=drawio; expect_ok "doctor install"
+run "$home" -y --with=drawio
+expect_ok "doctor install"
 python3 "$root/tooling/validate/skill_doctor.py" --home "$home" >"$work/doctor.txt" || fail "skill doctor must pass for a partial selection: $(cat "$work/doctor.txt")"
 rm -rf "$home/.claude/skills/b-drawio"
 if python3 "$root/tooling/validate/skill_doctor.py" --home "$home" >"$work/doctor.txt"; then fail "skill doctor must flag a missing selected skill"; fi
 # The doctor flags what makes a skill's helper call fail with exit 126 or 127: a wrapper that is missing, not
 # executable, or execs a bun that is gone, and a missing b_run.py or artifacts.yaml. A fresh install passes.
 home=$(fresh_home doctor-wrappers)
-run "$home" -y; expect_ok "doctor wrapper install"
+run "$home" -y
+expect_ok "doctor wrapper install"
 doctor_bin="$home/.claude/b-agentic/bin"
 doctor_flags() {
   local what=$1 expected=$2 status=0
@@ -1379,7 +1584,8 @@ mv "$work/artifacts.yaml.saved" "$home/.claude/b-agentic/references/artifacts.ya
 python3 "$root/tooling/validate/skill_doctor.py" --home "$home" >"$work/doctor.txt" || fail "skill doctor must pass again once every file is restored: $(cat "$work/doctor.txt")"
 # The doctors: an unselected server is optional, a selected-but-missing one is not, and a kept modified skill is not "extra".
 home=$(fresh_home optional-doctors)
-run "$home" -y --with=drawio; expect_ok "doctor install"
+run "$home" -y --with=drawio
+expect_ok "doctor install"
 mcp=$(python3 "$root/tooling/validate/mcp_doctor.py" --home "$home" --allow-degraded)
 grep -Fq 'excalidraw: not installed: optional' <<<"$mcp" || fail "an unselected server must be optional: $mcp"
 grep -Fq 'notion: not installed: optional' <<<"$mcp" || fail "an unselected notion must be optional: $mcp"
@@ -1388,15 +1594,18 @@ cp "$work/no-drawio.json" "$home/.claude.json"
 mcp=$(python3 "$root/tooling/validate/mcp_doctor.py" --home "$home" --allow-degraded)
 grep -Fq 'drawio: missing:' <<<"$mcp" || fail "a selected but missing server must be reported missing: $mcp"
 home=$(fresh_home optional-kept-skill)
-run "$home" -y --with=drawio; expect_ok "kept-skill install"
+run "$home" -y --with=drawio
+expect_ok "kept-skill install"
 printf 'mine\n' >>"$home/.claude/skills/b-drawio/SKILL.md"
-run "$home" -y --without=drawio; expect_ok "deselect a modified skill"
+run "$home" -y --without=drawio
+expect_ok "deselect a modified skill"
 python3 "$root/tooling/validate/skill_doctor.py" --home "$home" >"$work/doctor.txt" || fail "a kept modified skill must not fail the doctor: $(cat "$work/doctor.txt")"
 # TablePro: the managed entry and exactly the metadata allow rules, only when selected.
 tablepro_allow() { jq -c '[.permissions.allow[] | select(startswith("mcp__tablepro__")) | sub("^mcp__tablepro__"; "")] | sort' "$1/.claude/settings.json"; }
 tablepro_metadata='["describe_table","get_table_ddl","list_connections","list_databases","list_schemas","list_tables"]'
 home=$(fresh_home optional-tablepro)
-run "$home" -y --with=tablepro; expect_ok "select tablepro"
+run "$home" -y --with=tablepro
+expect_ok "select tablepro"
 opt_present "$home" tablepro || fail "--with=tablepro must install the skill, routing line, server, and allow rules"
 [ "$(jq -cS '.mcpServers.tablepro' "$home/.claude.json")" = "$(jq -cS '.mcpServers.tablepro' "$root/claude/configs/mcp.base.json")" ] || fail "the tablepro entry must equal the managed entry"
 [ "$(tablepro_allow "$home")" = "$tablepro_metadata" ] || fail "exactly the tablepro metadata tools may be allowed: $(tablepro_allow "$home")"
@@ -1419,11 +1628,13 @@ if grep -Fq 'synthetic-literal' <<<"$mcp"; then fail "the doctor must not print 
 home=$(fresh_home optional-tablepro-user)
 user_entry='{"type":"http","url":"http://127.0.0.1:23508/mcp","headers":{"Authorization":"Bearer synthetic-user"}}'
 printf '{"mcpServers":{"tablepro":%s}}\n' "$user_entry" >"$home/.claude.json"
-run "$home" -y --with=tablepro; expect_ok "select tablepro over a user entry"
+run "$home" -y --with=tablepro
+expect_ok "select tablepro over a user entry"
 grep -Fq "kept your existing MCP server 'tablepro'" <<<"$err" || fail "a kept user tablepro entry must warn: $err"
 opt_present "$home" tablepro || fail "the skill and allow rules must install beside a user tablepro entry"
 [ "$(jq -c '.mcpServers.tablepro' "$home/.claude.json")" = "$user_entry" ] || fail "the user's tablepro entry changed"
-run "$home" -y --without=tablepro; expect_ok "deselect tablepro"
+run "$home" -y --without=tablepro
+expect_ok "deselect tablepro"
 [ "$(jq -c '.mcpServers.tablepro' "$home/.claude.json")" = "$user_entry" ] || fail "deselecting changed the user's tablepro entry"
 [ ! -e "$home/.claude/skills/b-tablepro" ] || fail "deselecting must remove the unmodified b-tablepro skill"
 if grep -Fq "\`b-tablepro\`" "$home/.claude/CLAUDE.md"; then fail "deselecting must remove the b-tablepro routing line"; fi
@@ -1431,9 +1642,11 @@ if grep -Fq "\`b-tablepro\`" "$home/.claude/CLAUDE.md"; then fail "deselecting m
 [ "$(jq -r '.permissions.ask | index("mcp__tablepro__execute_query") != null' "$home/.claude/settings.json")" = true ] || fail "tablepro ask rules must stay after deselecting"
 # The two database skills point at each other only when both are installed.
 home=$(fresh_home optional-databases)
-run "$home" -y --with=datagrip; expect_ok "only datagrip"
+run "$home" -y --with=datagrip
+expect_ok "only datagrip"
 if grep -Fq 'b-tablepro' "$home/.claude/skills/b-datagrip/SKILL.md"; then fail "b-datagrip must drop its tablepro reference when tablepro is absent"; fi
-run "$home" -y --with=tablepro; expect_ok "add tablepro"
+run "$home" -y --with=tablepro
+expect_ok "add tablepro"
 for skill in b-datagrip b-tablepro; do
   cmp -s "$root/skills/$skill/SKILL.md" "$home/.claude/skills/$skill/SKILL.md" || fail "with both database components $skill must keep its generated bytes"
 done
@@ -1441,16 +1654,20 @@ echo "install probe passed: optional-components"
 
 # Skills never point at an optional sibling that is not installed; a full install keeps the source bytes.
 home=$(fresh_home optional-siblings)
-run "$home" -y; expect_ok "default install"
+run "$home" -y
+expect_ok "default install"
 for installed in "$home"/.claude/skills/*/SKILL.md; do
   if grep -Eq '\*\*b-(datagrip|tablepro|excalidraw|drawio)\*\*' "$installed"; then fail "a default install must not reference an uninstalled optional skill: $installed"; fi
 done
-run "$home" -y --with=drawio; expect_ok "only drawio"
+run "$home" -y --with=drawio
+expect_ok "only drawio"
 if grep -Eq '\*\*b-excalidraw\*\*|requires: b-excalidraw' "$home/.claude/skills/b-drawio/SKILL.md"; then fail "b-drawio must drop its excalidraw reference when excalidraw is absent"; fi
 python3 "$root/tooling/validate/skill_doctor.py" --home "$home" >"$work/doctor.txt" || fail "skill doctor must pass for the filtered skill: $(cat "$work/doctor.txt")"
-run "$home" -y --with=drawio,excalidraw; expect_ok "drawio and excalidraw"
+run "$home" -y --with=drawio,excalidraw
+expect_ok "drawio and excalidraw"
 cmp -s "$root/skills/b-drawio/SKILL.md" "$home/.claude/skills/b-drawio/SKILL.md" || fail "a full install must keep the generated b-drawio skill byte for byte"
-run "$home" -y --without=excalidraw; expect_ok "deselect excalidraw"
+run "$home" -y --without=excalidraw
+expect_ok "deselect excalidraw"
 if grep -Fq '**b-excalidraw**' "$home/.claude/skills/b-drawio/SKILL.md"; then fail "deselecting must rewrite the sibling reference away"; fi
 backed_up=0
 for backup in "$home"/.claude/b-agentic/backups/*/*__skills__b-drawio__SKILL.md; do
@@ -1458,7 +1675,8 @@ for backup in "$home"/.claude/b-agentic/backups/*/*__skills__b-drawio__SKILL.md;
 done
 [ "$backed_up" = 1 ] || fail "deselecting must back up the full b-drawio skill before rewriting it"
 before=$(tree "$home")
-run "$home" -y; expect_ok "re-run after deselect"
+run "$home" -y
+expect_ok "re-run after deselect"
 [ "$before" = "$(tree "$home")" ] || fail "a plain re-run after deselect must change nothing"
 # A marker naming a skill that is not optional is refused before anything is written.
 home=$(fresh_home optional-bad-marker)
@@ -1466,7 +1684,8 @@ src_bad="$work/src-bad-marker"
 copy_source "$src_bad"
 printf '\nbad <!-- requires: b-plan -->\n' >>"$src_bad/skills/b-drawio/SKILL.md"
 before=$(tree "$home")
-run_from "$home" "$src_bad" -y --with=drawio; expect_refused "a marker naming a non-optional skill"
+run_from "$home" "$src_bad" -y --with=drawio
+expect_refused "a marker naming a non-optional skill"
 grep -Fq 'skill marker names a skill that is not optional: b-plan' <<<"$err$out" || fail "the refusal must name the bad marker: $err $out"
 [ "$before" = "$(tree "$home")" ] || fail "a refused marker must not write anything"
 echo "install probe passed: sibling-references"
@@ -1476,9 +1695,11 @@ home=$(fresh_home statusline-only)
 pi_before=$(tree "$home/.pi")
 mkdir -p "$home/.claude"
 printf '{"theme":"dark"}\n' >"$home/.claude/settings.json"
-run "$home" -y --statusline-only --dry-run; expect_ok "status line dry-run"
+run "$home" -y --statusline-only --dry-run
+expect_ok "status line dry-run"
 [ ! -e "$home/.claude/b-agentic" ] || fail "a status-line dry-run must write nothing"
-run "$home" -y --statusline-only; expect_ok "status line only install"
+run "$home" -y --statusline-only
+expect_ok "status line only install"
 claude="$home/.claude"
 [ -f "$claude/b-agentic/bin/b-statusline.mjs" ] || fail "the status line script must be installed"
 cmp -s "$root/claude/bin/b-statusline.mjs" "$claude/b-agentic/bin/b-statusline.mjs" || fail "status line script differs from source"
@@ -1490,43 +1711,56 @@ cmp -s "$root/claude/bin/b-statusline.mjs" "$claude/b-agentic/bin/b-statusline.m
 [ "$(find "$claude/b-agentic" -type f -not -path '*/backups/*' | wc -l | tr -d ' ')" = 2 ] || fail "only the script and the manifest may be installed: $(find "$claude/b-agentic" -type f)"
 [ "$(jq -r '.scope' "$claude/b-agentic/install.json")" = statusline ] || fail "the manifest must record the status-line scope"
 before=$(tree "$home")
-run "$home" -y --statusline-only; expect_ok "status line re-run"
+run "$home" -y --statusline-only
+expect_ok "status line re-run"
 [ "$before" = "$(tree "$home")" ] || fail "a status-line re-run must change nothing"
 # Flags that make no sense with it are refused.
-run "$home" -y --statusline-only --with=drawio; expect_refused "--statusline-only with --with"
-run "$home" -y --statusline-only --uninstall; expect_refused "--statusline-only with --uninstall"
+run "$home" -y --statusline-only --with=drawio
+expect_refused "--statusline-only with --with"
+run "$home" -y --statusline-only --uninstall
+expect_refused "--statusline-only with --uninstall"
 # install.sh accepts --runtime=claude (a no-op); every other runtime and --migrate-legacy stay refused (ADR-020).
-run "$home" -y --statusline-only --dry-run --runtime=claude; expect_ok "--runtime=claude is accepted"
+run "$home" -y --statusline-only --dry-run --runtime=claude
+expect_ok "--runtime=claude is accepted"
 for runtime in opencode both codex; do
-  run "$home" -y --dry-run --runtime=$runtime; expect_refused "--runtime=$runtime"
+  run "$home" -y --dry-run --runtime=$runtime
+  expect_refused "--runtime=$runtime"
   grep -Fq 'ADR-020' <<<"$err$out" || fail "the --runtime=$runtime refusal must point to ADR-020: $err $out"
 done
-run "$home" -y --dry-run --migrate-legacy; expect_refused "--migrate-legacy is no longer accepted"
+run "$home" -y --dry-run --migrate-legacy
+expect_refused "--migrate-legacy is no longer accepted"
 # A plain uninstall removes exactly what it installed and restores the user's settings.
-run "$home" --uninstall; expect_ok "status line uninstall"
+run "$home" --uninstall
+expect_ok "status line uninstall"
 [ ! -e "$claude/b-agentic/bin" ] || fail "the status line script must be removed"
 [ "$(jq -c . "$claude/settings.json")" = '{"theme":"dark"}' ] || fail "uninstall must leave only the user's settings: $(cat "$claude/settings.json")"
 [ "$pi_before" = "$(tree "$home/.pi")" ] || fail "status line install changed the Pi tree"
 # A user-owned status line is kept, with a warning.
 printf '{"statusLine":{"type":"command","command":"mine"}}\n' >"$claude/settings.json"
-run "$home" -y --statusline-only; expect_ok "status line over a user-owned one"
+run "$home" -y --statusline-only
+expect_ok "status line over a user-owned one"
 [ "$(jq -r '.statusLine.command' "$claude/settings.json")" = mine ] || fail "a user-owned status line must be kept"
 grep -Fq 'already sets a status line' <<<"$err" || fail "the kept status line must be reported: $err"
-run "$home" --uninstall; expect_ok "uninstall beside a user-owned status line"
+run "$home" --uninstall
+expect_ok "uninstall beside a user-owned status line"
 [ "$(jq -r '.statusLine.command' "$claude/settings.json")" = mine ] || fail "uninstall must keep the user's status line"
 # A full install upgrades a status-line-only one in place; the reverse is refused.
 home=$(fresh_home statusline-upgrade)
-run "$home" -y --statusline-only; expect_ok "status line before full install"
-run "$home" -y; expect_ok "full install over a status-line-only one"
+run "$home" -y --statusline-only
+expect_ok "status line before full install"
+run "$home" -y
+expect_ok "full install over a status-line-only one"
 [ "$(jq -r 'has("scope")' "$home/.claude/b-agentic/install.json")" = false ] || fail "a full install must drop the status-line scope"
 [ "$(jq -r '.settings.statusLine | length' "$home/.claude/b-agentic/install.json")" = 1 ] || fail "the status line must stay owned after the upgrade"
 before=$(tree "$home")
-run "$home" -y --statusline-only; expect_refused "status line only over a full install"
+run "$home" -y --statusline-only
+expect_refused "status line only over a full install"
 grep -Fq 'records a full b-agentic install' <<<"$err" || fail "the refusal must explain: $err"
 [ "$before" = "$(tree "$home")" ] || fail "a refused status-line-only run must write nothing"
 # The scope guard also holds on every re-read of the manifest (the one after a confirmation prompt): a full
 # install that lands while a status-line-only run is waiting must be refused, not planned as retired files.
-guard_out=$(HOME="$home" PYTHONDONTWRITEBYTECODE=1 python3 - "$root" <<'PY' 2>&1
+guard_out=$(
+  HOME="$home" PYTHONDONTWRITEBYTECODE=1 python3 - "$root" <<'PY' 2>&1
 import sys
 sys.path.insert(0, sys.argv[1] + "/tooling/install")
 import claude_install as ci
@@ -1540,7 +1774,8 @@ else:
 PY
 ) || fail "scope guard probe crashed: $guard_out"
 grep -Fq 'refused: ' <<<"$guard_out" || fail "validate_destinations must refuse a full manifest in status-line-only mode: $guard_out"
-run "$home" --uninstall; expect_ok "full uninstall after upgrade"
+run "$home" --uninstall
+expect_ok "full uninstall after upgrade"
 [ "$(jq -c . "$home/.claude/settings.json")" = '{}' ] || fail "full uninstall must remove the status line too: $(cat "$home/.claude/settings.json")"
 echo "install probe passed: statusline-only"
 
@@ -1803,12 +2038,15 @@ vbin="$work/vbin-accept"
 curl_log="$work/curl-accept.log"
 rtk_log="$work/rtk-accept.log"
 trace_log="$work/trace-accept.log"
-: >"$curl_log"; : >"$rtk_log"; : >"$trace_log"
+: >"$curl_log"
+: >"$rtk_log"
+: >"$trace_log"
 # shellcheck disable=SC2016
 manifest_check='!test -f "$HOME/.claude/b-agentic/install.json"'
 tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_BIN_TARGET="$vbin" PROBE_RTK_LOG="$rtk_log" PROBE_TRACE_LOG="$trace_log" \
   tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y "$manifest_check" y y y y)
-expected_trace=$(cat <<'TRACE'
+expected_trace=$(
+  cat <<'TRACE'
 curl -fsSL https://claude.ai/install.sh
 curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh
 curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh
@@ -1824,7 +2062,8 @@ grep -Fq '.local/bin' <<<"$tui_out" || fail "AC-1 must warn to add ~/.local/bin 
 home=$(fresh_home vendor-decline)
 curl_log="$work/curl-decline.log"
 rtk_log="$work/rtk-decline.log"
-: >"$curl_log"; : >"$rtk_log"
+: >"$curl_log"
+: >"$rtk_log"
 tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_BIN_TARGET="$work/vbin-decline" PROBE_RTK_LOG="$rtk_log" \
   tui_run_path "$home" "$curl_bin:$novendor" "$piped_install" "" y n "" n)
 [ ! -s "$curl_log" ] || fail "AC-2 declining must not call curl: $(cat "$curl_log")"
@@ -1903,7 +2142,8 @@ home=$(fresh_home vendor-fail)
 vbin="$work/vbin-fail"
 curl_log="$work/curl-fail.log"
 rtk_log="$work/rtk-fail.log"
-: >"$curl_log"; : >"$rtk_log"
+: >"$curl_log"
+: >"$rtk_log"
 tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_CURL_FAIL_URL="rtk-ai/rtk" PROBE_BIN_TARGET="$vbin" PROBE_RTK_LOG="$rtk_log" \
   tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y y y y)
 grep -Fq 'rtk install exited with status 22' <<<"$tui_out" || fail "AC-8 failure warning missing: $tui_out"
@@ -1915,7 +2155,8 @@ home=$(fresh_home vendor-rtk-utf8)
 vbin="$work/vbin-rtk-utf8"
 curl_log="$work/curl-utf8.log"
 rtk_log="$work/rtk-utf8.log"
-: >"$curl_log"; : >"$rtk_log"
+: >"$curl_log"
+: >"$rtk_log"
 tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_BIN_TARGET="$vbin" PROBE_RTK_LOG="$rtk_log" PROBE_RTK_BAD_UTF8=1 \
   tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y y y y n)
 [ -f "$home/.claude/b-agentic/install.json" ] || fail "R2-3 utf8 manifest missing"
@@ -1934,7 +2175,8 @@ cat >"$home/.local/bin/rtk" <<'SH'
 exit 0
 SH
 chmod +x "$home/.local/bin/rtk"
-tui_out=$(PYTHONPATH="$root/tooling/install" HOME="$home" PATH="$vbin:$novendor" python3 - <<'PY'
+tui_out=$(
+  PYTHONPATH="$root/tooling/install" HOME="$home" PATH="$vbin:$novendor" python3 - <<'PY'
 import io, vendor_tools
 class StubUi:
     interactive = True
@@ -1976,20 +2218,25 @@ cat >"$claude/settings.json" <<'JSON'
 {"hooks": {"PreToolUse": [{"matcher": "Read", "hooks": [{"type": "command", "command": "echo mine"}]}]}}
 JSON
 before=$(tree "$home")
-runpath "$home" "$nobun_path" -y; expect_refused "install without bun"
+runpath "$home" "$nobun_path" -y
+expect_refused "install without bun"
 grep -Fq 'bun is required' <<<"$err" || fail "the refusal must say bun is required: $err"
 [ "$before" = "$(tree "$home")" ] || fail "a refused install must write nothing"
-runpath "$home" "$nobun_path" --dry-run; expect_refused "dry-run without bun"
-runpath "$home" "$nobun_path" -y --statusline-only; expect_refused "status line only without bun"
+runpath "$home" "$nobun_path" --dry-run
+expect_refused "dry-run without bun"
+runpath "$home" "$nobun_path" -y --statusline-only
+expect_refused "status line only without bun"
 [ "$before" = "$(tree "$home")" ] || fail "a refused dry-run or status-line install must write nothing"
 
-runpath "$home" "$bun_dir:$nobun_path" -y; expect_ok "install with bun"
+runpath "$home" "$bun_dir:$nobun_path" -y
+expect_ok "install with bun"
 [ "$(hook_cmds "$home" | grep -c "^$real_bun $flags \"")" = 8 ] || fail "seven hooks and the status line must run the absolute bun path with the hardening flags: $(hook_cmds "$home")"
 if hook_cmds "$home" | grep -Eq '(^|[ ;])node( |$)'; then fail "no managed command may use node: $(hook_cmds "$home")"; fi
 [ "$(jq -r '[.hooks[][].hooks[]] | length' "$claude/settings.json")" = 8 ] || fail "managed hooks plus the user's own: $(jq -c .hooks "$claude/settings.json")"
 [ "$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Read") | .hooks[] | select(.command == "echo mine") | .command' "$claude/settings.json")" = "echo mine" ] || fail "the user's own hook must survive"
 before=$(tree "$home")
-runpath "$home" "$bun_dir:$nobun_path" -y; expect_ok "second bun install"
+runpath "$home" "$bun_dir:$nobun_path" -y
+expect_ok "second bun install"
 [ "$before" = "$(tree "$home")" ] || fail "a re-run changed files"
 
 # The installed guard runs with the hardening: a repository's bunfig.toml preload and .env are not loaded,
@@ -2001,7 +2248,8 @@ printf 'preload = ["./preload.ts"]\n' >"$trap_repo/bunfig.toml"
 printf 'await Bun.write("%s/PRELOAD-RAN", "x");\n' "$work" >"$trap_repo/preload.ts"
 printf 'B_AGENTIC_PROBE_ENV=loaded\n' >"$trap_repo/.env"
 secret='{"tool_name":"Read","tool_input":{"file_path":"/repo/.env"}}'
-rc=0; ( cd "$trap_repo" && printf '%s' "$secret" | HOME="$home" PATH="$nobun_path" sh -c "$guard_cmd" >/dev/null 2>&1 ) || rc=$?
+rc=0
+(cd "$trap_repo" && printf '%s' "$secret" | HOME="$home" PATH="$nobun_path" sh -c "$guard_cmd" >/dev/null 2>&1) || rc=$?
 [ "$rc" = 2 ] || fail "the installed guard must block a secret path (exit $rc)"
 [ ! -e "$work/PRELOAD-RAN" ] || fail "the guard ran the repository's bunfig.toml preload"
 # A positive control: plain bun run from the same directory does load the preload and the .env, and the hardening
@@ -2025,11 +2273,14 @@ for wrapper in b-state b-run b-snapshot; do
     grep -Fq "exec $real_bun $flags " "$claude/b-agentic/bin/$wrapper" || fail "$wrapper must exec the absolute bun with the hardening flags"
   fi
 done
-rc=0; ( cd "$trap_repo" && HOME="$home" PATH="$nobun_path" "$claude/b-agentic/bin/b-run" schema spec >/dev/null 2>&1 ) || rc=$?
+rc=0
+(cd "$trap_repo" && HOME="$home" PATH="$nobun_path" "$claude/b-agentic/bin/b-run" schema spec >/dev/null 2>&1) || rc=$?
 [ "$rc" = 0 ] || fail "b-run must run with no bun on PATH (exit $rc)"
-rc=0; ( cd "$trap_repo" && HOME="$home" PATH="$nobun_path" "$claude/b-agentic/bin/b-state" check >/dev/null 2>&1 ) || rc=$?
+rc=0
+(cd "$trap_repo" && HOME="$home" PATH="$nobun_path" "$claude/b-agentic/bin/b-state" check >/dev/null 2>&1) || rc=$?
 [ "$rc" = 3 ] || fail "b-state must run outside a worktree and refuse with exit 3 (exit $rc)"
-rc=0; ( cd "$trap_repo" && HOME="$home" PATH="$nobun_path" "$claude/b-agentic/bin/b-snapshot" >/dev/null 2>&1 ) || rc=$?
+rc=0
+(cd "$trap_repo" && HOME="$home" PATH="$nobun_path" "$claude/b-agentic/bin/b-snapshot" >/dev/null 2>&1) || rc=$?
 [ "$rc" = 2 ] || fail "b-snapshot must run outside a worktree and refuse with exit 2 (exit $rc)"
 [ ! -e "$work/PRELOAD-RAN" ] || fail "a wrapper ran the repository's bunfig.toml preload"
 
@@ -2043,23 +2294,28 @@ mkdir -p "$claude/b-agentic/bin"
 printf '#!/bin/sh\nexit 0\n' >"$claude/b-agentic/bin/b-state"
 chmod 700 "$claude/b-agentic/bin/b-state"
 before=$(tree "$home")
-runpath "$home" "$bun_dir:$nobun_path" -y; expect_refused "install over a conflicting wrapper"
+runpath "$home" "$bun_dir:$nobun_path" -y
+expect_refused "install over a conflicting wrapper"
 grep -Fq 'was not installed by b-agentic' <<<"$err" || fail "the refusal must say the wrapper is not ours: $err"
 [ "$before" = "$(tree "$home")" ] || fail "a refused wrapper collision must write nothing"
-runpath "$home" "$bun_dir:$nobun_path" -y --force; expect_ok "forced install over a conflicting wrapper"
+runpath "$home" "$bun_dir:$nobun_path" -y --force
+expect_ok "forced install over a conflicting wrapper"
 grep -Fq "exec $real_bun $flags " "$claude/b-agentic/bin/b-state" || fail "--force must replace the conflicting wrapper"
 rm "$claude/b-agentic/bin/b-state"
 ln -s /bin/true "$claude/b-agentic/bin/b-state"
-runpath "$home" "$bun_dir:$nobun_path" -y --force; expect_refused "install over a wrapper symlink"
+runpath "$home" "$bun_dir:$nobun_path" -y --force
+expect_refused "install over a wrapper symlink"
 grep -Fq 'not a regular file' <<<"$err" || fail "the refusal must say the wrapper is a link: $err"
 home=$(fresh_home wrapexec)
 claude="$home/.claude"
 mkdir -p "$claude/b-agentic/bin"
 cp "$work/b-state.good" "$claude/b-agentic/bin/b-state"
 chmod 600 "$claude/b-agentic/bin/b-state"
-runpath "$home" "$bun_dir:$nobun_path" -y; expect_refused "install over an identical wrapper without the exec bit"
+runpath "$home" "$bun_dir:$nobun_path" -y
+expect_refused "install over an identical wrapper without the exec bit"
 grep -Fq 'is not executable' <<<"$err" || fail "the refusal must say the wrapper is not executable: $err"
-runpath "$home" "$bun_dir:$nobun_path" -y --force; expect_ok "forced install over an identical non-executable wrapper"
+runpath "$home" "$bun_dir:$nobun_path" -y --force
+expect_ok "forced install over an identical non-executable wrapper"
 [ -x "$claude/b-agentic/bin/b-state" ] || fail "--force must repair the exec bit of an identical wrapper"
 
 # A bun installed through a symlink keeps working after an upgrade swaps its target, and with no bun left the
@@ -2068,13 +2324,16 @@ mkdir -p "$work/linkbin"
 ln -s "$real_bun" "$work/linkbin/bun"
 home=$(fresh_home bunlink)
 claude="$home/.claude"
-runpath "$home" "$work/linkbin:$nobun_path" -y; expect_ok "install with a symlinked bun"
+runpath "$home" "$work/linkbin:$nobun_path" -y
+expect_ok "install with a symlinked bun"
 hook_cmds "$home" | grep -Fq "$work/linkbin/bun $flags " || fail "the symlink path must be kept, not resolved: $(hook_cmds "$home")"
 guard_cmd=$(jq -r '.hooks.PreToolUse[] | select(.matcher | test("Read")) | .hooks[] | select(.command | contains("b-path-guard.mjs")) | .command' "$claude/settings.json")
 rm "$work/linkbin/bun"
-rc=0; printf '%s' "$secret" | HOME="$home" PATH="$nobun_path" sh -c "$guard_cmd" >/dev/null 2>&1 || rc=$?
+rc=0
+printf '%s' "$secret" | HOME="$home" PATH="$nobun_path" sh -c "$guard_cmd" >/dev/null 2>&1 || rc=$?
 [ "$rc" = 127 ] || [ "$rc" = 126 ] || fail "with bun gone the guard command must fail, not fall back (exit $rc)"
-runpath "$home" "$nobun_path" -y --uninstall; expect_ok "uninstall without bun"
+runpath "$home" "$nobun_path" -y --uninstall
+expect_ok "uninstall without bun"
 [ "$(jq -c . "$claude/settings.json")" = '{}' ] || fail "an uninstall without bun must still remove the managed entries: $(cat "$claude/settings.json")"
 [ ! -e "$claude/b-agentic/bin/b-state" ] || fail "an uninstall must remove the short wrappers"
 [ ! -e "$claude/b-agentic/bin/b-lim" ] || fail "an uninstall must remove b-lim"
@@ -2088,14 +2347,16 @@ for old_form in plain adr017; do
   cat >"$claude/settings.json" <<'JSON'
 {"hooks": {"PreToolUse": [{"matcher": "Read", "hooks": [{"type": "command", "command": "echo mine"}]}]}}
 JSON
-  runpath "$home" "$bun_dir:$nobun_path" -y; expect_ok "install before the swap ($old_form)"
+  runpath "$home" "$bun_dir:$nobun_path" -y
+  expect_ok "install before the swap ($old_form)"
   # Rewrite the installed settings and the manifest the way the old installer would have written them.
   # shellcheck disable=SC2016 # jq program text, not shell expansion.
   rewrite='def old: sub("^[^ ]+ --no-env-file --config=/dev/null "; "node ") | if $form == "adr017" then "if [ -x \u0027/old/bun\u0027 ]; then exec \u0027/old/bun\u0027 " + (. | sub("^node "; "")) + "; else exec node " + (. | sub("^node "; "")) + "; fi" else . end;'
   jq --arg form "$old_form" "$rewrite"' (.hooks[][].hooks[] | select(.command | test("b-agentic")) | .command) |= old | (if .statusLine then .statusLine.command |= old else . end)' "$claude/settings.json" >"$work/settings.new" && cp "$work/settings.new" "$claude/settings.json"
   jq --arg form "$old_form" "$rewrite"' (.settings.hooks[].hook.command) |= old | (.settings.statusLine[].command) |= old' "$claude/b-agentic/install.json" >"$work/install.new" && cp "$work/install.new" "$claude/b-agentic/install.json"
   hook_cmds "$home" | grep -Fq "$real_bun" && fail "the rewrite to the old form did not take ($old_form)"
-  runpath "$home" "$bun_dir:$nobun_path" -y; expect_ok "install over the old form ($old_form)"
+  runpath "$home" "$bun_dir:$nobun_path" -y
+  expect_ok "install over the old form ($old_form)"
   [ "$(hook_cmds "$home" | grep -c "^$real_bun $flags \"")" = 8 ] || fail "the recorded $old_form entries must swap to the bun form: $(hook_cmds "$home")"
   [ "$(jq -r '[.hooks[][].hooks[]] | length' "$claude/settings.json")" = 8 ] || fail "the swap must replace, not add ($old_form): $(jq -c .hooks "$claude/settings.json")"
   [ "$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Read") | .hooks[] | select(.command == "echo mine") | .command' "$claude/settings.json")" = "echo mine" ] || fail "the user's own hook must survive the swap ($old_form)"
@@ -2109,7 +2370,8 @@ mkdir -p "$claude"
 cat >"$claude/settings.json" <<'JSON'
 {"hooks": {"PreToolUse": [{"matcher": "Chain", "hooks": [{"type": "command", "command": "node \"$HOME/.claude/b-agentic/hooks/b-path-guard.mjs\""}]}]}}
 JSON
-runpath "$home" "$bun_dir:$nobun_path" -y; expect_ok "install with an unrecorded node hook"
+runpath "$home" "$bun_dir:$nobun_path" -y
+expect_ok "install with an unrecorded node hook"
 grep -Fq 'with node, which b-agentic no longer supports' <<<"$out$err" || fail "an unrecorded node hook must be reported: $out $err"
 [ "$(jq -r '[.hooks.PreToolUse[] | select(.matcher == "Chain")] | length' "$claude/settings.json")" = 1 ] || fail "the user's node hook entry must be kept"
 echo "install probe passed: bun-runtime"
@@ -2117,7 +2379,11 @@ echo "install probe passed: bun-runtime"
 # --- the kit version: counted per runtime from git, all four fields or none (ADR-036) ----------------
 # A private git copy of the source; its commits stay inside the work folder.
 kit_git() { git -C "$kit_src" -c user.name=probe -c user.email=probe@example.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }
-kit_commit_change() { printf '\n' >>"$kit_src/$1"; kit_git add -A; kit_git commit -q -m "change $1"; }
+kit_commit_change() {
+  printf '\n' >>"$kit_src/$1"
+  kit_git add -A
+  kit_git commit -q -m "change $1"
+}
 kit_fields() { jq -c '[.kit_seq, .kit_date, .kit_commit, .kit_dirty]' "$kit_manifest"; }
 kit_absent() { jq -e '[has("kit_seq", "kit_date", "kit_commit", "kit_dirty")] | any | not' "$kit_manifest" >/dev/null || fail "$1: no kit field may be recorded: $(cat "$kit_manifest")"; }
 kit_src="$work/kit-src"
@@ -2127,27 +2393,32 @@ kit_git add -A
 kit_git commit -q -m base
 home=$(fresh_home kit)
 kit_manifest="$home/.claude/b-agentic/install.json"
-run_from "$home" "$kit_src" -y; expect_ok "install from a clean git copy"
+run_from "$home" "$kit_src" -y
+expect_ok "install from a clean git copy"
 base_fields=$(kit_fields)
 jq -e --arg head "$(kit_git rev-parse HEAD)" '.kit_seq == 1 and .kit_commit == $head and .kit_dirty == false and (.kit_date | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))' "$kit_manifest" >/dev/null || fail "the clean copy's version: $base_fields"
 for other in REFERENCE.md pi/extensions/b-agentic/guard.mjs claude/configs/README.md; do
   kit_commit_change "$other"
-  run_from "$home" "$kit_src" -y; expect_ok "install after a commit to $other"
+  run_from "$home" "$kit_src" -y
+  expect_ok "install after a commit to $other"
   [ "$(kit_fields)" = "$base_fields" ] || fail "a commit to $other must not change the Claude Code version: $(kit_fields)"
 done
 for own in claude/hooks/b-spec-context.mjs tooling/install/claude_install_ui.py; do
   previous=$(jq .kit_seq "$kit_manifest")
   kit_commit_change "$own"
-  run_from "$home" "$kit_src" -y; expect_ok "install after a commit to $own"
+  run_from "$home" "$kit_src" -y
+  expect_ok "install after a commit to $own"
   jq -e --arg head "$(kit_git rev-parse HEAD)" --argjson seq "$((previous + 1))" '.kit_seq == $seq and .kit_commit == $head and .kit_dirty == false' "$kit_manifest" >/dev/null || fail "a commit to $own must count once: $(kit_fields)"
 done
 clean_fields=$(kit_fields)
 printf '\n' >>"$kit_src/claude/hooks/b-spec-context.mjs"
-run_from "$home" "$kit_src" -y; expect_ok "install with an uncommitted runtime change"
+run_from "$home" "$kit_src" -y
+expect_ok "install with an uncommitted runtime change"
 [ "$(kit_fields)" = "$(jq -c '.[3] = true' <<<"$clean_fields")" ] || fail "an uncommitted runtime change sets only kit_dirty: $(kit_fields)"
 kit_git checkout -q -- claude/hooks/b-spec-context.mjs
 printf '\n' >>"$kit_src/REFERENCE.md"
-run_from "$home" "$kit_src" -y; expect_ok "install with an uncommitted document change"
+run_from "$home" "$kit_src" -y
+expect_ok "install with an uncommitted document change"
 [ "$(kit_fields)" = "$clean_fields" ] || fail "an uncommitted document change keeps the version clean: $(kit_fields)"
 kit_git checkout -q -- REFERENCE.md
 echo "install probe passed: kit-version"
@@ -2155,33 +2426,41 @@ echo "install probe passed: kit-version"
 # Kept user content: the version is recorded, but never as clean.
 home=$(fresh_home kit-kept-file)
 kit_manifest="$home/.claude/b-agentic/install.json"
-run_from "$home" "$kit_src" -y; expect_ok "install before editing a managed file"
+run_from "$home" "$kit_src" -y
+expect_ok "install before editing a managed file"
 printf 'mine\n' >>"$home/.claude/skills/b-plan/SKILL.md"
-run_from "$home" "$kit_src" -y; expect_ok "install over an edited managed file"
+run_from "$home" "$kit_src" -y
+expect_ok "install over an edited managed file"
 [ "$(kit_fields)" = "$(jq -c '.[3] = true' <<<"$clean_fields")" ] || fail "a kept file records a dirty version: $(kit_fields)"
 home=$(fresh_home kit-kept-block)
 kit_manifest="$home/.claude/b-agentic/install.json"
-run_from "$home" "$kit_src" -y; expect_ok "install before editing the kernel block"
+run_from "$home" "$kit_src" -y
+expect_ok "install before editing the kernel block"
 sed 's/<!-- b-agentic:start -->/<!-- b-agentic:start -->\
 mine/' "$home/.claude/CLAUDE.md" >"$work/kit-claude.md" && cp "$work/kit-claude.md" "$home/.claude/CLAUDE.md"
-run_from "$home" "$kit_src" -y; expect_ok "install over an edited kernel block"
+run_from "$home" "$kit_src" -y
+expect_ok "install over an edited kernel block"
 [ "$(kit_fields)" = "$(jq -c '.[3] = true' <<<"$clean_fields")" ] || fail "a kept kernel block records a dirty version: $(kit_fields)"
 home=$(fresh_home kit-kept-retired-hook)
 kit_manifest="$home/.claude/b-agentic/install.json"
-run_from "$home" "$kit_src" -y; expect_ok "install before retiring an edited hook"
+run_from "$home" "$kit_src" -y
+expect_ok "install before retiring an edited hook"
 plant_old_hook "$home" Notify
 jq '(.hooks.PreToolUse[] | select(.matcher == "Notify") | .hooks[0]) += {timeout: 5}' "$home/.claude/settings.json" >"$work/s.json" && mv "$work/s.json" "$home/.claude/settings.json"
-run_from "$home" "$kit_src" -y; expect_ok "upgrade over an edited retired hook"
+run_from "$home" "$kit_src" -y
+expect_ok "upgrade over an edited retired hook"
 [ -f "$home/.claude/b-agentic/hooks/b-old-hook.mjs" ] || fail "the script the edited hook runs must stay"
 [ "$(kit_fields)" = "$(jq -c '.[3] = true' <<<"$clean_fields")" ] || fail "a retired hook that still runs records a dirty version: $(kit_fields)"
 jq 'del(.hooks.PreToolUse[] | select(.matcher == "Notify"))' "$home/.claude/settings.json" >"$work/s.json" && mv "$work/s.json" "$home/.claude/settings.json"
-run_from "$home" "$kit_src" -y; expect_ok "upgrade after the edited hook entry was removed"
+run_from "$home" "$kit_src" -y
+expect_ok "upgrade after the edited hook entry was removed"
 [ "$(kit_fields)" = "$clean_fields" ] || fail "the version is clean again once the retired script is gone: $(kit_fields)"
 # The same for what the retired loop and the manifest do not cover: a link, and a hook script never recorded.
 for survivor in linked-hook unowned-hook linked-skill; do
   home=$(fresh_home "kit-retired-$survivor")
   kit_manifest="$home/.claude/b-agentic/install.json"
-  run_from "$home" "$kit_src" -y; expect_ok "install before leaving a $survivor"
+  run_from "$home" "$kit_src" -y
+  expect_ok "install before leaving a $survivor"
   printf 'mine\n' >"$home/mine"
   if [ "$survivor" = linked-skill ]; then
     mkdir -p "$home/.claude/skills/b-gone"
@@ -2197,7 +2476,8 @@ for survivor in linked-hook unowned-hook linked-skill; do
     fi
     jq '(.hooks.PreToolUse[] | select(.matcher == "Notify") | .hooks[0]) += {timeout: 5}' "$home/.claude/settings.json" >"$work/s.json" && mv "$work/s.json" "$home/.claude/settings.json"
   fi
-  run_from "$home" "$kit_src" -y; expect_ok "upgrade over a $survivor"
+  run_from "$home" "$kit_src" -y
+  expect_ok "upgrade over a $survivor"
   [ "$(kit_fields)" = "$(jq -c '.[3] = true' <<<"$clean_fields")" ] || fail "a surviving $survivor records a dirty version: $(kit_fields)"
 done
 echo "install probe passed: kit-version-kept"
@@ -2224,21 +2504,26 @@ copy_source "$work/kit-plain"
 for source in kit-shallow kit-plain; do
   home=$(fresh_home "$source-home")
   kit_manifest="$home/.claude/b-agentic/install.json"
-  run_from "$home" "$work/$source" -y; expect_ok "install from $source"
+  run_from "$home" "$work/$source" -y
+  expect_ok "install from $source"
   kit_absent "$source"
 done
 home=$(fresh_home kit-statusline)
 kit_manifest="$home/.claude/b-agentic/install.json"
-run_from "$home" "$kit_src" --statusline-only -y; expect_ok "status-line-only install"
+run_from "$home" "$kit_src" --statusline-only -y
+expect_ok "status-line-only install"
 kit_absent "a status-line-only install"
 home=$(fresh_home kit-modes)
 kit_manifest="$home/.claude/b-agentic/install.json"
-run_from "$home" "$kit_src" -y; expect_ok "install before the dry run"
+run_from "$home" "$kit_src" -y
+expect_ok "install before the dry run"
 before=$(tree "$home")
 kit_commit_change claude/hooks/b-spec-context.mjs
-run_from "$home" "$kit_src" --dry-run; expect_ok "dry run"
+run_from "$home" "$kit_src" --dry-run
+expect_ok "dry run"
 [ "$before" = "$(tree "$home")" ] || fail "a dry run must change no file"
-run_from "$home" "$kit_src" --uninstall; expect_ok "uninstall"
+run_from "$home" "$kit_src" --uninstall
+expect_ok "uninstall"
 [ ! -e "$kit_manifest" ] || fail "an uninstall leaves no manifest"
 echo "install probe passed: kit-version-absent"
 
@@ -2248,7 +2533,8 @@ else
   for mode in update uninstall; do
     home=$(fresh_home "kit-interrupted-$mode")
     kit_manifest="$home/.claude/b-agentic/install.json"
-    run_from "$home" "$kit_src" -y; expect_ok "install before the interrupted $mode"
+    run_from "$home" "$kit_src" -y
+    expect_ok "install before the interrupted $mode"
     jq -e 'has("kit_commit")' "$kit_manifest" >/dev/null || fail "the version before the interrupted $mode"
     chmod u-w "$home/.claude/skills/b-plan"
     if [ "$mode" = update ]; then

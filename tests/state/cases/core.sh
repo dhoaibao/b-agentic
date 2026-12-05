@@ -89,7 +89,10 @@ for help_case in "approve --bogus --help" "approve --bogus -h" "help --bogus"; d
 done
 [ "$before" = "$(state_hash)" ] || fail "help beside a malformed option must not change the state"
 # The valueless option must come last, so these run without the owner the helpers append.
-raw() { rc=0; out=$(cd "$repo" && "${js[@]}" "$cli" "$@" 2>"$work/err") || rc=$?; }
+raw() {
+  rc=0
+  out=$(cd "$repo" && "${js[@]}" "$cli" "$@" 2>"$work/err") || rc=$?
+}
 raw approve --help --owner
 [ "$rc" -eq 0 ] || fail "help beside a valueless option must print the usage: rc=$rc $(cat "$work/err")"
 grep -Fq 'Usage:' <<<"$out" || fail "help beside a valueless option must print the usage: rc=$rc $(cat "$work/err")"
@@ -115,7 +118,7 @@ grep -Fq 'unknown command: frobnicate' "$work/err" || fail "an unknown command f
 vanished show
 [ "$rc" -eq 3 ] || fail "show from a deleted folder must be refused (exit 3): rc=$rc $(cat "$work/err")"
 grep -Fq 'not inside a git worktree (cwd: unavailable); run it from inside the repository' "$work/err" || fail "the deleted-folder refusal must name the fix: $(cat "$work/err")"
-invalid "$repo" s2 status      # s1 holds the lock: the name is still judged first
+invalid "$repo" s2 status # s1 holds the lock: the name is still judged first
 grep -Fq 'unknown command: status; commands: init, show, approve' "$work/err" || fail "unknown command must list the commands: $(cat "$work/err")"
 invalid "$repo" s1
 grep -Fq 'missing command; commands: init, show' "$work/err" || fail "missing command must list the commands: $(cat "$work/err")"
@@ -124,7 +127,7 @@ for action in add collect remove; do
   invalid "$repo" s1 worktree "$action" S-1
   grep -Eq 'unknown command: worktree; commands: .*unlock; --help' "$work/err" || fail "worktree $action must be an unknown command: $(cat "$work/err")"
 done
-invalid "$nogit" s1 status     # outside git it is a usage error too, not a refusal
+invalid "$nogit" s1 status # outside git it is a usage error too, not a refusal
 [ ! -e "$(dirname "$(sfile "$repo")")/mutex" ] || fail "an unknown command must leave no mutex"
 [ "$before" = "$(state_hash)" ] || fail "an unknown command must not change the state"
 refused "$nogit" s1 show
@@ -137,7 +140,7 @@ grep -Fq 'b-run write spec and b-run write plan' "$work/err" \
   || fail "the approve refusal must name the b-run write command of each missing kind: $(cat "$work/err")"
 run_dir=$(dirname "$(sfile "$repo")")
 printf '# Spec\nhand written, no criteria\n' >"$run_dir/spec.md"
-refused "$repo" s1 approve --commit yes --branch-target current   # unrecorded file
+refused "$repo" s1 approve --commit yes --branch-target current # unrecorded file
 rm -f "$run_dir/spec.md"
 ok "$repo" s1 check
 grep -Fq 'write spec' <<<"$(jq -r '.next[0]' <<<"$out")" || fail "clarify must owe the spec first: $out"
@@ -175,30 +178,30 @@ refused "$repo" s1 advance implement
 ok "$repo" s1 lock --takeover
 
 # --- AC-1: step guards -------------------------------------------------------
-refused "$repo" s1 advance review          # not reachable from approved
+refused "$repo" s1 advance review # not reachable from approved
 ok "$repo" s1 advance implement
 printf 'b\n' >"$repo/a.txt"
-refused "$repo" s1 advance qa              # not reachable from implement
+refused "$repo" s1 advance qa # not reachable from implement
 apply_steps "$repo"
 ok "$repo" s1 advance verify
-refused "$repo" s1 advance review          # no passing checks yet
+refused "$repo" s1 advance review # no passing checks yet
 ok "$repo" s1 record check --cmd "make test" --exit 0
 ok "$repo" s1 advance review --trigger "workflow policy"
 keep_report "$repo"
 ok "$repo" s1 record review --verdict "READY FOR PR" --gate reviewer --gate-reason "reviewer gate" --trigger "workflow policy"
 ok "$repo" s1 advance qa
-refused "$repo" s1 advance commit          # no QA verdict yet
-refused "$repo" s1 record qa --verdict "QA PASS"      # qa.md is not written yet
+refused "$repo" s1 advance commit                # no QA verdict yet
+refused "$repo" s1 record qa --verdict "QA PASS" # qa.md is not written yet
 jq -n '{rows: [{ac: "AC-1", evidence: "automated", command: "make test", result: "pass"},
   {ac: "AC-2", evidence: "automated", command: "make test", result: "waived", waived_by: "user"}],
   regression_scope: "all", not_covered: [], verdict: "QA PASS"}' | br "$repo" s1 write qa >/dev/null || fail "write qa"
-refused "$repo" s1 record qa --verdict "QA FAIL"      # differs from qa.md
+refused "$repo" s1 record qa --verdict "QA FAIL" # differs from qa.md
 ok "$repo" s1 record qa --verdict "QA PASS"
-refused "$repo" s1 advance commit          # criteria not passed yet
-refused "$repo" s1 record ac AC-1 fail     # differs from qa.md
+refused "$repo" s1 advance commit      # criteria not passed yet
+refused "$repo" s1 record ac AC-1 fail # differs from qa.md
 ok "$repo" s1 record ac AC-1 pass
 ok "$repo" s1 record ac AC-2 waived
-refused "$repo" s1 advance "done"            # commit consent was given: the run ends through commit
+refused "$repo" s1 advance "done" # commit consent was given: the run ends through commit
 grep -Fq 'through commit' "$work/err" || fail "a run with commit consent must not end at QA: $(cat "$work/err")"
 
 # A QA PASS for another candidate does not allow the commit; state is unchanged.
@@ -253,7 +256,7 @@ grep -Fq 'ask the user: spec or plan changed' <<<"$(jq -r '.next[0]' <<<"$out")"
 entries=$(jq '.history | length' "$(sfile "$repo")")
 refused "$repo" s1 check
 [ "$(jq '.history | length' "$(sfile "$repo")")" = "$entries" ] || fail "re-checking a run blocked for the same reason must not add history"
-refused "$repo" s1 unblock verify --reason "keep going"   # spec still differs
+refused "$repo" s1 unblock verify --reason "keep going" # spec still differs
 ok "$repo" s1 unblock clarify --reason "re-approve"
 [ "$(phase "$repo")" = clarify ] || fail "unblock to clarify"
 
@@ -295,18 +298,17 @@ mkdir -p "$work/elsewhere/runs"
 ln -s "$work/elsewhere" "$repo5/.b-agentic"
 refused "$repo5" s1 init linked
 
-
 # --- init hint: more than 40 run folders suggest `b_run.py prune`, count only, nothing is deleted ---
 hintrepo="$work/hint-few"
 make_repo "$hintrepo"
 ok "$hintrepo" s1 init seed
 for i in $(seq 1 38); do mkdir "$hintrepo/.b-agentic/runs/20260101-old-$i"; done
-ok "$hintrepo" s1 init second --replace   # 39 earlier folders and the new run: 40
+ok "$hintrepo" s1 init second --replace # 39 earlier folders and the new run: 40
 [ "$(jq 'has("hint")' <<<"$out")" = false ] || fail "40 run folders must not carry a hint: $out"
 hintrepo="$work/hint-many"
 make_repo "$hintrepo"
 ok "$hintrepo" s1 init seed
 for i in $(seq 1 39); do mkdir "$hintrepo/.b-agentic/runs/20260101-old-$i"; done
-ok "$hintrepo" s1 init second --replace   # 40 earlier folders and the new run: 41
+ok "$hintrepo" s1 init second --replace # 40 earlier folders and the new run: 41
 grep -Fq 'b-run prune' <<<"$(jq -r '.hint // ""' <<<"$out")" || fail "41 run folders must carry a prune hint: $out"
 [ "$(find "$hintrepo/.b-agentic/runs" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')" = 41 ] || fail "init must delete no run folder"

@@ -10,7 +10,10 @@ js=(bun --no-env-file --config=/dev/null)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-fail() { echo "statusline probe failed: $*" >&2; exit 1; }
+fail() {
+  echo "statusline probe failed: $*" >&2
+  exit 1
+}
 plain() { sed 's/\x1b\[[0-9;]*m//g'; }
 
 now=$(date +%s)
@@ -85,9 +88,12 @@ run_dir() { # name, phase: a project with a recorded run in that phase
 }
 # stock macOS has no GNU timeout; the alarm survives exec and bounds the command the same way
 bounded() { # bounded <seconds> <command...>
-  if command -v timeout >/dev/null 2>&1; then timeout "$@"
-  elif command -v gtimeout >/dev/null 2>&1; then gtimeout "$@"
-  else perl -e 'alarm shift; exec @ARGV or die "exec: $!\n"' "$@"
+  if command -v timeout >/dev/null 2>&1; then
+    timeout "$@"
+  elif command -v gtimeout >/dev/null 2>&1; then
+    gtimeout "$@"
+  else
+    perl -e 'alarm shift; exec @ARGV or die "exec: $!\n"' "$@"
   fi
 }
 hint_line() { # project name, used tokens, used percent, optional session id (default sess-1, the lock owner)

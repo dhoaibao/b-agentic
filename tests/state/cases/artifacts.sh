@@ -11,13 +11,13 @@ ok "$repo18" s1 approve --commit yes --branch-target current
 ok "$repo18" s1 advance implement
 printf 'b\n' >"$repo18/a.txt"
 apply_steps "$repo18"
-printf 'x\n' >"$repo18/extra.txt"                                # after the step: the gate on the way to QA must still catch it
+printf 'x\n' >"$repo18/extra.txt" # after the step: the gate on the way to QA must still catch it
 ok "$repo18" s1 advance verify
-refused "$repo18" s1 record check --cmd "npm test" --exit 0     # not an approved plan check
+refused "$repo18" s1 record check --cmd "npm test" --exit 0 # not an approved plan check
 grep -Fq 'approved plan checks' "$work/err" || fail "an unapproved check must be named: $(cat "$work/err")"
 ok "$repo18" s1 record check --cmd "make test" --exit 0
 ok "$repo18" s1 record review --low-risk "docs-only"
-refused "$repo18" s1 advance qa                                  # extra.txt is outside the spec scope
+refused "$repo18" s1 advance qa # extra.txt is outside the spec scope
 grep -Fq 'outside the approved scope' "$work/err" || fail "scope breach must be named: $(cat "$work/err")"
 rm "$repo18/extra.txt"
 ok "$repo18" s1 record check --cmd "make test" --exit 0
@@ -80,7 +80,7 @@ apply_steps "$repo22"
 ok "$repo22" s1 advance verify
 ok "$repo22" s1 record check --cmd "make test" --exit 0
 ok "$repo22" s1 advance review --trigger "workflow policy"
-printf 'x\n' >"$repo22/extra.txt"                        # an out-of-scope file appears during review
+printf 'x\n' >"$repo22/extra.txt" # an out-of-scope file appears during review
 refused "$repo22" s1 record review --verdict "READY FOR PR" --gate reviewer --gate-reason "reviewer gate"
 grep -Fq 'current candidate' "$work/err" || fail "a verdict needs fresh checks for the current candidate: $(cat "$work/err")"
 rm "$repo22/extra.txt"
@@ -102,7 +102,7 @@ ok "$repo23" s1 advance verify
 ok "$repo23" s1 record check --cmd "make test" --exit 0
 ok "$repo23" s1 record review --low-risk "docs-only"
 ok "$repo23" s1 advance qa
-printf 'x\n' >"$repo23/extra.txt"                        # an out-of-scope file appears during QA
+printf 'x\n' >"$repo23/extra.txt" # an out-of-scope file appears during QA
 write_qa "$repo23" 1 "QA PASS" pass
 ok "$repo23" s1 record qa --verdict "QA PASS"
 ok "$repo23" s1 record ac AC-1 pass
@@ -209,7 +209,7 @@ printf 'f1\n' >"$repoF/a.txt"
 apply_steps "$repoF"
 ok "$repoF" s1 advance verify
 ok "$repoF" s1 record check --cmd "make test" --exit 0
-invalid "$repoF" s1 advance review                 # no --trigger
+invalid "$repoF" s1 advance review # no --trigger
 ok "$repoF" s1 advance review --trigger "approval policy"
 [ "$(jq -r .review.trigger "$(sfile "$repoF")")" = "approval policy" ] || fail "advance review must record the trigger"
 # A verdict that depends on findings needs them written first, so a session lost after the
@@ -223,7 +223,7 @@ refused "$repoF" s1 record review --verdict "NEEDS FIXES" --gate reviewer --gate
 grep -Fq 'R1-<n>, kind blocker' "$work/err" || fail "the missing blocker must be named: $(cat "$work/err")"
 grep -Fq 'with b-run write followups' "$work/err" || fail "the missing blocker must name the b-run wrapper: $(cat "$work/err")"
 followups_json "[$r1_note]" | br "$repoF" s1 write followups >/dev/null || fail "write followups (note)"
-refused "$repoF" s1 record review --verdict "NEEDS FIXES" --gate reviewer --gate-reason "reviewer gate"   # a follow-up is not a blocker
+refused "$repoF" s1 record review --verdict "NEEDS FIXES" --gate reviewer --gate-reason "reviewer gate" # a follow-up is not a blocker
 followups_json "[$r1_note, $r1_blocker]" | br "$repoF" s1 write followups >/dev/null || fail "write followups (blocker)"
 # The gate that ran is part of the verdict: it is required, and the subagent needs its reason.
 invalid "$repoF" s1 record review --verdict "NEEDS FIXES"
@@ -263,7 +263,7 @@ refused "$repoF" s1 record review --low-risk "fixed it"
 grep -Fq 'review was already' "$work/err" || fail "the low-risk guard must be named: $(cat "$work/err")"
 refused "$repoF" s1 advance qa
 ok "$repoF" s1 advance review --trigger "approval policy"
-refused "$repoF" s1 record review --verdict "READY WITH FOLLOW-UPS" --gate reviewer --gate-reason "reviewer gate"   # round 2 recorded no finding
+refused "$repoF" s1 record review --verdict "READY WITH FOLLOW-UPS" --gate reviewer --gate-reason "reviewer gate" # round 2 recorded no finding
 grep -Fq 'R2-<n>' "$work/err" || fail "the missing round-2 follow-up must be named: $(cat "$work/err")"
 grep -Fq 'with b-run write followups' "$work/err" || fail "the missing follow-up must name the b-run wrapper: $(cat "$work/err")"
 r2_note='{"id": "R2-1", "source": "review", "summary": "docs", "disposition": "open"}'
@@ -295,7 +295,6 @@ ok "$repoF" cold check
 jq -e '[.history[].detail | keys[]] | unique - ["ac","cmd","exit","fingerprint","gate","gate_reason","needs","outside","paths","reason","round","sha","spec","status","step","tree","trigger","verdict"] == []' \
   "$(sfile "$repoF")" >/dev/null || fail "history details must hold only the allowed facts"
 
-
 # --- a review gate is recorded with the verdict, voided with the evidence, and optional in older runs ---
 repoGate="$work/repoGate"
 make_repo "$repoGate"
@@ -324,7 +323,7 @@ ok "$repoGate" s1 check
 ok "$repoGate" s1 show
 [ "$(jq -c '.review | [.gate, .gate_reason]' <<<"$out")" = '["",""]' ] || fail "a legacy review must load with no gate: $out"
 jq '.consent.codex = "always"' "$(sfile "$repoGate")" >"$tmp2" && cp "$tmp2" "$(sfile "$repoGate")"
-invalid "$repoGate" s1 check   # a codex consent outside the old vocabulary is invalid state
+invalid "$repoGate" s1 check # a codex consent outside the old vocabulary is invalid state
 
 # The third NEEDS FIXES in a row blocks the run; its history entry keeps both the block reason and
 # the gate reason.
@@ -361,7 +360,11 @@ ok "$repoEv" s1 record check --cmd "make test" --exit 0
 evdir=$(dirname "$(sfile "$repoEv")")
 folder() { find "$evdir" -type f ! -name mutex -exec sha256sum {} + | sort; }
 # report_rc REPO OWNER: write the report on stdin; prints the exit status.
-report_rc() { local r=0; br "$1" "$2" write review >/dev/null 2>"$work/err" || r=$?; echo "$r"; }
+report_rc() {
+  local r=0
+  br "$1" "$2" write review >/dev/null 2>"$work/err" || r=$?
+  echo "$r"
+}
 before=$(folder)
 [ "$(printf 'x\n' | report_rc "$repoEv" s1)" = 3 ] || fail "a report outside phase review must be refused"
 [ "$before" = "$(folder)" ] || fail "a refused report must change nothing"

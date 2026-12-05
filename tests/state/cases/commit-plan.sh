@@ -59,8 +59,8 @@ ok "$repo15" s1 advance commit
 git -C "$repo15" add n.txt
 git -C "$repo15" commit -qm "feat: new"
 ok "$repo15" s1 record commit "$(git -C "$repo15" rev-parse HEAD)"
-refused "$repo15" s1 advance "done"            # keep.log is still uncommitted
-ok "$repo15" s1 check                          # the tree still equals the approved one
+refused "$repo15" s1 advance "done" # keep.log is still uncommitted
+ok "$repo15" s1 check               # the tree still equals the approved one
 git -C "$repo15" add -f keep.log
 git -C "$repo15" commit -qm "fix: keep"
 ok "$repo15" s1 record commit "$(git -C "$repo15" rev-parse HEAD)"
@@ -75,12 +75,12 @@ git -C "$repo14c" add f.txt
 git -C "$repo14c" commit -qm "feat: f"
 ok "$repo14c" s1 record commit "$(git -C "$repo14c" rev-parse HEAD)"
 printf 'moved on\n' >>"$repo14c/g.txt"
-refused "$repo14c" s1 check                       # the tree changed after commits began
+refused "$repo14c" s1 check # the tree changed after commits began
 [ "$(phase "$repo14c")" = blocked ] || fail "blocked after the edit"
 ok "$repo14c" s1 unblock verify --reason "user accepted the new content"
 [ "$(jq -r '.commits | length' "$(sfile "$repo14c")")" = 0 ] || fail "old commits must leave the active list"
 [ "$(jq -r '.prior_commits | length' "$(sfile "$repo14c")")" = 1 ] || fail "old commits must be kept as an audit record"
-ok "$repo14c" s1 check                            # HEAD is a known prior commit, not a foreign move
+ok "$repo14c" s1 check # HEAD is a known prior commit, not a foreign move
 ok "$repo14c" s1 record check --cmd "make test" --exit 0
 ok "$repo14c" s1 record review --low-risk "docs-only"
 ok "$repo14c" s1 advance qa
@@ -118,7 +118,7 @@ ok "$repo16" s1 advance commit
 git -C "$repo16" add c.txt
 git -C "$repo16" commit -qm "feat: c"
 ok "$repo16" s1 record commit "$(git -C "$repo16" rev-parse HEAD)"
-printf 'rebuilt\n' >"$repo16/artifact.out"             # the QA'd artifact changes after commits began
+printf 'rebuilt\n' >"$repo16/artifact.out" # the QA'd artifact changes after commits began
 refused "$repo16" s1 check
 [ "$(phase "$repo16")" = blocked ] || fail "a changed included artifact must block"
 repo17="$work/repo17"
@@ -165,4 +165,3 @@ race=$(cd "$repo14" && "${js[@]}" --input-type=module -e '
   }
 ' "$cli" 2>&1) || true
 grep -Fq 'refused:the working tree changed' <<<"$race" || fail "a change during capture must refuse: $race"
-

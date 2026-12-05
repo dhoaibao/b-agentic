@@ -20,7 +20,7 @@ write_quick "$repoQ" a.txt yes
 refused "$repoQ" s1 approve --commit yes --branch-target current --size quick
 grep -Fq 'commit no' "$work/err" || fail "a quick run must not carry commit consent: $(cat "$work/err")"
 write_quick "$repoQ"
-refused "$repoQ" s1 approve --commit no --branch-target current   # the spec says quick
+refused "$repoQ" s1 approve --commit no --branch-target current # the spec says quick
 grep -Fq 'size' "$work/err" || fail "a size that differs from the spec must be named: $(cat "$work/err")"
 invalid "$repoQ" s1 approve --commit no --branch-target current --size huge
 [ "$(phase "$repoQ")" = clarify ] || fail "a refused quick approval must leave the phase"
@@ -55,7 +55,7 @@ grep -Fq 'unblock clarify --reason R, then write the spec without size quick' <<
 # Promotion is a new approval of a full spec; the run's own edit stays the run's change.
 ok "$repoQ" s1 unblock clarify --reason "the user approved a full run"
 [ "$(jq -r .review.trigger "$(sfile "$repoQ")")" = "workflow policy" ] || fail "the met trigger must survive the return to clarify"
-refused "$repoQ" s1 "${quick_approve[@]}"             # the spec is still quick
+refused "$repoQ" s1 "${quick_approve[@]}" # the spec is still quick
 grep -Fq 'a review trigger this run already met' "$work/err" || fail "a run that met a trigger cannot be approved as quick again: $(cat "$work/err")"
 CONSENT_COMMIT=no write_artifacts "$repoQ" 1 a.txt
 ok "$repoQ" s1 approve --commit no --branch-target current
@@ -151,40 +151,40 @@ ok "$repoN" s1 advance verify
 ok "$repoN" s1 record check --cmd "make test" --exit 0
 ok "$repoN" s1 record review --low-risk "one-line change, no trigger"
 ok "$repoN" s1 advance qa
-refused "$repoN" s1 advance "done"                    # no QA PASS yet
+refused "$repoN" s1 advance "done" # no QA PASS yet
 write_qa "$repoN" 1 "QA PASS" pass
 ok "$repoN" s1 record qa --verdict "QA PASS"
-refused "$repoN" s1 advance "done"                    # the criterion is not recorded yet
+refused "$repoN" s1 advance "done" # the criterion is not recorded yet
 grep -Fq 'AC-1' "$work/err" || fail "the open criterion must be named: $(cat "$work/err")"
 ok "$repoN" s1 record ac AC-1 pass
 ok "$repoN" s1 check
 [ "$(jq -r '.next[0]' <<<"$out")" = "b-state advance done" ] || fail "a run without commit consent must owe advance done: $out"
-refused "$repoN" s1 advance commit                    # the spec gave no commit consent
-refused "$repoN" s2 init second                       # the first run is not finished
+refused "$repoN" s1 advance commit # the spec gave no commit consent
+refused "$repoN" s2 init second    # the first run is not finished
 grep -Fq 'first is not finished' "$work/err" || fail "the unfinished run must be named: $(cat "$work/err")"
 ok "$repoN" s1 advance "done"
 [ "$(phase "$repoN")" = "done" ] || fail "a QA-passed run without commit consent must finish"
 [ "$(git -C "$repoN" rev-list --count HEAD)" = 1 ] || fail "a run without commit consent must not commit"
-ok "$repoN" s1 init second                            # a finished run does not hold the worktree
+ok "$repoN" s1 init second # a finished run does not hold the worktree
 refused "$repoN" s1 init third
-ok "$repoN" s1 init third --replace                   # only on the user's answer
+ok "$repoN" s1 init third --replace # only on the user's answer
 [ "$(cat "$repoN/.b-agentic/active")" = "$(date -u +%Y%m%d)-third" ] || fail "--replace must make the new run active"
 
 # --- changes already in the tree at run start stay the user's ---------------------------------
 repoW="$work/repoW"
 make_repo "$repoW"
-printf 'mine\n' >"$repoW/a.txt"                       # a tracked change
-printf 'mine\n' >"$repoW/u.txt"                       # an untracked file
-printf 'SECRET=1\n' >"$repoW/.env"                    # never read, so never the user's by content
+printf 'mine\n' >"$repoW/a.txt"    # a tracked change
+printf 'mine\n' >"$repoW/u.txt"    # an untracked file
+printf 'SECRET=1\n' >"$repoW/.env" # never read, so never the user's by content
 ok "$repoW" s1 init dirty
 [ "$(jq -c '.baseline.dirty | keys' "$(sfile "$repoW")")" = '["a.txt","u.txt"]' ] || fail "run start must record the changed paths it can identify"
 [ "$(jq -r '.baseline.dirty["a.txt"] | length' "$(sfile "$repoW")")" = 64 ] || fail "a pre-existing path is recorded by content digest"
 CONSENT_COMMIT=no spec_json 1 b.txt | br "$repoW" s1 write spec >/dev/null || fail "write spec (repoW)"
 plan_json | jq '.steps[0].paths = ["b.txt"]' | br "$repoW" s1 write plan >/dev/null || fail "write plan (repoW)"
-ok "$repoW" s1 approve --commit no --branch-target current   # no commit: a changed tree is allowed
+ok "$repoW" s1 approve --commit no --branch-target current # no commit: a changed tree is allowed
 ok "$repoW" s1 advance implement
 printf 'run\n' >"$repoW/b.txt"
-refused "$repoW" s1 record step S-1                   # a likely-secret file has no safe identity: no evidence yet
+refused "$repoW" s1 record step S-1 # a likely-secret file has no safe identity: no evidence yet
 grep -Fq 'incomplete' "$work/err" || fail "a likely-secret file in the tree must stop the evidence: $(cat "$work/err")"
 rm "$repoW/.env"
 apply_steps "$repoW"
@@ -209,7 +209,8 @@ printf 'SECRET=2\n' >"$repoW/.env"
 jq '.baseline.dirty[".env"] = ("a" * 64)' "$(sfile "$repoW")" >"$work/tampered.json"
 cp "$(sfile "$repoW")" "$work/state.keep" && cp "$work/tampered.json" "$(sfile "$repoW")"
 invalid "$repoW" s1 show
-rc=0; (cd "$repoW" && python3 -I -B "$run_cli" scope-check --owner s1) >"$work/scope.json" || rc=$?
+rc=0
+(cd "$repoW" && python3 -I -B "$run_cli" scope-check --owner s1) >"$work/scope.json" || rc=$?
 [ "$rc" -eq 3 ] || fail "a likely-secret path must fail the scope check (rc=$rc)"
 jq -e '.protected | index(".env") != null' "$work/scope.json" >/dev/null || fail "a likely-secret path is never pre-existing by content: $(cat "$work/scope.json")"
 cp "$work/state.keep" "$(sfile "$repoW")" && rm "$repoW/.env"
@@ -223,8 +224,14 @@ printf '#!/bin/sh\n' >"$repoX/x.sh"
 ok "$repoX" s1 init baseline
 CONSENT_COMMIT=no spec_json 1 b.txt | br "$repoX" s1 write spec >/dev/null || fail "write spec (repoX)"
 plan_json | jq '.steps[0].paths = ["b.txt"]' | br "$repoX" s1 write plan >/dev/null || fail "write plan (repoX)"
-scope() { rc=0; (cd "$1" && python3 -I -B "$run_cli" scope-check --owner s1) >"$work/scope.json" || rc=$?; }
-scope_ok() { scope "$repoX"; [ "$rc" -eq 0 ] || fail "$1: $(cat "$work/scope.json")"; }
+scope() {
+  rc=0
+  (cd "$1" && python3 -I -B "$run_cli" scope-check --owner s1) >"$work/scope.json" || rc=$?
+}
+scope_ok() {
+  scope "$repoX"
+  [ "$rc" -eq 0 ] || fail "$1: $(cat "$work/scope.json")"
+}
 scope_flags() { # PATH WHY
   scope "$repoX"
   [ "$rc" -eq 3 ] || fail "$2 (rc=$rc): $(cat "$work/scope.json")"
@@ -267,7 +274,10 @@ scope "$repoL"
 repoR="$work/repoR"
 make_repo "$repoR"
 mkdir -p "$repoR/.b-agentic/runs" && printf '*\n' >"$repoR/.b-agentic/.gitignore"
-( cd "$repoR" && for n in 1 2 3 4 5 6; do "${js[@]}" "$cli" init "race$n" --owner "r$n" >/dev/null 2>&1 & done; wait ) || true
+(
+  cd "$repoR" && for n in 1 2 3 4 5 6; do "${js[@]}" "$cli" init "race$n" --owner "r$n" >/dev/null 2>&1 & done
+  wait
+) || true
 [ "$(find "$repoR/.b-agentic/runs" -mindepth 1 -maxdepth 1 -type d | wc -l)" -eq 1 ] || fail "concurrent inits must create exactly one run: $(ls "$repoR/.b-agentic/runs")"
 [ ! -e "$repoR/.b-agentic/mutex" ] || fail "no worktree mutex may remain after init"
 [ "$(cat "$repoR/.b-agentic/active")" = "$(ls "$repoR/.b-agentic/runs")" ] || fail "the active pointer must name the one run"
@@ -279,4 +289,3 @@ for i in $(seq 1 201); do printf 'x\n' >"$repoM/f$i.txt"; done
 refused "$repoM" s1 init toomany
 grep -Fq 'too many' "$work/err" || fail "too many pre-existing changes must be named: $(cat "$work/err")"
 [ ! -e "$repoM/.b-agentic/active" ] || fail "a refused init must not leave an active run"
-

@@ -16,7 +16,10 @@ prog_write() { # RUNS TARGET [SCOPE] [JQ-EDIT]
   prog_spec "$@" | br "$repoP" s1 write spec >/dev/null || fail "write program spec"
   prog_plan | br "$repoP" s1 write plan >/dev/null || fail "write program plan"
 }
-start() { ok "$repoP" s1 init "$@"; run=$(jq -r .run <<<"$out"); }
+start() {
+  ok "$repoP" s1 init "$@"
+  run=$(jq -r .run <<<"$out")
+}
 # finish FILE [NEW-BRANCH]: drive the approved run through its commit to done.
 finish() {
   ok "$repoP" s1 advance implement

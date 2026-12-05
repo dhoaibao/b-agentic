@@ -7,20 +7,29 @@ cd "$ROOT_DIR"
 # How many probes run at the same time. Almost every probe is CPU-bound and the state probe runs two
 # shards of its own, so starting them all at once saturates the machine.
 probe_jobs=${B_AGENTIC_PROBE_JOBS:-3}
-[[ "$probe_jobs" =~ ^[1-9][0-9]*$ ]] || { printf 'error: B_AGENTIC_PROBE_JOBS must be a positive integer: %s\n' "$probe_jobs" >&2; exit 2; }
+[[ "$probe_jobs" =~ ^[1-9][0-9]*$ ]] || {
+  printf 'error: B_AGENTIC_PROBE_JOBS must be a positive integer: %s\n' "$probe_jobs" >&2
+  exit 2
+}
 
 run_release=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --release) run_release=1 ;;
-    *) printf 'usage: %s [--release]\n' "${BASH_SOURCE[0]}" >&2; exit 2 ;;
+    *)
+      printf 'usage: %s [--release]\n' "${BASH_SOURCE[0]}" >&2
+      exit 2
+      ;;
   esac
   shift
 done
 
 # The probes run with bun; the Pi guard cases also run under node.
 for tool in bun node; do
-  command -v "$tool" >/dev/null 2>&1 || { printf 'error: %s is required to run the validation suite\n' "$tool" >&2; exit 1; }
+  command -v "$tool" >/dev/null 2>&1 || {
+    printf 'error: %s is required to run the validation suite\n' "$tool" >&2
+    exit 1
+  }
 done
 
 # Almost every probe runs the run CLI many times: compiled once here, each run loads it instead of compiling its

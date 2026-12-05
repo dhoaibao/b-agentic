@@ -17,7 +17,10 @@ cases=(stats core commit-gates checks commit-plan artifacts steps quick worker o
 
 if [ "$#" -eq 0 ]; then
   jobs_cap=${STATE_PROBE_JOBS:-2}
-  [[ "$jobs_cap" =~ ^[1-9][0-9]*$ ]] || { echo "STATE_PROBE_JOBS must be a positive integer: $jobs_cap" >&2; exit 2; }
+  [[ "$jobs_cap" =~ ^[1-9][0-9]*$ ]] || {
+    echo "STATE_PROBE_JOBS must be a positive integer: $jobs_cap" >&2
+    exit 2
+  }
   logs=$(mktemp -d)
   trap 'rm -rf "$logs"' EXIT
   pids=()
@@ -47,7 +50,10 @@ fi
 name=$1
 found=0
 for known in "${cases[@]}"; do [ "$known" != "$name" ] || found=1; done
-[ "$found" -eq 1 ] || { echo "usage: state-probe.sh [${cases[*]}]" >&2; exit 2; }
+[ "$found" -eq 1 ] || {
+  echo "usage: state-probe.sh [${cases[*]}]" >&2
+  exit 2
+}
 
 cli="$root/claude/bin/b-state.mjs"
 # The runtime that runs the CLI under test: bun with the hardening flags the installer writes (ADR-018), or

@@ -16,7 +16,10 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 # Keep git from discovering an enclosing repository above the throwaway work dir.
 export GIT_CEILING_DIRECTORIES="$work"
 
-fail() { echo "snapshot probe failed: $*" >&2; exit 1; }
+fail() {
+  echo "snapshot probe failed: $*" >&2
+  exit 1
+}
 
 # Canonical diff flags; must match SNAPSHOT_DIFF_FLAGS in the CLI.
 flags=(--no-ext-diff --no-textconv --no-color --no-renames --ignore-submodules=none --submodule=short --binary)
@@ -40,7 +43,7 @@ snap() {
   local cwd=$1 out=$2
   shift 2
   local rc=0
-  ( cd "$cwd" && "${js[@]}" "$cli" "$@" >"$out" 2>"$out.err" ) || rc=$?
+  (cd "$cwd" && "${js[@]}" "$cli" "$@" >"$out" 2>"$out.err") || rc=$?
   printf '%s' "$rc" >"$out.rc"
 }
 rc_of() { cat "$1.rc"; }
@@ -296,7 +299,10 @@ echo "snapshot probe passed: empty-attribute"
 
 # --- inherited git environment must not disable the protected exclusions -------
 for var in GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS; do
-  ( export "$var=1"; snap "$guarded" "$work/env-$var.json" )
+  (
+    export "$var=1"
+    snap "$guarded" "$work/env-$var.json"
+  )
   [ "$(rc_of "$work/env-$var.json")" = 3 ] || fail "$var made a protected candidate fail or read it"
   [ "$(jq -c 'del(.fingerprint)' "$work/env-$var.json")" = "$(jq -c 'del(.fingerprint)' <<<"$guard")" ] || fail "$var changed the snapshot"
 done
@@ -354,7 +360,7 @@ fi
 
 # --- symlinked launcher still runs the CLI --------------------------------------
 ln -s "$cli" "$work/launcher.mjs"
-( cd "$clean" && "${js[@]}" "$work/launcher.mjs" --fingerprint >"$work/launcher.out" 2>"$work/launcher.err" ) || fail "symlinked launcher failed"
+(cd "$clean" && "${js[@]}" "$work/launcher.mjs" --fingerprint >"$work/launcher.out" 2>"$work/launcher.err") || fail "symlinked launcher failed"
 [ "$(cat "$work/launcher.out")" = "$(jq -r .fingerprint <(cd "$clean" && "${js[@]}" "$cli"))" ] || fail "symlinked launcher printed no or a different fingerprint"
 echo "snapshot probe passed: launcher"
 
@@ -376,7 +382,7 @@ real_git=$(command -v git)
 printf '#!/bin/sh\nprintf x >> "%s/git-calls"\nexec "%s" "$@"\n' "$work" "$real_git" >"$shim/git"
 chmod +x "$shim/git"
 : >"$work/git-calls"
-( cd "$clean" && PATH="$shim:$PATH" "${js[@]}" "$cli" >"$work/budget.json" 2>"$work/budget.err" ) || true
+(cd "$clean" && PATH="$shim:$PATH" "${js[@]}" "$cli" >"$work/budget.json" 2>"$work/budget.err") || true
 calls=$(wc -c <"$work/git-calls" | tr -d ' ')
 [ "$calls" -ge 1 ] || fail "the git shim saw no call, so the budget measured nothing"
 [ "$calls" -le "$git_budget" ] || fail "a clean snapshot started $calls git processes, over the budget of $git_budget"

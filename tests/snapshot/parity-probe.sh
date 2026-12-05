@@ -16,7 +16,10 @@ trap 'chmod -R u+rwX "$work" 2>/dev/null; rm -rf "$work"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 export GIT_CEILING_DIRECTORIES="$work"
 
-fail() { echo "snapshot parity probe failed: $*" >&2; exit 1; }
+fail() {
+  echo "snapshot parity probe failed: $*" >&2
+  exit 1
+}
 
 # The baseline CLI and every module it imports, exactly as committed at BASE_REF.
 mkdir -p "$work/base"

@@ -118,8 +118,8 @@ esac
 # --runtime keeps the limits out of ~/.config. Every launch sets them again, so the latest one wins for all sessions.
 if [ -n "$properties" ]; then
   # shellcheck disable=SC2086 # One argument per property; each value was checked above and holds no space.
-  systemctl --user set-property --runtime "$slice" $properties ||
-    run_unlimited "cannot set the limits on $slice" "$@"
+  systemctl --user set-property --runtime "$slice" $properties \
+    || run_unlimited "cannot set the limits on $slice" "$@"
 fi
 
 # From systemd 254 a scope expands $VARIABLE in the command's arguments unless told not to; older ones do not know

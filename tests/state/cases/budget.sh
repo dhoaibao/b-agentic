@@ -30,7 +30,11 @@ started() { # REPO: an approved run in implement with its one step applied
   ok "$1" s1 advance implement
   printf 'changed\n' >"$1/a.txt"
 }
-to_verify() { started "$1"; apply_steps "$1"; ok "$1" s1 advance verify; }
+to_verify() {
+  started "$1"
+  apply_steps "$1"
+  ok "$1" s1 advance verify
+}
 unchanged() { # REPO ARGS...: refused with exit 3, and nothing is written
   local repo=$1 before
   shift
@@ -66,7 +70,7 @@ repoBs="$work/repoBs"
 to_verify "$repoBs"
 unchanged "$repoBs" advance blocked --reason "run time budget reached" --needs "x"
 expire "$repoBs"
-unchanged "$repoBs" advance commit                     # a refused command never stops the run
+unchanged "$repoBs" advance commit # a refused command never stops the run
 st "$repoBs" s1 record check --cmd "make test" --exit 0
 time_stopped "record check"
 [ "$(get "$repoBs" '[.phase, .blocked.from, .candidate.checks]')" = '["blocked","verify",[{"cmd":"make test","exit":0}]]' ] \
@@ -114,7 +118,7 @@ expire "$repoBs"
 st "$repoBs" s1 advance verify
 time_stopped "advance verify"
 ok "$repoBs" s1 advance blocked --reason "another reason" --needs "user decision"
-unchanged "$repoBs" unblock continue --reason "no"    # a later block replaces the time stop
+unchanged "$repoBs" unblock continue --reason "no" # a later block replaces the time stop
 
 repoBp="$work/repoBp"
 to_verify "$repoBp"
@@ -124,7 +128,7 @@ time_stopped "check"
 spec_file=$(dirname "$(sfile "$repoBp")")/spec.md
 cp "$spec_file" "$tmp2"
 printf 'edited\n' >>"$spec_file"
-unchanged "$repoBp" unblock continue --reason "no"    # the spec changed after approval
+unchanged "$repoBp" unblock continue --reason "no" # the spec changed after approval
 cp "$tmp2" "$spec_file"
 
 # --- a check that finds a problem on a time-stopped run keeps the time stop ------------------
@@ -150,11 +154,11 @@ git -C "$repoBp" checkout -q -b elsewhere
 st "$repoBp" s1 check
 still_stopped "another branch" "repository root or branch differs from the run"
 jq -e '.next | any(contains("open blockers: none"))' <<<"$out" >/dev/null || fail "the report must still read the blockers: $out"
-unchanged "$repoBp" unblock continue --reason "no"    # continuing there would carry the evidence along
+unchanged "$repoBp" unblock continue --reason "no" # continuing there would carry the evidence along
 grep -Fq 'repository root or branch differs' "$work/err" || fail "continue must name the other branch: $(cat "$work/err")"
 git -C "$repoBp" checkout -q "$home_of_run"
 git -C "$repoBp" commit -q --allow-empty -m "outside the run"
-unchanged "$repoBp" unblock continue --reason "no"    # HEAD moved outside the recorded commits
+unchanged "$repoBp" unblock continue --reason "no" # HEAD moved outside the recorded commits
 grep -Fq 'HEAD moved outside the recorded commits' "$work/err" || fail "continue must name the moved HEAD: $(cat "$work/err")"
 git -C "$repoBp" reset -q --soft HEAD~1
 ok "$repoBp" s1 unblock continue --reason "more time"

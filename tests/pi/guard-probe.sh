@@ -10,7 +10,10 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-fail() { echo "pi guard probe failed: $*" >&2; exit 1; }
+fail() {
+  echo "pi guard probe failed: $*" >&2
+  exit 1
+}
 skip() {
   if [ "${PI_PROBE_REQUIRE:-}" = 1 ]; then fail "skipped but required: $*"; fi
   echo "pi guard probe skipped: $*"
@@ -27,7 +30,10 @@ mkdir -p "$work/cwd" "$work/h"
 # The agent folder is laid out by the installer itself, so the probe runs against the installed extension and hooks
 # folder. Pi installs the packages in settings.json at startup and starts the MCP servers in mcp.json, so both
 # are removed to keep the probe offline; the specialist-child case writes its own settings below.
-env -u PI_CODING_AGENT_DIR HOME="$work/h" python3 "$root/tooling/install/pi_install.py" -y >"$work/install.log" 2>&1 || { cat "$work/install.log" >&2; fail "the Pi installer failed"; }
+env -u PI_CODING_AGENT_DIR HOME="$work/h" python3 "$root/tooling/install/pi_install.py" -y >"$work/install.log" 2>&1 || {
+  cat "$work/install.log" >&2
+  fail "the Pi installer failed"
+}
 home="$work/h/.pi/agent"
 rm -f "$home/mcp.json"
 jq 'del(.packages)' "$home/settings.json" >"$work/settings.json" && mv "$work/settings.json" "$home/settings.json"
@@ -46,9 +52,9 @@ run_pi() {
   # Pi occasionally exits or stalls at startup on a cold cache; one retry keeps the probe from flaking.
   for _ in 1 2; do
     : >"$work/$name.log"
-    if ( cd "$dir" && PI_PROBE_STEPS="$steps" PI_PROBE_LOG="$work/$name.log" timeout 60 pi \
-        -e "$root/tests/pi/stub-provider.ts" --model probe/probe-1 --tools "*" --mode json --no-session "$prompt" \
-        >"$work/$name.jsonl" 2>"$work/$name.err" </dev/null ); then
+    if (cd "$dir" && PI_PROBE_STEPS="$steps" PI_PROBE_LOG="$work/$name.log" timeout 60 pi \
+      -e "$root/tests/pi/stub-provider.ts" --model probe/probe-1 --tools "*" --mode json --no-session "$prompt" \
+      >"$work/$name.jsonl" 2>"$work/$name.err" </dev/null); then
       return 0
     fi
   done
@@ -158,15 +164,17 @@ rpc_out="$work/rpc.jsonl"
 mkdir -p "$work/cwd/.B-Agentic"
 : >"$rpc_out"
 rpc_answers() { jq -R 'fromjson? | select(.type == "response") | .id' "$rpc_out" | grep -c .; }
-( cd "$work/cwd" && { printf '%s\n' \
+(cd "$work/cwd" && {
+  printf '%s\n' \
     '{"id":"1","type":"bash","command":"cat .env"}' \
     '{"id":"2","type":"bash","command":"echo x > .b-agentic/active"}' \
     '{"id":"3","type":"bash","command":"cat notes.txt"}' \
     '{"id":"4","type":"bash","command":"echo x > .B-Agentic/active"}'
-    deadline=$((SECONDS + 45))
-    until [ "$(rpc_answers)" -ge 4 ] || [ "$SECONDS" -ge "$deadline" ]; do sleep 0.2; done; } \
+  deadline=$((SECONDS + 45))
+  until [ "$(rpc_answers)" -ge 4 ] || [ "$SECONDS" -ge "$deadline" ]; do sleep 0.2; done
+} \
   | timeout 60 pi -e "$root/tests/pi/stub-provider.ts" --model probe/probe-1 --mode rpc --no-session \
-    >"$rpc_out" 2>"$work/rpc.err" ) || fail "rpc: pi exited non-zero: $(head -c 400 "$work/rpc.err")"
+    >"$rpc_out" 2>"$work/rpc.err") || fail "rpc: pi exited non-zero: $(head -c 400 "$work/rpc.err")"
 rpc() { jq -rs --arg id "$1" "map(select(.type == \"response\" and .id == \$id)) | .[0] | $2" "$rpc_out"; }
 [ "$(rpc 1 .data.exitCode)" = 1 ] || fail "user bash cat .env must be refused (exit $(rpc 1 .data.exitCode))"
 rpc 1 .data.output | grep -Fq 'likely-secret path' || fail "user bash cat .env gave no guard reason"

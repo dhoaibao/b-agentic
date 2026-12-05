@@ -23,7 +23,7 @@ ok "$repoH" s1 check
 [ "$(jq -r '.next[0]' <<<"$out")" = "run \`make lint\`, then b-state record check --cmd 'make lint' --exit <its exit code>" ] \
   || fail "verify must name the missing check command, as it always did: $out"
 ok "$repoH" s1 record check --cmd "make lint" --exit 1
-refused "$repoH" s1 advance review --trigger "workflow policy"   # recorded, but not passing
+refused "$repoH" s1 advance review --trigger "workflow policy" # recorded, but not passing
 ok "$repoH" s1 record check --cmd "make lint" --exit 0
 ok "$repoH" s1 check
 grep -Fq 'classify risk' <<<"$(jq -r '.next[0]' <<<"$out")" || fail "verify with every check passing must owe the risk decision: $out"
@@ -121,13 +121,13 @@ repo13="$work/repo13"
 make_repo "$repo13"
 ok "$repo13" s1 init mutex
 d13=$(dirname "$(sfile "$repo13")")
-printf '{"pid":%s,"token":"live"}\n' "$$" >"$d13/mutex"       # this shell is alive
+printf '{"pid":%s,"token":"live"}\n' "$$" >"$d13/mutex" # this shell is alive
 refused "$repo13" s1 lock --takeover
 grep -Fq 'another b-state command' "$work/err" || fail "a live holder must be named: $(cat "$work/err")"
-printf '{"pid":2147483646,"token":"dead"}\n' >"$d13/mutex"    # a holder that is gone
+printf '{"pid":2147483646,"token":"dead"}\n' >"$d13/mutex" # a holder that is gone
 refused "$repo13" s1 lock --takeover
 grep -Fq 'delete' "$work/err" || fail "a dead holder must say how to clear it by hand: $(cat "$work/err")"
-invalid "$repo13" s1 clear-mutex                  # no recovery command exists: it is an unknown command, and the dead holder stays
+invalid "$repo13" s1 clear-mutex # no recovery command exists: it is an unknown command, and the dead holder stays
 rm -f "$d13/mutex"
 ok "$repo13" s1 lock --takeover
 [ ! -e "$d13/mutex" ] || fail "the mutex must be released"
@@ -135,7 +135,9 @@ ok "$repo13" s1 lock --takeover
 repo13b="$work/repo13b"
 make_repo "$repo13b"
 ok "$repo13b" s1 init race
-( cd "$repo13b" && for _ in 1 2 3 4 5 6; do "${js[@]}" "$cli" lock --owner s1 >/dev/null 2>&1 & done; wait ) || true
+(
+  cd "$repo13b" && for _ in 1 2 3 4 5 6; do "${js[@]}" "$cli" lock --owner s1 >/dev/null 2>&1 & done
+  wait
+) || true
 [ ! -e "$(dirname "$(sfile "$repo13b")")/mutex" ] || fail "no mutex may remain after concurrent commands"
 ok "$repo13b" s1 show
-

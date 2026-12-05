@@ -15,7 +15,10 @@ set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 floor="1.6.0"
-fail() { echo "pi spike failed: $*" >&2; exit 1; }
+fail() {
+  echo "pi spike failed: $*" >&2
+  exit 1
+}
 note() { echo "pi spike: $*"; }
 
 for tool in pi node jq python3; do command -v "$tool" >/dev/null 2>&1 || fail "$tool is not on PATH"; done
@@ -48,7 +51,10 @@ note "running tests/pi/guard-probe.sh with every case required"
 PI_PROBE_REQUIRE=1 bash "$root/tests/pi/guard-probe.sh"
 
 # --- 3. the installed layout under a temporary HOME ---------------------------------------------------------------------------
-python3 "$root/tooling/install/pi_install.py" -y >"$work/install.log" 2>&1 || { cat "$work/install.log" >&2; fail "the installer failed"; }
+python3 "$root/tooling/install/pi_install.py" -y >"$work/install.log" 2>&1 || {
+  cat "$work/install.log" >&2
+  fail "the installer failed"
+}
 agent="$HOME/.pi/agent"
 python3 "$root/tooling/install/pi_install.py" -y >"$work/reinstall.log" 2>&1 || fail "the second install failed"
 grep -Fq 'unchanged' "$work/reinstall.log" || fail "a second install must report unchanged files"

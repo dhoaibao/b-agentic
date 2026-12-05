@@ -72,20 +72,39 @@ note() {
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --update) UPDATE=1; UPDATE_FLAG=1 ;;
-    --dry-run) DRY_RUN=1; PASSTHROUGH+=("$1") ;;
-    --uninstall) UNINSTALL=1; PASSTHROUGH+=("$1") ;;
-    -y|--yes) YES=1; PASSTHROUGH+=("$1") ;;
+    --update)
+      UPDATE=1
+      UPDATE_FLAG=1
+      ;;
+    --dry-run)
+      DRY_RUN=1
+      PASSTHROUGH+=("$1")
+      ;;
+    --uninstall)
+      UNINSTALL=1
+      PASSTHROUGH+=("$1")
+      ;;
+    -y | --yes)
+      YES=1
+      PASSTHROUGH+=("$1")
+      ;;
     --force) PASSTHROUGH+=("$1") ;;
     --runtime=claude) RUNTIME=claude ;;
     --runtime=pi) RUNTIME=pi ;;
     --runtime=all) RUNTIME=all ;;
     --runtime=*) die "unsupported $1: only claude, pi, and all are supported (see docs/decisions/ADR-020-claude-code-only-again.md and docs/decisions/ADR-030-pi-runtime-rendered-at-install.md)" ;;
-    --statusline-only) STATUSLINE=1; PASSTHROUGH+=("$1") ;;
-    --with=*|--without=*)
+    --statusline-only)
+      STATUSLINE=1
+      PASSTHROUGH+=("$1")
+      ;;
+    --with=* | --without=*)
       [[ "${1#*=}" =~ ^[a-z][a-z0-9-]*(,[a-z][a-z0-9-]*)*$ ]] || die "invalid ${1%%=*} value; use comma-separated component ids"
-      PASSTHROUGH+=("$1") ;;
-    --ref=*) REF="${1#--ref=}"; [ -n "$REF" ] || die 'invalid empty --ref' ;;
+      PASSTHROUGH+=("$1")
+      ;;
+    --ref=*)
+      REF="${1#--ref=}"
+      [ -n "$REF" ] || die 'invalid empty --ref'
+      ;;
     *) die "unknown argument: $1" ;;
   esac
   shift
@@ -106,7 +125,7 @@ if [ -n "$REF" ] && ! [[ "$REF" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]]; then
   die 'invalid --ref or B_AGENTIC_REF; use a tag, branch, or commit-like name'
 fi
 case "$REPO_URL" in
-  https://*|http://*|ssh://*|git@*|/*|./*|../*) ;;
+  https://* | http://* | ssh://* | git@* | /* | ./* | ../*) ;;
   *) die 'invalid B_AGENTIC_REPO; use an https, ssh, or local-path repository URL' ;;
 esac
 command -v python3 >/dev/null 2>&1 || die 'python3 is required'

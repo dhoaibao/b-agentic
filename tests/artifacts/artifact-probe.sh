@@ -24,7 +24,10 @@ mkdir -p "$HOME"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 export GIT_CEILING_DIRECTORIES="$work"
 
-fail() { echo "artifact probe failed: $*" >&2; exit 1; }
+fail() {
+  echo "artifact probe failed: $*" >&2
+  exit 1
+}
 
 # br REPO ARGS...: run b_run.py in REPO as owner s1 (stdin passes through); sets $rc, $out.
 br() {
@@ -33,9 +36,18 @@ br() {
   rc=0
   out=$(cd "$repo" && python3 -I -B "$cli" "$@" --owner s1 2>"$work/err") || rc=$?
 }
-ok() { br "$@"; [ "$rc" -eq 0 ] || fail "expected success ($*): rc=$rc $(cat "$work/err")"; }
-refused() { br "$@"; [ "$rc" -eq 3 ] || fail "expected refusal ($*): rc=$rc $(cat "$work/err")"; }
-invalid() { br "$@"; [ "$rc" -eq 2 ] || fail "expected invalid input ($*): rc=$rc $(cat "$work/err")"; }
+ok() {
+  br "$@"
+  [ "$rc" -eq 0 ] || fail "expected success ($*): rc=$rc $(cat "$work/err")"
+}
+refused() {
+  br "$@"
+  [ "$rc" -eq 3 ] || fail "expected refusal ($*): rc=$rc $(cat "$work/err")"
+}
+invalid() {
+  br "$@"
+  [ "$rc" -eq 2 ] || fail "expected invalid input ($*): rc=$rc $(cat "$work/err")"
+}
 example() { jq -c ".kinds.$1.example" "$schema"; }
 
 make_repo() {
@@ -80,7 +92,10 @@ kit_run() { python3 -I -B "$kit/bin/b_run.py" schema spec; }
 kit_pyc() { python3 -I -B -v "$kit/bin/b_run.py" schema spec 2>&1 >/dev/null | grep '^# code object from .*b_run_lib.*\.pyc' || true; }
 kit_compile() { python3 -I -m compileall -q --invalidation-mode checked-hash "$kit/bin/b_run_lib.py"; }
 # kit_error: the exit code and stderr of a run with no command.
-kit_error() { rc=0; python3 -I -B "$kit/bin/b_run.py" >/dev/null 2>"$work/err" || rc=$?; }
+kit_error() {
+  rc=0
+  python3 -I -B "$kit/bin/b_run.py" >/dev/null 2>"$work/err" || rc=$?
+}
 plain=$(kit_run) || fail "the launcher failed without bytecode"
 [ ! -e "$kit/bin/__pycache__" ] || fail "-B must keep bytecode out of the install folder"
 [ "$(python3 -I "$kit/bin/b_run.py" schema spec)" = "$plain" ] || fail "a run without -B changed the output"
@@ -169,20 +184,26 @@ for help_args in "write spec --bogus --help" "write spec --bogus -h" "help --bog
   grep -Fq 'worker-profile' <<<"$out" || fail "'$help_args' must print the usage: $out"
 done
 # The valueless option must come last, so these run without the owner br appends.
-rc=0; out=$(cd "$repo" && python3 -I -B "$cli" write spec --help --out 2>"$work/err" </dev/null) || rc=$?
+rc=0
+out=$(cd "$repo" && python3 -I -B "$cli" write spec --help --out 2>"$work/err" </dev/null) || rc=$?
 [ "$rc" -eq 0 ] || fail "help beside a valueless option must print the usage: rc=$rc $(cat "$work/err")"
 grep -Fq 'worker-profile' <<<"$out" || fail "help beside a valueless option must print the usage: rc=$rc $(cat "$work/err")"
-rc=0; out=$(cd "$repo" && python3 -I -B "$cli" write spec --out 2>"$work/err" </dev/null) || rc=$?
+rc=0
+out=$(cd "$repo" && python3 -I -B "$cli" write spec --out 2>"$work/err" </dev/null) || rc=$?
 [ "$rc" -eq 2 ] || fail "a valueless option without help must still be a usage error: rc=$rc $(cat "$work/err")"
 grep -Fq -- '--out needs a value' "$work/err" || fail "a valueless option without help must still be a usage error: rc=$rc $(cat "$work/err")"
 invalid "$repo" write spec --bogus </dev/null
 grep -Fq 'unknown argument: --bogus' "$work/err" || fail "a malformed option without help must still be a usage error: $(cat "$work/err")"
 # A deleted current folder: help answers, and a command that needs the repository is refused, not a system error.
 gone="$work/gone"
-mkdir -p "$gone"; rc=0; out=$(cd "$gone" && rmdir "$gone" && python3 -I -B "$cli" --help 2>"$work/err") || rc=$?
+mkdir -p "$gone"
+rc=0
+out=$(cd "$gone" && rmdir "$gone" && python3 -I -B "$cli" --help 2>"$work/err") || rc=$?
 [ "$rc" -eq 0 ] || fail "help from a deleted folder must print the usage: rc=$rc $(cat "$work/err")"
 grep -Fq 'worker-profile' <<<"$out" || fail "help from a deleted folder must print the usage: rc=$rc $(cat "$work/err")"
-mkdir -p "$gone"; rc=0; out=$(cd "$gone" && rmdir "$gone" && python3 -I -B "$cli" runs 2>"$work/err") || rc=$?
+mkdir -p "$gone"
+rc=0
+out=$(cd "$gone" && rmdir "$gone" && python3 -I -B "$cli" runs 2>"$work/err") || rc=$?
 [ "$rc" -eq 3 ] || fail "runs from a deleted folder must be refused: rc=$rc $(cat "$work/err")"
 grep -Fq 'not inside a git worktree (cwd: unavailable)' "$work/err" || fail "runs from a deleted folder must be refused: rc=$rc $(cat "$work/err")"
 # A help-shaped value of an option is a value, not a request for help: the command still runs and fails (no run here).
@@ -325,7 +346,7 @@ br "$repo" lint spec < <(printf 'not json')
 
 # --- write: single writer, phases, locks, cross-artifact rules ---------------------------
 newrun "$repo"
-invalid "$repo" write nope < <(printf '{}')                   # an unknown kind is invalid input, not a refusal
+invalid "$repo" write nope < <(printf '{}') # an unknown kind is invalid input, not a refusal
 run_dir=$(rundir "$repo")
 br "$repo" write plan < <(example plan)
 [ "$rc" -eq 3 ] || fail "a plan needs the spec first (rc=$rc)"
@@ -520,7 +541,7 @@ ok "$repo" validate
 printf '\nhand edit\n' >>"$run_dir/plan.md"
 refused "$repo" validate
 jq -e '.problems[0] | contains("plan.md differs")' <<<"$out" >/dev/null || fail "a hand edit must be named: $out"
-ok "$repo" write plan < <(example plan)                      # a rewrite repairs it
+ok "$repo" write plan < <(example plan) # a rewrite repairs it
 ok "$repo" validate
 printf 'x\n' >"$run_dir/notes.md"
 refused "$repo" validate
@@ -595,7 +616,7 @@ jq '.candidate.include_ignored = ["dist/release.js"]' "$state_file" >"$tmp" && c
 refused "$repo" scope-check
 jq -e '.outside_scope | index("dist/release.js") != null' <<<"$out" >/dev/null || fail "an included ignored path outside scope must be reported: $out"
 jq '.candidate.include_ignored = ["tests"]' "$state_file" >"$tmp" && cp "$tmp" "$state_file"
-ok "$repo" scope-check                                  # a directory inside the scope is fine
+ok "$repo" scope-check # a directory inside the scope is fine
 # A narrower glob does not cover the nested files of an included directory.
 ok "$repo" write spec < <(example spec | jq -c '.scope_paths = ["src/export.py", "tests/*"]')
 jq '.candidate.include_ignored = ["tests"]' "$state_file" >"$tmp" && cp "$tmp" "$state_file"
@@ -611,7 +632,7 @@ jq -e '.outside_scope | index("tests/unit/linked") != null' <<<"$out" >/dev/null
 rm "$repo/tests/unit/linked"
 ok "$repo" scope-check
 ok "$repo" write spec < <(example spec)
-ok "$repo" write plan < <(example plan)                  # the narrow scope had dropped the plan
+ok "$repo" write plan < <(example plan) # the narrow scope had dropped the plan
 jq '.candidate.include_ignored = []' "$state_file" >"$tmp" && cp "$tmp" "$state_file"
 git -C "$repo" mv a.txt renamed.txt
 refused "$repo" scope-check
@@ -881,9 +902,16 @@ wp_home="$work/wphome"
 wp_repo="$work/wprepo"
 make_repo "$wp_repo"
 mkdir -p "$wp_home/.claude/agents" "$wp_repo/.claude/agents"
-wp() { rc=0; out=$(cd "$wp_repo" && HOME="$wp_home" python3 -I -B "$cli" worker-profile --owner s1 2>"$work/err") || rc=$?; }
+wp() {
+  rc=0
+  out=$(cd "$wp_repo" && HOME="$wp_home" python3 -I -B "$cli" worker-profile --owner s1 2>"$work/err") || rc=$?
+}
 write_profile() { # FILE TOOLS [EXTRA-FRONTMATTER-LINE]
-  { printf -- '---\nname: b-worker\ndescription: "x"\ntools: %s\nmodel: sonnet\neffort: high\n' "$2"; [ -z "${3:-}" ] || printf '%s\n' "$3"; printf -- '---\n\nbody\n'; } >"$1"
+  {
+    printf -- '---\nname: b-worker\ndescription: "x"\ntools: %s\nmodel: sonnet\neffort: high\n' "$2"
+    [ -z "${3:-}" ] || printf '%s\n' "$3"
+    printf -- '---\n\nbody\n'
+  } >"$1"
 }
 generated_tools=$(grep '^tools: ' "$root/claude/agents/b-worker.md" | cut -c8-)
 wp
@@ -1033,7 +1061,10 @@ pi_wp_home="$work/pi-wphome"
 pi_wp_repo="$work/pi-wprepo"
 make_repo "$pi_wp_repo"
 python3 -I -B "$root/tooling/generate/registry_sync.py" --render pi --out "$work/pi-rendered" >/dev/null || fail "render pi for worker-profile failed"
-pi_wp() { rc=0; out=$(cd "$pi_wp_repo" && HOME="$pi_wp_home" B_AGENTIC_HELPER_DIR="$pi_override" python3 -I -B "$cli" worker-profile --owner s1 2>"$work/err") || rc=$?; }
+pi_wp() {
+  rc=0
+  out=$(cd "$pi_wp_repo" && HOME="$pi_wp_home" B_AGENTIC_HELPER_DIR="$pi_override" python3 -I -B "$cli" worker-profile --owner s1 2>"$work/err") || rc=$?
+}
 pi_wp
 [ "$rc" -eq 3 ] && [ "$(jq -r .source <<<"$out")" = none ] || fail "no Pi profile installed must fail: rc=$rc $out"
 mkdir -p "$pi_wp_home/.pi/agent/agents"
@@ -1114,8 +1145,8 @@ newrun "$owner_repo"
 # bo [VAR=VALUE...]: write the spec without --owner under only the given session variables.
 bo() {
   rc=0
-  out=$(cd "$owner_repo" && example spec |
-    env -u CLAUDE_CODE_SESSION_ID -u PI_SESSION_ID "$@" python3 -I -B "$cli" write spec 2>"$work/err") || rc=$?
+  out=$(cd "$owner_repo" && example spec \
+    | env -u CLAUDE_CODE_SESSION_ID -u PI_SESSION_ID "$@" python3 -I -B "$cli" write spec 2>"$work/err") || rc=$?
 }
 bo CLAUDE_CODE_SESSION_ID=s1
 [ "$rc" -eq 0 ] || fail "CLAUDE_CODE_SESSION_ID must name the owner without --owner: rc=$rc $(cat "$work/err")"
@@ -1135,8 +1166,8 @@ bo B_AGENTIC_HELPER_DIR='~/.pi/agent/b-agentic/bin'
 grep -Fq 'or set PI_SESSION_ID' "$work/err" || fail "the override error must name the Pi variable: $(cat "$work/err")"
 ! grep -Fq 'CLAUDE_CODE_SESSION_ID' "$work/err" || fail "the override error must not name the Claude Code variable: $(cat "$work/err")"
 rc=0
-out=$(cd "$owner_repo" && example spec |
-  env CLAUDE_CODE_SESSION_ID=other python3 -I -B "$cli" write spec --owner s1 2>"$work/err") || rc=$?
+out=$(cd "$owner_repo" && example spec \
+  | env CLAUDE_CODE_SESSION_ID=other python3 -I -B "$cli" write spec --owner s1 2>"$work/err") || rc=$?
 [ "$rc" -eq 0 ] || fail "--owner must override the session variable: rc=$rc $(cat "$work/err")"
 
 # --- no run, no repository --------------------------------------------------------------------

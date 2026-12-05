@@ -1,7 +1,10 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154,SC2034 # Variables are shared with state-probe.sh and the other files it sources.
 # Helpers of the state probe: run the CLI, write artifacts, make a repository. Sourced by state-probe.sh.
-fail() { echo "state probe failed: $*" >&2; exit 1; }
+fail() {
+  echo "state probe failed: $*" >&2
+  exit 1
+}
 
 make_repo() {
   local dir=$1
@@ -18,12 +21,22 @@ make_repo() {
 st() {
   local repo=$1 owner=$2
   shift 2
-  rc=0; [ -z "${STATE_PROBE_DEBUG:-}" ] || echo "st: $*" >&2
+  rc=0
+  [ -z "${STATE_PROBE_DEBUG:-}" ] || echo "st: $*" >&2
   out=$(cd "$repo" && "${js[@]}" "$cli" "$@" --owner "$owner" 2>"$work/err") || rc=$?
 }
-ok() { st "$@"; [ "$rc" -eq 0 ] || fail "expected success ($*): rc=$rc $(cat "$work/err")"; }
-refused() { st "$@"; [ "$rc" -eq 3 ] || fail "expected refusal ($*): rc=$rc $(cat "$work/err")"; }
-invalid() { st "$@"; [ "$rc" -eq 2 ] || fail "expected invalid input ($*): rc=$rc $(cat "$work/err")"; }
+ok() {
+  st "$@"
+  [ "$rc" -eq 0 ] || fail "expected success ($*): rc=$rc $(cat "$work/err")"
+}
+refused() {
+  st "$@"
+  [ "$rc" -eq 3 ] || fail "expected refusal ($*): rc=$rc $(cat "$work/err")"
+}
+invalid() {
+  st "$@"
+  [ "$rc" -eq 2 ] || fail "expected invalid input ($*): rc=$rc $(cat "$work/err")"
+}
 phase() { jq -r .phase "$1"/.b-agentic/runs/*/state.json; }
 sfile() { printf '%s' "$1"/.b-agentic/runs/*/state.json; }
 
@@ -94,4 +107,3 @@ quick_approve=(approve --commit no --branch-target current --size quick)
 snap() { jq -S . "$(sfile "$1")"; } # the state file as sorted JSON, to compare before and after
 repo="$work/repo"
 make_repo "$repo"
-

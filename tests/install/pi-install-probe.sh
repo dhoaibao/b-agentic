@@ -9,7 +9,10 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 work=$(mktemp -d)
 trap 'chmod -R u+rwX "$work" 2>/dev/null; rm -rf "$work"' EXIT
 
-fail() { echo "pi install probe failed: $*" >&2; exit 1; }
+fail() {
+  echo "pi install probe failed: $*" >&2
+  exit 1
+}
 for tool in jq node git python3; do command -v "$tool" >/dev/null 2>&1 || fail "this probe needs $tool on PATH"; done
 
 # Logging shims: every call is appended to $calls, so a package manager or download shows up as a failure.
@@ -50,22 +53,25 @@ expect_refused() { [ "$rc" -ne 0 ] || fail "$1 must be refused: $out"; }
 # tree <dir>: sorted `sha256  relative-path` list of files and symlinks, backups excluded.
 tree() {
   # shellcheck disable=SC2016 # The inner script runs in sh and expands its own variables.
-  ( cd "$1" && find . \( -type f -o -type l \) -not -path '*/b-agentic/backups/*' -print0 \
-      | sort -z | xargs -0 -r sh -c 'for f; do if [ -L "$f" ]; then printf "link %s -> %s\n" "$f" "$(readlink "$f")"; else printf "%s  %s\n" "$(sha256sum "$f" | cut -d" " -f1)" "$f"; fi; done' _ )
+  (cd "$1" && find . \( -type f -o -type l \) -not -path '*/b-agentic/backups/*' -print0 \
+    | sort -z | xargs -0 -r sh -c 'for f; do if [ -L "$f" ]; then printf "link %s -> %s\n" "$f" "$(readlink "$f")"; else printf "%s  %s\n" "$(sha256sum "$f" | cut -d" " -f1)" "$f"; fi; done' _)
 }
 # canonical_tree <dir>: like tree, but JSON files are compared by content and key order (rule order decides a verdict),
 # since a merge rewrites their formatting.
 canonical_tree() {
   local file
-  ( cd "$1" && find . -type f -not -path '*/b-agentic/backups/*' | sort | while IFS= read -r file; do
-      case "$file" in
-        *.json) printf '%s  %s\n' "$(jq -c . "$file")" "$file" ;;
-        *) printf '%s  %s\n' "$(sha256sum "$file" | cut -d' ' -f1)" "$file" ;;
-      esac
-    done )
+  (cd "$1" && find . -type f -not -path '*/b-agentic/backups/*' | sort | while IFS= read -r file; do
+    case "$file" in
+      *.json) printf '%s  %s\n' "$(jq -c . "$file")" "$file" ;;
+      *) printf '%s  %s\n' "$(sha256sum "$file" | cut -d' ' -f1)" "$file" ;;
+    esac
+  done)
 }
-files_under() { ( cd "$1" && find . -type f -not -path '*/b-agentic/backups/*' | sed 's|^\./||' | sort ); }
-fresh_home() { mkdir -p "$work/$1"; printf '%s' "$work/$1"; }
+files_under() { (cd "$1" && find . -type f -not -path '*/b-agentic/backups/*' | sed 's|^\./||' | sort); }
+fresh_home() {
+  mkdir -p "$work/$1"
+  printf '%s' "$work/$1"
+}
 # verdict <section> <candidate>: the last matching rule wins, like the permission system's own evaluation.
 verdict() {
   python3 - "$perm" "$1" "$2" <<'PY'
@@ -107,7 +113,8 @@ expected="$work/expected.txt"
 # --- a fresh install writes exactly the expected files, and a second run writes nothing ----------
 home=$(fresh_home fresh)
 agent="$home/.pi/agent"
-run "$home" -y; expect_ok "fresh install"
+run "$home" -y
+expect_ok "fresh install"
 [ "$(files_under "$agent")" = "$(cat "$expected")" ] || fail "the installed files differ from the expected list: $(diff <(files_under "$agent") "$expected" | head)"
 [ -z "$(find "$home" -mindepth 1 -maxdepth 1 -not -name .pi)" ] || fail "an install wrote outside ~/.pi: $(ls -A "$home")"
 [ ! -e "$home/.claude" ] && [ ! -e "$home/.claude.json" ] || fail "a Pi install touched the Claude Code files"
@@ -138,7 +145,8 @@ while IFS=$'\t' read -r agent_name agent_model agent_thinking; do
     || fail "$agent_name missing thinking: $agent_thinking"
 done < <(jq -r '(.runtimes.pi.agents + .runtimes.pi.workers) | to_entries[] | [.key, .value.model, (.value.thinking // "")] | @tsv' "$root/references/runtimes.yaml")
 before=$(tree "$home")
-run "$home" -y; expect_ok "second install"
+run "$home" -y
+expect_ok "second install"
 [ "$before" = "$(tree "$home")" ] || fail "a second install changed files"
 ! grep -q 'written' <<<"$out" || fail "a second install must write nothing: $out"
 grep -Fq 'unchanged' <<<"$out" || fail "a second install must report unchanged files: $out"
@@ -173,7 +181,8 @@ expect_ok "install with the Claude Code helper folder on PATH"
 
 # --- a dry run changes nothing ---------------------------------------------------------------------
 home=$(fresh_home dry)
-run "$home" -y --dry-run; expect_ok "dry run"
+run "$home" -y --dry-run
+expect_ok "dry run"
 [ -z "$(find "$home" -mindepth 1)" ] || fail "a dry run wrote files: $(find "$home" -mindepth 1 | head -3)"
 
 # --- Pi versions: below the floor and missing warn, never fail ---------------------------------------
@@ -204,7 +213,8 @@ printf '%s\n' '{"mode":"quick"}' >"$agent/extensions/pi-permission-classifier/co
 printf '%s\n' '{"mcpServers":{"codegraph":{"command":"x"},"mine":{"command":"y"}},"other":1}' >"$agent/mcp.json"
 printf '# my agents\n' >"$agent/AGENTS.md"
 seeded_before=$(canonical_tree "$home")
-run "$home" -y; expect_ok "install over user files"
+run "$home" -y
+expect_ok "install over user files"
 [ "$(jq -c '.packages' "$agent/settings.json")" = '["npm:pi-subagents@0.88.0","npm:pi-permission-classifier","npm:@gotgenes/pi-permission-system","npm:pi-antigravity","npm:@juicesharp/rpiv-ask-user-question"]' ] \
   || fail "user packages must stay, with the classifier right before the permission system and subagents not duplicated: $(jq -c .packages "$agent/settings.json")"
 [ "$(jq -r '.theme' "$agent/settings.json")" = dark ] || fail "a user setting was dropped"
@@ -228,51 +238,63 @@ grep -Fq 'kept your existing MCP server' <<<"$err" || fail "a differing user MCP
 grep -Fq '<!-- b-agentic:start -->' "$agent/AGENTS.md" || fail "the kernel block must follow the user's AGENTS.md text"
 [ "$(cat "$agent/skills/mine/SKILL.md")" = '# mine' ] || fail "a user skill changed"
 seeded_after=$(tree "$home")
-run "$home" -y; expect_ok "second install over user files"
+run "$home" -y
+expect_ok "second install over user files"
 [ "$seeded_after" = "$(tree "$home")" ] || fail "a second install over user files changed them"
 # A managed file the user edited is kept with a warning, and --force replaces it after a backup.
 printf 'edited\n' >>"$agent/skills/b-plan/SKILL.md"
-run "$home" -y; expect_ok "install over an edited skill"
+run "$home" -y
+expect_ok "install over an edited skill"
 grep -Fq 'edited' "$agent/skills/b-plan/SKILL.md" || fail "an edited managed file must be kept"
 grep -Fq 'modified since install' <<<"$err" || fail "an edited managed file must warn: $err"
-run "$home" -y --force; expect_ok "forced install"
+run "$home" -y --force
+expect_ok "forced install"
 ! grep -Fq 'edited' "$agent/skills/b-plan/SKILL.md" || fail "--force must replace an edited managed file"
 [ "$(cat "$agent/extensions/pi-permission-classifier/config.json")" = '{"mode":"quick"}' ] || fail "--force must not replace the user's classifier config"
 find "$agent/b-agentic/backups" -type f -name '*b-plan__SKILL.md' | grep -q . || fail "--force must back the edited file up"
 # An uninstall restores exactly what the user had.
-run "$home" -y --uninstall; expect_ok "uninstall over user files"
+run "$home" -y --uninstall
+expect_ok "uninstall over user files"
 [ "$seeded_before" = "$(canonical_tree "$home")" ] || fail "uninstall did not restore the user's files: $(diff <(printf '%s\n' "$seeded_before") <(canonical_tree "$home") | head)"
 
 # --- a fresh uninstall leaves no managed file -------------------------------------------------------------
 home=$(fresh_home gone)
-run "$home" -y; expect_ok "install before uninstall"
-run "$home" -y --uninstall; expect_ok "uninstall"
+run "$home" -y
+expect_ok "install before uninstall"
+run "$home" -y --uninstall
+expect_ok "uninstall"
 [ ! -e "$home/.pi/agent/agents/b-worker.md" ] || fail "uninstall must remove b-worker.md"
 [ -z "$(files_under "$home/.pi")" ] || fail "uninstall left files: $(files_under "$home/.pi" | head -3)"
 [ ! -e "$home/.pi/agent/b-agentic/bin" ] || fail "uninstall left the helper folder"
 
 # --- a modified CLI bytecode is refused like every file the installed commands run (ADR-040) --------------
 home=$(fresh_home cli-bytecode)
-run "$home" -y; expect_ok "bytecode install"
+run "$home" -y
+expect_ok "bytecode install"
 bytecode="$home/.pi/agent/$cli_pyc"
 printf 'x' >>"$bytecode"
 cp "$bytecode" "$work/pyc.edited"
-run "$home" -y; expect_refused "install over a modified pyc"
+run "$home" -y
+expect_refused "install over a modified pyc"
 grep -Fq "$cli_pyc" <<<"$err" || fail "the refusal must name the pyc: $err"
 cmp -s "$bytecode" "$work/pyc.edited" || fail "a refused install must leave the pyc as it was"
-run "$home" -y --force; expect_ok "forced install over a modified pyc"
+run "$home" -y --force
+expect_ok "forced install over a modified pyc"
 ! cmp -s "$bytecode" "$work/pyc.edited" || fail "--force must replace a modified pyc"
-run "$home" -y --uninstall; expect_ok "uninstall after the bytecode case"
+run "$home" -y --uninstall
+expect_ok "uninstall after the bytecode case"
 [ ! -e "$home/.pi/agent/b-agentic/bin" ] || fail "uninstall left the helper folder"
 
 # --- theme & subagent config ownership, warnings, --force, uninstall, and invalid JSON refusal ---------
 # AC-3: user-changed theme survives uninstall; AC-5: user-changed owned subagent key survives uninstall.
 home=$(fresh_home ownededit)
 agent="$home/.pi/agent"
-run "$home" -y; expect_ok "install before editing theme and subagent key"
+run "$home" -y
+expect_ok "install before editing theme and subagent key"
 jq '.theme = "light"' "$agent/settings.json" >"$work/s.json" && mv "$work/s.json" "$agent/settings.json"
 jq '.asyncWidget = true' "$agent/extensions/subagent/config.json" >"$work/sub.json" && mv "$work/sub.json" "$agent/extensions/subagent/config.json"
-run "$home" -y --uninstall; expect_ok "uninstall after editing owned theme and subagent key"
+run "$home" -y --uninstall
+expect_ok "uninstall after editing owned theme and subagent key"
 [ "$(jq -r '.theme' "$agent/settings.json")" = light ] || fail "uninstall must keep user-edited theme: $(cat "$agent/settings.json")"
 [ "$(jq -c '.' "$agent/extensions/subagent/config.json")" = '{"asyncWidget":true}' ] \
   || fail "uninstall must keep user-edited subagent key and drop unchanged owned keys: $(cat "$agent/extensions/subagent/config.json")"
@@ -282,11 +304,13 @@ home=$(fresh_home subagentseeded)
 agent="$home/.pi/agent"
 mkdir -p "$agent/extensions/subagent"
 printf '%s\n' '{"asyncWidget":true,"mine":1}' >"$agent/extensions/subagent/config.json"
-run "$home" -y; expect_ok "install over seeded subagent config"
+run "$home" -y
+expect_ok "install over seeded subagent config"
 grep -Fq "kept your subagent setting 'asyncWidget'" <<<"$err" || fail "differing subagent key must warn: $err"
 [ "$(jq -c '{asyncWidget,mine,inlineToolDisplay,fleetView}' "$agent/extensions/subagent/config.json")" = '{"asyncWidget":true,"mine":1,"inlineToolDisplay":"summary","fleetView":false}' ] \
   || fail "subagent config merge failed: $(cat "$agent/extensions/subagent/config.json")"
-run "$home" -y --uninstall; expect_ok "uninstall over seeded subagent config"
+run "$home" -y --uninstall
+expect_ok "uninstall over seeded subagent config"
 [ "$(jq -c '.' "$agent/extensions/subagent/config.json")" = '{"asyncWidget":true,"mine":1}' ] \
   || fail "uninstall must restore seeded subagent config: $(cat "$agent/extensions/subagent/config.json")"
 
@@ -295,8 +319,10 @@ home=$(fresh_home subagentsame)
 agent="$home/.pi/agent"
 mkdir -p "$agent/extensions/subagent"
 printf '%s\n' '{"inlineToolDisplay":"summary","asyncWidget":false,"fleetView":false}' >"$agent/extensions/subagent/config.json"
-run "$home" -y; expect_ok "install over identical subagent config"
-run "$home" -y --uninstall; expect_ok "uninstall over pre-existing identical subagent config"
+run "$home" -y
+expect_ok "install over identical subagent config"
+run "$home" -y --uninstall
+expect_ok "uninstall over pre-existing identical subagent config"
 [ "$(jq -c '.' "$agent/extensions/subagent/config.json")" = '{"inlineToolDisplay":"summary","asyncWidget":false,"fleetView":false}' ] \
   || fail "pre-existing identical subagent config must remain unowned and stay on uninstall"
 
@@ -305,13 +331,17 @@ home=$(fresh_home themecustom)
 agent="$home/.pi/agent"
 mkdir -p "$agent/themes"
 printf '{"name":"custom"}\n' >"$agent/themes/dracula.json"
-run "$home" -y; expect_ok "install over unowned themes/dracula.json"
+run "$home" -y
+expect_ok "install over unowned themes/dracula.json"
 grep -Fq 'not installed by b-agentic' <<<"$err" || fail "unowned theme file must warn: $err"
 [ "$(cat "$agent/themes/dracula.json")" = '{"name":"custom"}' ] || fail "unowned theme file must be kept"
-run "$home" -y --uninstall; expect_ok "uninstall with unowned themes/dracula.json"
+run "$home" -y --uninstall
+expect_ok "uninstall with unowned themes/dracula.json"
 [ "$(cat "$agent/themes/dracula.json")" = '{"name":"custom"}' ] || fail "uninstall must keep unowned theme file"
-run "$home" -y; expect_ok "reinstall over unowned themes/dracula.json"
-run "$home" -y --force; expect_ok "forced install over unowned themes/dracula.json"
+run "$home" -y
+expect_ok "reinstall over unowned themes/dracula.json"
+run "$home" -y --force
+expect_ok "forced install over unowned themes/dracula.json"
 cmp -s "$root/pi/themes/dracula.json" "$agent/themes/dracula.json" || fail "--force must replace unowned theme file"
 find "$agent/b-agentic/backups" -type f -name '*themes__dracula.json' | grep -q . || fail "--force must back up unowned theme file"
 
@@ -322,7 +352,8 @@ for bad_subagent in '{invalid' '[]'; do
   mkdir -p "$agent/extensions/subagent"
   printf '%s\n' "$bad_subagent" >"$agent/extensions/subagent/config.json"
   before=$(tree "$home")
-  run "$home" -y; expect_refused "bad subagent config $bad_subagent"
+  run "$home" -y
+  expect_refused "bad subagent config $bad_subagent"
   [ "$before" = "$(tree "$home")" ] || fail "refused install for bad subagent config wrote files"
 done
 
@@ -331,9 +362,11 @@ home=$(fresh_home classifier)
 agent="$home/.pi/agent"
 classifier_config="$agent/extensions/pi-permission-classifier/config.json"
 perm="$agent/extensions/pi-permission-system/config.json"
-run "$home" -y; expect_ok "install before the classifier config is edited"
+run "$home" -y
+expect_ok "install before the classifier config is edited"
 printf '%s\n' '{"mode":"quick"}' >"$classifier_config"
-run "$home" -y --uninstall; expect_ok "uninstall with an edited classifier config"
+run "$home" -y --uninstall
+expect_ok "uninstall with an edited classifier config"
 [ "$(cat "$classifier_config")" = '{"mode":"quick"}' ] || fail "an uninstall must keep an edited classifier config"
 grep -Fq 'modified since install' <<<"$err" || fail "keeping an edited classifier config must warn: $err"
 [ ! -e "$perm" ] || fail "uninstall must remove the classifier link and the permission config it created: $(cat "$perm")"
@@ -341,21 +374,26 @@ grep -Fq 'modified since install' <<<"$err" || fail "keeping an edited classifie
 home=$(fresh_home classifierforced)
 agent="$home/.pi/agent"
 classifier_config="$agent/extensions/pi-permission-classifier/config.json"
-run "$home" -y; expect_ok "install before a forced reinstall"
+run "$home" -y
+expect_ok "install before a forced reinstall"
 printf '%s\n' '{"mode":"quick"}' >"$classifier_config"
-run "$home" -y --force; expect_ok "forced install over an edited classifier config"
+run "$home" -y --force
+expect_ok "forced install over an edited classifier config"
 [ "$(cat "$classifier_config")" = '{"mode":"quick"}' ] || fail "an install must never replace an edited classifier config"
-run "$home" -y --uninstall; expect_ok "uninstall after a forced install"
+run "$home" -y --uninstall
+expect_ok "uninstall after a forced install"
 [ "$(cat "$classifier_config")" = '{"mode":"quick"}' ] || fail "an edited classifier config must survive a forced install and an uninstall"
 # A link or config the user removed after install comes back on the next install, like a rule or a package.
 home=$(fresh_home restored)
 agent="$home/.pi/agent"
 classifier_config="$agent/extensions/pi-permission-classifier/config.json"
 perm="$agent/extensions/pi-permission-system/config.json"
-run "$home" -y; expect_ok "install before the classifier is switched off"
+run "$home" -y
+expect_ok "install before the classifier is switched off"
 jq '.authorizerChain = []' "$perm" >"$work/perm.json" && mv "$work/perm.json" "$perm"
 rm "$classifier_config"
-run "$home" -y; expect_ok "install after the classifier was switched off"
+run "$home" -y
+expect_ok "install after the classifier was switched off"
 [ "$(jq -c '.authorizerChain' "$perm")" = '["permission-judge"]' ] || fail "a removed classifier link must come back"
 [ "$(cat "$classifier_config")" = '{}' ] || fail "a deleted classifier config must be created again"
 # A `{}` the user wrote before any install is theirs: it is left alone and survives an uninstall.
@@ -364,8 +402,10 @@ agent="$home/.pi/agent"
 classifier_config="$agent/extensions/pi-permission-classifier/config.json"
 mkdir -p "$(dirname "$classifier_config")"
 printf '{}\n' >"$classifier_config"
-run "$home" -y; expect_ok "install beside a user's empty classifier config"
-run "$home" -y --uninstall; expect_ok "uninstall beside a user's empty classifier config"
+run "$home" -y
+expect_ok "install beside a user's empty classifier config"
+run "$home" -y --uninstall
+expect_ok "uninstall beside a user's empty classifier config"
 [ -f "$classifier_config" ] || fail "a classifier config the installer did not create must survive an uninstall"
 # Any version spec on the permission system or the classifier (an exact pin, a range, a tag) gets neither the chain nor
 # the file: Pi may load a version that rejects the key or knows only the old link name, and the installer cannot tell.
@@ -377,7 +417,8 @@ for pin in 'npm:@gotgenes/pi-permission-system@20.8.0' 'npm:@gotgenes/pi-permiss
   agent="$home/.pi/agent"
   mkdir -p "$agent"
   printf '{"packages":["%s"]}\n' "$pin" >"$agent/settings.json"
-  run "$home" -y; expect_ok "install beside $pin"
+  run "$home" -y
+  expect_ok "install beside $pin"
   grep -Fq 'left authorizerChain and the classifier config alone' <<<"$err" || fail "a version spec ($pin) must warn that the classifier is left alone: $err"
   [ "$(jq -c '.authorizerChain // "none"' "$agent/extensions/pi-permission-system/config.json")" = '"none"' ] \
     || fail "no chain may be written beside $pin"
@@ -387,43 +428,54 @@ done
 # A chain recorded by an earlier install is retired when a version spec appears, so the older package never sees it.
 home=$(fresh_home pinretire)
 agent="$home/.pi/agent"
-run "$home" -y; expect_ok "install before a version spec appears"
+run "$home" -y
+expect_ok "install before a version spec appears"
 jq '.packages |= map(if . == "npm:@gotgenes/pi-permission-system" then "npm:@gotgenes/pi-permission-system@20.8.0" else . end)' \
   "$agent/settings.json" >"$work/settings.json" && mv "$work/settings.json" "$agent/settings.json"
-run "$home" -y; expect_ok "install after a version spec appeared"
+run "$home" -y
+expect_ok "install after a version spec appeared"
 [ "$(jq -c '.authorizerChain // "none"' "$agent/extensions/pi-permission-system/config.json")" = '"none"' ] || fail "a version spec must retire the chain"
 # A chain the user left empty stays an empty array through an install and an uninstall: it blocks inherited links.
 home=$(fresh_home emptychain)
 agent="$home/.pi/agent"
 mkdir -p "$agent/extensions/pi-permission-system"
 printf '%s\n' '{"authorizerChain":[]}' >"$agent/extensions/pi-permission-system/config.json"
-run "$home" -y; expect_ok "install over an empty authorizerChain"
+run "$home" -y
+expect_ok "install over an empty authorizerChain"
 [ "$(jq -c '.authorizerChain' "$agent/extensions/pi-permission-system/config.json")" = '["permission-judge"]' ] || fail "the link must be appended to an empty chain"
-run "$home" -y --uninstall; expect_ok "uninstall over an empty authorizerChain"
+run "$home" -y --uninstall
+expect_ok "uninstall over an empty authorizerChain"
 [ "$(jq -c '.authorizerChain' "$agent/extensions/pi-permission-system/config.json")" = '[]' ] || fail "the user's empty authorizerChain must survive an uninstall"
 # A chain retired under an older pin is no longer b-agentic's field: an empty array the user writes afterwards is theirs.
 home=$(fresh_home retiredchain)
 agent="$home/.pi/agent"
 perm="$agent/extensions/pi-permission-system/config.json"
-run "$home" -y; expect_ok "install before a pin retires the chain"
+run "$home" -y
+expect_ok "install before a pin retires the chain"
 jq '.packages |= map(if . == "npm:@gotgenes/pi-permission-system" then "npm:@gotgenes/pi-permission-system@20.8.0" else . end)' \
   "$agent/settings.json" >"$work/settings.json" && mv "$work/settings.json" "$agent/settings.json"
-run "$home" -y; expect_ok "install after the user pinned an older permission system"
+run "$home" -y
+expect_ok "install after the user pinned an older permission system"
 [ "$(jq -c '.authorizerChain // "none"' "$perm")" = '"none"' ] || fail "an older pin must retire the chain"
 jq '.packages |= map(sub("@20.8.0$"; ""))' "$agent/settings.json" >"$work/settings.json" && mv "$work/settings.json" "$agent/settings.json"
 jq '.authorizerChain = []' "$perm" >"$work/perm.json" && mv "$work/perm.json" "$perm"
-run "$home" -y; expect_ok "install after the pin was lifted over the user's empty chain"
-run "$home" -y --uninstall; expect_ok "uninstall after the chain was retired and recreated"
+run "$home" -y
+expect_ok "install after the pin was lifted over the user's empty chain"
+run "$home" -y --uninstall
+expect_ok "uninstall after the chain was retired and recreated"
 [ "$(jq -c '.authorizerChain' "$perm")" = '[]' ] || fail "an empty chain the user wrote after a retirement must survive an uninstall"
 # A classifier config replaced by a link is never b-agentic's: install keeps it, uninstall leaves the target alone.
 home=$(fresh_home linkedclassifier)
 agent="$home/.pi/agent"
 classifier_config="$agent/extensions/pi-permission-classifier/config.json"
-run "$home" -y; expect_ok "install before the classifier config becomes a link"
+run "$home" -y
+expect_ok "install before the classifier config becomes a link"
 printf '{}\n' >"$work/dotfiles-classifier.json"
 rm "$classifier_config" && ln -s "$work/dotfiles-classifier.json" "$classifier_config"
-run "$home" -y; expect_ok "install beside a linked classifier config"
-run "$home" -y --uninstall; expect_ok "uninstall beside a linked classifier config"
+run "$home" -y
+expect_ok "install beside a linked classifier config"
+run "$home" -y --uninstall
+expect_ok "uninstall beside a linked classifier config"
 [ -f "$work/dotfiles-classifier.json" ] || fail "a linked classifier config's target must survive an uninstall"
 
 # --- refusals happen before any write -------------------------------------------------------------------
@@ -431,28 +483,33 @@ home=$(fresh_home refused)
 mkdir -p "$home/.pi/agent"
 printf 'claude context\n' >"$home/.pi/agent/CLAUDE.md"
 before=$(tree "$home")
-run "$home" -y; expect_refused "an agent-folder CLAUDE.md"
+run "$home" -y
+expect_refused "an agent-folder CLAUDE.md"
 grep -Fq 'CLAUDE.md' <<<"$err" || fail "the CLAUDE.md refusal must name the file: $err"
 [ "$before" = "$(tree "$home")" ] || fail "a refused install wrote files"
 rm "$home/.pi/agent/CLAUDE.md"
 printf '{not json' >"$home/.pi/agent/settings.json"
 before=$(tree "$home")
-run "$home" -y; expect_refused "an invalid settings.json"
+run "$home" -y
+expect_refused "an invalid settings.json"
 [ "$before" = "$(tree "$home")" ] || fail "an install refused for invalid settings.json wrote files"
 rm "$home/.pi/agent/settings.json"
 mkdir -p "$home/.pi/agent/extensions/pi-permission-system"
 printf '%s\n' '{"authorizerChain":"permission-judge"}' >"$home/.pi/agent/extensions/pi-permission-system/config.json"
 before=$(tree "$home")
-run "$home" -y; expect_refused "an authorizerChain that is not an array"
+run "$home" -y
+expect_refused "an authorizerChain that is not an array"
 grep -Fq 'authorizerChain must be an array' <<<"$err" || fail "the refusal must name authorizerChain: $err"
 [ "$before" = "$(tree "$home")" ] || fail "an install refused for a bad authorizerChain wrote files"
 printf '%s\n' '{"authorizerChain":null}' >"$home/.pi/agent/extensions/pi-permission-system/config.json"
 before=$(tree "$home")
-run "$home" -y; expect_refused "a null authorizerChain"
+run "$home" -y
+expect_refused "a null authorizerChain"
 [ "$before" = "$(tree "$home")" ] || fail "an install refused for a null authorizerChain wrote files"
 jq -n '{authorizerChain: [range(1000) | "link-\(.)"]}' >"$home/.pi/agent/extensions/pi-permission-system/config.json"
 before=$(tree "$home")
-run "$home" -y; expect_refused "an authorizerChain at the entry limit"
+run "$home" -y
+expect_refused "an authorizerChain at the entry limit"
 grep -Fq 'at most 1000' <<<"$err" || fail "the refusal must name the entry limit: $err"
 [ "$before" = "$(tree "$home")" ] || fail "an install refused for a full authorizerChain wrote files"
 rm -r "$home/.pi/agent/extensions"
@@ -460,8 +517,10 @@ rc=0
 out=$(env HOME="$home" PI_CODING_AGENT_DIR="$work/elsewhere" PATH="$shims:$PATH" bash "$root/install.sh" --runtime=pi -y 2>"$work/stderr") || rc=$?
 err=$(cat "$work/stderr")
 expect_refused "another PI_CODING_AGENT_DIR"
-run "$home" -y --statusline-only; expect_refused "--statusline-only with --runtime=pi"
-run "$home" -y --uninstall --with=drawio; expect_refused "--with together with --uninstall"
+run "$home" -y --statusline-only
+expect_refused "--statusline-only with --runtime=pi"
+run "$home" -y --uninstall --with=drawio
+expect_refused "--with together with --uninstall"
 rc=0
 out=$(env HOME="$home" bash "$root/install.sh" --runtime=opencode 2>"$work/stderr") || rc=$?
 err=$(cat "$work/stderr")
@@ -472,13 +531,17 @@ grep -Fq 'ADR-020' <<<"$err" || fail "the refusal must point to ADR-020: $err"
 # --- optional components follow --with and --without --------------------------------------------------------
 home=$(fresh_home optional)
 agent="$home/.pi/agent"
-run "$home" -y; expect_ok "install without optional components"
+run "$home" -y
+expect_ok "install without optional components"
 [ ! -e "$agent/skills/b-drawio/SKILL.md" ] && [ "$(jq -r '.mcpServers | has("drawio")' "$agent/mcp.json")" = false ] || fail "drawio must be off by default"
-run "$home" -y --with=drawio; expect_ok "install with drawio"
+run "$home" -y --with=drawio
+expect_ok "install with drawio"
 [ -f "$agent/skills/b-drawio/SKILL.md" ] && [ -f "$agent/prompts/b-drawio.md" ] && [ "$(jq -r '.mcpServers | has("drawio")' "$agent/mcp.json")" = true ] || fail "--with=drawio must add the skill, prompt, and MCP server"
-run "$home" -y; expect_ok "rerun keeps the recorded choice"
+run "$home" -y
+expect_ok "rerun keeps the recorded choice"
 [ -f "$agent/skills/b-drawio/SKILL.md" ] || fail "a rerun must keep the recorded optional component"
-run "$home" -y --without=drawio; expect_ok "install without drawio"
+run "$home" -y --without=drawio
+expect_ok "install without drawio"
 [ ! -e "$agent/skills/b-drawio/SKILL.md" ] && [ "$(jq -r '.mcpServers | has("drawio")' "$agent/mcp.json")" = false ] || fail "--without=drawio must remove the skill and MCP server"
 
 # --- a managed catch-all never overrides a rule the user wrote ------------------------------------------------
@@ -486,7 +549,8 @@ home=$(fresh_home precedence)
 agent="$home/.pi/agent"
 mkdir -p "$agent/extensions/pi-permission-system"
 printf '%s\n' '{"permission":{"bash":{"ls*":"deny"},"path":{"*.log":"deny"},"mcp":{"mcp__mine__tool":"deny","mcp__codegraph__*":"deny"}}}' >"$agent/extensions/pi-permission-system/config.json"
-run "$home" -y; expect_ok "install over user deny rules"
+run "$home" -y
+expect_ok "install over user deny rules"
 perm="$agent/extensions/pi-permission-system/config.json"
 for section in bash path mcp; do
   [ "$(jq -r --arg s "$section" '.permission[$s] | keys_unsorted[0]' "$perm")" = '*' ] || fail "the managed catch-all of $section must come first, before user rules: $(jq -c --arg s "$section" '.permission[$s] | keys_unsorted[0:3]' "$perm")"
@@ -497,7 +561,8 @@ done
 [ "$(verdict mcp mcp__codegraph__codegraph_explore)" = deny ] || fail "a user MCP deny must still decide a tool the installer also lists: $(verdict mcp mcp__codegraph__codegraph_explore)"
 [ "$(verdict bash 'git status')" = allow ] && [ "$(verdict bash 'sudo ls')" = deny ] || fail "the managed bash rules must still decide commands the user did not mention"
 before=$(tree "$home")
-run "$home" -y; expect_ok "second install over user deny rules"
+run "$home" -y
+expect_ok "second install over user deny rules"
 [ "$before" = "$(tree "$home")" ] || fail "a second install over user deny rules changed files"
 
 # --- a file saved while the version probe runs is merged, not overwritten ---------------------------------------
@@ -514,10 +579,12 @@ home=$(fresh_home reversed)
 agent="$home/.pi/agent"
 mkdir -p "$agent"
 printf '%s\n' '{"packages":["npm:@gotgenes/pi-permission-system","npm:pi-permission-classifier@0.6.1"]}' >"$agent/settings.json"
-run "$home" -y; expect_ok "install over a reversed package order"
+run "$home" -y
+expect_ok "install over a reversed package order"
 [ "$(jq -c '.packages[0:2]' "$agent/settings.json")" = '["npm:pi-permission-classifier@0.6.1","npm:@gotgenes/pi-permission-system"]' ] || fail "the classifier must load first and keep its pin: $(jq -c .packages "$agent/settings.json")"
 before=$(tree "$home")
-run "$home" -y; expect_ok "second install over a repaired package order"
+run "$home" -y
+expect_ok "second install over a repaired package order"
 [ "$before" = "$(tree "$home")" ] || fail "a second install changed the repaired package order"
 
 # --- a helper, hook, or extension file b-agentic does not own is never run through new wrappers -------------------
@@ -526,17 +593,21 @@ agent="$home/.pi/agent"
 mkdir -p "$agent/b-agentic/bin"
 printf 'old helper\n' >"$agent/b-agentic/bin/b_run.py"
 before=$(tree "$home")
-run "$home" -y; expect_refused "an unowned helper in the way"
+run "$home" -y
+expect_refused "an unowned helper in the way"
 grep -Fq 'b_run.py' <<<"$err" || fail "the refusal must name the helper: $err"
 [ "$before" = "$(tree "$home")" ] || fail "an install refused for a stale helper wrote files"
-run "$home" -y --force; expect_ok "forced install over an unowned helper"
+run "$home" -y --force
+expect_ok "forced install over an unowned helper"
 ! grep -Fq 'old helper' "$agent/b-agentic/bin/b_run.py" || fail "--force must replace the unowned helper"
 printf '// edited\n' >>"$agent/b-agentic/hooks/b-path-guard.mjs"
 before=$(tree "$home")
-run "$home" -y; expect_refused "an edited hook"
+run "$home" -y
+expect_refused "an edited hook"
 grep -Fq 'edited since install' <<<"$err" || fail "the edited-hook refusal must say it was edited: $err"
 [ "$before" = "$(tree "$home")" ] || fail "an install refused for an edited hook wrote files"
-run "$home" -y --uninstall; expect_ok "uninstall with an edited hook"
+run "$home" -y --uninstall
+expect_ok "uninstall with an edited hook"
 grep -Fq 'kept' <<<"$err" || fail "uninstall must keep the edited hook with a warning: $err"
 
 # --- a user catch-all never cancels the managed denies and asks ------------------------------------------------------------
@@ -548,60 +619,74 @@ perm="$agent/extensions/pi-permission-system/config.json"
 for seed in '{"permission":{"bash":{"*":"allow"},"mcp":{"*":"allow"},"path":{"*":"allow"}}}' \
   '{"permission":{"path":{"*":"allow","*.env":"deny"},"bash":{"*":"ask","git status":"allow"},"mcp":{"*":"ask"}}}'; do
   printf '%s\n' "$seed" >"$perm"
-  run "$home" -y; expect_ok "install over a user catch-all $seed"
+  run "$home" -y
+  expect_ok "install over a user catch-all $seed"
   [ "$(verdict bash 'sudo ls')" = deny ] || fail "a user bash catch-all must not cancel the sudo deny: $(verdict bash 'sudo ls') ($seed)"
   [ "$(verdict bash 'git reset --hard')" = deny ] || fail "a user bash catch-all must not cancel the reset deny ($seed)"
   [ "$(verdict path 'certs/server.pem')" = deny ] && [ "$(verdict path 'app/secrets.yaml')" = deny ] || fail "a user path catch-all must not cancel the protected path denies ($seed)"
   [ "$(verdict mcp mcp__firecrawl__firecrawl_crawl)" = ask ] || fail "a user mcp catch-all must not cancel a managed ask ($seed)"
   [ "$(verdict bash 'git status')" != deny ] || fail "a user's specific bash rule must stay effective ($seed)"
-  run "$home" -y --uninstall; expect_ok "uninstall over a user catch-all"
+  run "$home" -y --uninstall
+  expect_ok "uninstall over a user catch-all"
 done
 # A stricter user catch-all is a floor: managed allows and asks that are looser than it are not installed.
 printf '%s\n' '{"permission":{"bash":{"*":"deny","git status":"allow"},"mcp":{"*":"deny"},"path":{"*":"deny"}}}' >"$perm"
-run "$home" -y; expect_ok "install over a deny catch-all"
+run "$home" -y
+expect_ok "install over a deny catch-all"
 grep -Fq 'is stricter than b-agentic' <<<"$err" || fail "a stricter user catch-all must be reported: $err"
 [ "$(verdict mcp mcp__playwright__browser_click)" = deny ] && [ "$(verdict mcp mcp__codegraph__codegraph_explore)" = deny ] || fail "a user mcp deny catch-all must not be loosened by managed allows"
 [ "$(verdict bash 'gh pr create')" = deny ] && [ "$(verdict bash 'git push origin feature')" = deny ] && [ "$(verdict bash 'sudo ls')" = deny ] || fail "a user bash deny catch-all must not be loosened by managed asks"
 [ "$(verdict path 'a/.env.example')" = deny ] && [ "$(verdict path 'a/server.pem')" = deny ] || fail "a user path deny catch-all must not be loosened by managed allows"
 [ "$(verdict bash 'git status')" = allow ] || fail "a specific user allow must stay effective under the user's own catch-all"
 before=$(tree "$home")
-run "$home" -y; expect_ok "second install over a deny catch-all"
+run "$home" -y
+expect_ok "second install over a deny catch-all"
 [ "$before" = "$(tree "$home")" ] || fail "a second install over a deny catch-all changed files"
-run "$home" -y --uninstall; expect_ok "uninstall over a deny catch-all"
+run "$home" -y --uninstall
+expect_ok "uninstall over a deny catch-all"
 [ "$(jq -cS . "$perm")" = '{"permission":{"bash":{"*":"deny","git status":"allow"},"mcp":{"*":"deny"},"path":{"*":"deny"}}}' ] || fail "uninstall must restore the user's deny catch-all config: $(cat "$perm")"
 # A user catch-all that is not their first rule keeps its place: rules written before it stay shadowed by it.
 printf '%s\n' '{"permission":{"bash":{"git push *":"allow","*":"ask"},"path":{"*":"ask"}}}' >"$perm"
 before_perm=$(jq -c . "$perm")
-run "$home" -y; expect_ok "install over a catch-all that is not first"
+run "$home" -y
+expect_ok "install over a catch-all that is not first"
 [ "$(verdict bash 'git push origin x')" = ask ] || fail "a user rule written before their catch-all must stay shadowed by it: $(verdict bash 'git push origin x')"
 [ "$(verdict bash 'sudo ls')" = deny ] || fail "the managed deny must still decide after a user catch-all that is not first"
 [ "$(verdict path 'a/.env.example')" != allow ] || fail "an ask path catch-all must drop the managed path allow"
 [ "$(verdict path 'a/notes.txt')" = ask ] || fail "an ask path catch-all must decide an ordinary file: $(verdict path 'a/notes.txt')"
 before=$(tree "$home")
-run "$home" -y; expect_ok "second install over a catch-all that is not first"
+run "$home" -y
+expect_ok "second install over a catch-all that is not first"
 [ "$before" = "$(tree "$home")" ] || fail "a second install over a catch-all that is not first changed files"
-run "$home" -y --uninstall; expect_ok "uninstall over a catch-all that is not first"
+run "$home" -y --uninstall
+expect_ok "uninstall over a catch-all that is not first"
 [ "$(jq -c . "$perm")" = "$before_perm" ] || fail "uninstall must restore the user's rules in their own order: $(jq -c . "$perm")"
 # A catch-all the user edits after installing is a floor on the next run, and setting it back restores the managed rules.
 printf '%s\n' '{}' >"$perm"
-run "$home" -y; expect_ok "install over an empty permission config"
+run "$home" -y
+expect_ok "install over an empty permission config"
 jq '.permission.bash["*"] = "deny"' "$perm" >"$work/perm.json" && mv "$work/perm.json" "$perm"
-run "$home" -y; expect_ok "reinstall after the user tightened the managed catch-all"
+run "$home" -y
+expect_ok "reinstall after the user tightened the managed catch-all"
 [ "$(verdict bash 'gh pr create')" = deny ] || fail "a managed catch-all the user tightened must become a floor"
 jq '.permission.bash["*"] = "allow"' "$perm" >"$work/perm.json" && mv "$work/perm.json" "$perm"
-run "$home" -y; expect_ok "reinstall after the user restored the shipped catch-all"
+run "$home" -y
+expect_ok "reinstall after the user restored the shipped catch-all"
 [ "$(verdict bash 'gh pr create')" = ask ] || fail "the managed asks must return once the catch-all is the shipped one again"
-run "$home" -y --uninstall; expect_ok "uninstall after the catch-all edits"
+run "$home" -y --uninstall
+expect_ok "uninstall after the catch-all edits"
 # An object where a verdict belongs is refused with a clear message before any write.
 printf '%s\n' '{"permission":{"bash":{"*":{"deny":true}}}}' >"$perm"
 before=$(tree "$home")
-run "$home" -y; expect_refused "a catch-all that is not a verdict"
+run "$home" -y
+expect_refused "a catch-all that is not a verdict"
 grep -Fq 'must be allow, ask, or deny' <<<"$err" || fail "the refusal must say what a catch-all may be: $err"
 [ "$before" = "$(tree "$home")" ] || fail "an install refused for a bad catch-all wrote files"
 # A single-value section is refused with the form to write, before any write.
 printf '%s\n' '{"permission":{"bash":"ask"}}' >"$perm"
 before=$(tree "$home")
-run "$home" -y; expect_refused "a permission section written as a single value"
+run "$home" -y
+expect_refused "a permission section written as a single value"
 grep -Fq '{"*": "ask"}' <<<"$err" || fail "the refusal must show the object form to write: $err"
 [ "$before" = "$(tree "$home")" ] || fail "an install refused for a single-value section wrote files"
 
@@ -610,7 +695,8 @@ home=$(fresh_home emptytools)
 agent="$home/.pi/agent"
 mkdir -p "$agent"
 printf '%s\n' '{"defaultTools":[]}' >"$agent/settings.json"
-run "$home" -y; expect_ok "install over an empty defaultTools list"
+run "$home" -y
+expect_ok "install over an empty defaultTools list"
 [ "$(jq -c '.defaultTools' "$agent/settings.json")" = '[]' ] || fail "an explicit empty defaultTools list must stay empty: $(jq -c .defaultTools "$agent/settings.json")"
 grep -Fq 'kept your defaultTools' <<<"$err" || fail "a kept empty defaultTools list must warn: $err"
 home=$(fresh_home disabled)
@@ -618,24 +704,28 @@ agent="$home/.pi/agent"
 mkdir -p "$agent"
 printf '%s\n' '{"packages":[{"source":"npm:@gotgenes/pi-permission-system","extensions":[]}]}' >"$agent/settings.json"
 before=$(tree "$home")
-run "$home" -y; expect_refused "a permission system package with its extensions disabled"
+run "$home" -y
+expect_refused "a permission system package with its extensions disabled"
 grep -Fq 'filters the extensions' <<<"$err" || fail "the refusal must name the package filter: $err"
 [ "$before" = "$(tree "$home")" ] || fail "an install refused for a disabled permission extension wrote files"
 
 for filtered in '{"source":"npm:@gotgenes/pi-permission-system","autoload":false}' '{"source":"npm:@gotgenes/pi-permission-system","extensions":["!extensions/main.ts"]}'; do
   printf '{"packages":[%s]}\n' "$filtered" >"$agent/settings.json"
   before=$(tree "$home")
-  run "$home" -y; expect_refused "a filtered permission system package $filtered"
+  run "$home" -y
+  expect_refused "a filtered permission system package $filtered"
   [ "$before" = "$(tree "$home")" ] || fail "an install refused for a filtered permission extension wrote files"
 done
 
 # --- a reinstall restores a removed managed catch-all in front of the managed denies ------------------------------
 home=$(fresh_home reorder)
 agent="$home/.pi/agent"
-run "$home" -y; expect_ok "install before removing a catch-all"
+run "$home" -y
+expect_ok "install before removing a catch-all"
 perm="$agent/extensions/pi-permission-system/config.json"
 jq 'del(.permission.bash["*"], .permission.path["*"], .permission.mcp["*"])' "$perm" >"$work/perm.json" && mv "$work/perm.json" "$perm"
-run "$home" -y; expect_ok "reinstall after removing the catch-alls"
+run "$home" -y
+expect_ok "reinstall after removing the catch-alls"
 for section in bash path mcp; do
   [ "$(jq -r --arg s "$section" '.permission[$s] | keys_unsorted[0]' "$perm")" = '*' ] || fail "a restored catch-all of $section must go first"
 done
@@ -646,9 +736,11 @@ home=$(fresh_home linked)
 agent="$home/.pi/agent"
 mkdir -p "$agent" "$work/external/deep"
 ln -s "$work/external/deep/settings-target.json" "$agent/settings.json"
-run "$home" -y; expect_ok "install through a dangling settings.json link"
+run "$home" -y
+expect_ok "install through a dangling settings.json link"
 [ -f "$work/external/deep/settings-target.json" ] || fail "the install must write through the user's link"
-run "$home" -y --uninstall; expect_ok "uninstall through a dangling settings.json link"
+run "$home" -y --uninstall
+expect_ok "uninstall through a dangling settings.json link"
 [ -d "$work/external/deep" ] || fail "uninstall pruned a folder outside the agent directory"
 
 # --- a failed policy write leaves settings.json unpublished -------------------------------------------------------
@@ -656,10 +748,12 @@ home=$(fresh_home policyfail)
 agent="$home/.pi/agent"
 mkdir -p "$agent/extensions/pi-permission-system"
 chmod 555 "$agent/extensions/pi-permission-system"
-run "$home" -y; expect_refused "an install whose permission config cannot be written"
+run "$home" -y
+expect_refused "an install whose permission config cannot be written"
 [ ! -e "$agent/settings.json" ] || fail "settings.json was published although the permission config could not be written"
 chmod 755 "$agent/extensions/pi-permission-system"
-run "$home" -y; expect_ok "a retry after the permission config became writable"
+run "$home" -y
+expect_ok "a retry after the permission config became writable"
 [ -f "$agent/settings.json" ] && [ -f "$agent/extensions/pi-permission-system/config.json" ] || fail "the retry must complete the install"
 
 # --- a config link into Pi's own state is refused before any read or write --------------------------------------------
@@ -669,29 +763,34 @@ mkdir -p "$agent"
 printf '{"synthetic":"credential"}\n' >"$agent/auth.json"
 ln -s auth.json "$agent/AGENTS.md"
 before=$(tree "$home")
-run "$home" -y; expect_refused "an AGENTS.md link to auth.json"
+run "$home" -y
+expect_refused "an AGENTS.md link to auth.json"
 [ "$before" = "$(tree "$home")" ] || fail "an install refused for an auth.json link changed files"
 [ ! -e "$agent/b-agentic/backups" ] || fail "the refused install backed Pi's own state up"
 rm "$agent/AGENTS.md"
 mkdir -p "$work/dotfiles"
 printf '{"synthetic":"credential"}\n' >"$work/dotfiles/auth.json"
 ln -s "$work/dotfiles/auth.json" "$agent/settings.json"
-run "$home" -y; expect_refused "a settings.json link to a file named auth.json outside the agent directory"
+run "$home" -y
+expect_refused "a settings.json link to a file named auth.json outside the agent directory"
 [ "$(cat "$work/dotfiles/auth.json")" = '{"synthetic":"credential"}' ] || fail "the linked auth.json changed"
 
 # --- edited optional server keeps allow when selected, loses allow when deselected -----------------------------------------
 home=$(fresh_home drawio_edit)
 agent="$home/.pi/agent"
-run "$home" -y --with=drawio; expect_ok "install with drawio"
+run "$home" -y --with=drawio
+expect_ok "install with drawio"
 perm="$agent/extensions/pi-permission-system/config.json"
 [ "$(jq '[.permission.mcp // {} | to_entries[] | select(.key | startswith("mcp__drawio__")) | select(.value == "allow")] | length' "$perm")" -ge 1 ] \
   || fail "drawio allow rules must exist when selected"
 jq '.mcpServers.drawio = {"command":"my-drawio"}' "$agent/mcp.json" >"$work/mcp.json.tmp" && mv "$work/mcp.json.tmp" "$agent/mcp.json"
-run "$home" -y; expect_ok "re-install with edited drawio"
+run "$home" -y
+expect_ok "re-install with edited drawio"
 [ "$(jq -c '.mcpServers.drawio' "$agent/mcp.json")" = '{"command":"my-drawio"}' ] || fail "edited drawio entry must be kept"
 [ "$(jq '[.permission.mcp // {} | to_entries[] | select(.key | startswith("mcp__drawio__")) | select(.value == "allow")] | length' "$perm")" -ge 1 ] \
   || fail "edited drawio must keep allow rules while selected"
-run "$home" -y --without=drawio; expect_ok "deselect edited drawio"
+run "$home" -y --without=drawio
+expect_ok "deselect edited drawio"
 [ "$(jq -c '.mcpServers.drawio' "$agent/mcp.json")" = '{"command":"my-drawio"}' ] || fail "edited drawio entry must stay kept when deselected"
 [ "$(jq '[.permission.mcp // {} | to_entries[] | select(.key | startswith("mcp__drawio__")) | select(.value == "allow")] | length' "$perm")" -eq 0 ] \
   || fail "deselected drawio must have no allow rules"
@@ -701,10 +800,12 @@ home=$(fresh_home tablepro)
 agent="$home/.pi/agent"
 perm="$agent/extensions/pi-permission-system/config.json"
 tablepro_allow() { jq -c '[.permission.mcp // {} | to_entries[] | select((.key | startswith("mcp__tablepro__")) and .value == "allow") | .key | sub("^mcp__tablepro__"; "")] | sort' "$perm"; }
-run "$home" -y; expect_ok "default install without tablepro"
+run "$home" -y
+expect_ok "default install without tablepro"
 [ "$(jq -r '.mcpServers | has("tablepro")' "$agent/mcp.json")" = false ] || fail "tablepro must not be installed by default"
 [ "$(tablepro_allow)" = '[]' ] || fail "a default install must allow no tablepro tool"
-run "$home" -y --with=tablepro; expect_ok "select tablepro"
+run "$home" -y --with=tablepro
+expect_ok "select tablepro"
 [ "$(jq -cS '.mcpServers.tablepro' "$agent/mcp.json")" = "$(jq -cS '.mcpServers.tablepro + {exposure: "direct"}' "$root/claude/configs/mcp.base.json")" ] \
   || fail "the Pi tablepro entry must be the template entry with direct exposure"
 [ "$(tablepro_allow)" = '["describe_table","get_table_ddl","list_connections","list_databases","list_schemas","list_tables"]' ] \
@@ -713,7 +814,8 @@ for tool in connect browse_table count_rows export_data execute_query; do
   [ "$(jq -r --arg t "mcp__tablepro__$tool" '.permission.mcp[$t]' "$perm")" = ask ] || fail "tablepro $tool must ask"
 done
 [ -f "$agent/skills/b-tablepro/SKILL.md" ] || fail "the b-tablepro skill must be installed when selected"
-run "$home" -y --without=tablepro; expect_ok "deselect tablepro"
+run "$home" -y --without=tablepro
+expect_ok "deselect tablepro"
 [ "$(jq -r '.mcpServers | has("tablepro")' "$agent/mcp.json")" = false ] || fail "deselecting must remove the managed tablepro entry"
 [ "$(tablepro_allow)" = '[]' ] || fail "a deselected tablepro must have no allow rules"
 [ ! -e "$agent/skills/b-tablepro" ] || fail "deselecting must remove the b-tablepro skill"
@@ -723,7 +825,8 @@ home=$(fresh_home datagrip)
 agent="$home/.pi/agent"
 mkdir -p "$agent"
 printf '%s\n' '{"mcpServers":{"datagrip":{"command":"my-datagrip"}}}' >"$agent/mcp.json"
-run "$home" -y --with=datagrip; expect_ok "install with datagrip over a user-managed endpoint"
+run "$home" -y --with=datagrip
+expect_ok "install with datagrip over a user-managed endpoint"
 perm="$agent/extensions/pi-permission-system/config.json"
 [ "$(jq -r '.permission.mcp["mcp__datagrip__list_database_connections"] // "none"' "$perm")" != allow ] || fail "a user-managed DataGrip endpoint must get no automatic approvals"
 [ "$(jq -r '.permission.mcp["mcp__codegraph__codegraph_explore"]' "$perm")" = allow ] || fail "an installed server must keep its automatic approval"
@@ -734,10 +837,12 @@ home=$(fresh_home yolo_upgrade)
 agent="$home/.pi/agent"
 perm="$agent/extensions/pi-permission-system/config.json"
 manifest="$agent/b-agentic/install.json"
-run "$home" -y; expect_ok "install before legacy yoloMode upgrade"
+run "$home" -y
+expect_ok "install before legacy yoloMode upgrade"
 jq '.yoloMode = false' "$perm" >"$work/perm.json" && mv "$work/perm.json" "$perm"
 jq '.permission += [["@top", null, false]]' "$manifest" >"$work/manifest.json" && mv "$work/manifest.json" "$manifest"
-run "$home" -y; expect_ok "upgrade retiring legacy owned yoloMode"
+run "$home" -y
+expect_ok "upgrade retiring legacy owned yoloMode"
 jq -e 'has("yoloMode") | not' "$perm" >/dev/null || fail "upgrade must retire owned yoloMode: $(cat "$perm")"
 jq -e '[.permission[]? | select(.[0] == "@top")] | length == 0' "$manifest" >/dev/null \
   || fail "upgrade must drop @top ownership after retiring yoloMode"
@@ -747,21 +852,25 @@ agent="$home/.pi/agent"
 perm="$agent/extensions/pi-permission-system/config.json"
 mkdir -p "$agent/extensions/pi-permission-system"
 printf '%s\n' '{"yoloMode":true}' >"$perm"
-run "$home" -y; expect_ok "install over user-owned yoloMode"
+run "$home" -y
+expect_ok "install over user-owned yoloMode"
 [ "$(jq -r '.yoloMode' "$perm")" = true ] || fail "unowned yoloMode must survive install: $(cat "$perm")"
 jq -e '[.permission[]? | select(.[0] == "@top")] | length == 0' "$agent/b-agentic/install.json" >/dev/null \
   || fail "unowned yoloMode must not be recorded in install.json"
-run "$home" -y --uninstall; expect_ok "uninstall preserving user-owned yoloMode"
+run "$home" -y --uninstall
+expect_ok "uninstall preserving user-owned yoloMode"
 [ "$(jq -r '.yoloMode' "$perm")" = true ] || fail "unowned yoloMode must survive uninstall: $(cat "$perm")"
 
 home=$(fresh_home yolo_uninstall)
 agent="$home/.pi/agent"
 perm="$agent/extensions/pi-permission-system/config.json"
 manifest="$agent/b-agentic/install.json"
-run "$home" -y; expect_ok "install before legacy yoloMode uninstall"
+run "$home" -y
+expect_ok "install before legacy yoloMode uninstall"
 jq '.yoloMode = false | .custom = 1' "$perm" >"$work/perm.json" && mv "$work/perm.json" "$perm"
 jq '.permission += [["@top", null, false]]' "$manifest" >"$work/manifest.json" && mv "$work/manifest.json" "$manifest"
-run "$home" -y --uninstall; expect_ok "uninstall with legacy owned yoloMode"
+run "$home" -y --uninstall
+expect_ok "uninstall with legacy owned yoloMode"
 jq -e '(has("yoloMode") | not) and .custom == 1' "$perm" >/dev/null \
   || fail "uninstall must remove legacy owned yoloMode while keeping user keys: $(cat "$perm")"
 
@@ -772,17 +881,20 @@ for num in 0 0.0; do
     agent="$home/.pi/agent"
     perm="$agent/extensions/pi-permission-system/config.json"
     manifest="$agent/b-agentic/install.json"
-    run "$home" -y; expect_ok "install before numeric $num ($field) upgrade"
+    run "$home" -y
+    expect_ok "install before numeric $num ($field) upgrade"
     jq --argjson v "$num" '.yoloMode = $v' "$perm" >"$work/perm.json" && mv "$work/perm.json" "$perm"
     if [ "$field" = permission ]; then
       jq '.permission += [["@top", null, false]]' "$manifest" >"$work/manifest.json" && mv "$work/manifest.json" "$manifest"
     else
       jq '.pending.permission += [["@top", null, false]]' "$manifest" >"$work/manifest.json" && mv "$work/manifest.json" "$manifest"
     fi
-    run "$home" -y; expect_ok "upgrade keeping user numeric yoloMode $num ($field)"
+    run "$home" -y
+    expect_ok "upgrade keeping user numeric yoloMode $num ($field)"
     jq -e --argjson v "$num" 'has("yoloMode") and (.yoloMode | type == "number") and .yoloMode == $v' "$perm" >/dev/null \
       || fail "upgrade deleted numeric yoloMode $num ($field): $(cat "$perm")"
-    run "$home" -y --uninstall; expect_ok "uninstall keeping user numeric yoloMode $num ($field)"
+    run "$home" -y --uninstall
+    expect_ok "uninstall keeping user numeric yoloMode $num ($field)"
     jq -e --argjson v "$num" 'has("yoloMode") and (.yoloMode | type == "number") and .yoloMode == $v' "$perm" >/dev/null \
       || fail "uninstall after upgrade deleted numeric yoloMode $num ($field): $(cat "$perm")"
   done
@@ -790,10 +902,12 @@ for num in 0 0.0; do
   agent="$home/.pi/agent"
   perm="$agent/extensions/pi-permission-system/config.json"
   manifest="$agent/b-agentic/install.json"
-  run "$home" -y; expect_ok "install before numeric $num direct uninstall"
+  run "$home" -y
+  expect_ok "install before numeric $num direct uninstall"
   jq --argjson v "$num" '.yoloMode = $v' "$perm" >"$work/perm.json" && mv "$work/perm.json" "$perm"
   jq '.permission += [["@top", null, false]]' "$manifest" >"$work/manifest.json" && mv "$work/manifest.json" "$manifest"
-  run "$home" -y --uninstall; expect_ok "direct uninstall keeping user numeric yoloMode $num"
+  run "$home" -y --uninstall
+  expect_ok "direct uninstall keeping user numeric yoloMode $num"
   jq -e --argjson v "$num" 'has("yoloMode") and (.yoloMode | type == "number") and .yoloMode == $v' "$perm" >/dev/null \
     || fail "direct uninstall deleted numeric yoloMode $num: $(cat "$perm")"
 done
@@ -821,13 +935,15 @@ home=$(fresh_home rooted)
 mkdir -p "$home/.claude" "$home/.pi"
 ln -s "$home/.claude" "$home/.pi/agent"
 before=$(tree "$home")
-run "$home" -y; expect_refused "an agent root that resolves into ~/.claude"
+run "$home" -y
+expect_refused "an agent root that resolves into ~/.claude"
 [ "$before" = "$(tree "$home")" ] || fail "an install through a link into ~/.claude wrote files"
 
 # --- the wrappers name the Pi folder and take the Pi session as the lock owner ---------------------------------
 home=$(fresh_home wrappers)
 agent="$home/.pi/agent"
-run "$home" -y; expect_ok "install for the wrapper check"
+run "$home" -y
+expect_ok "install for the wrapper check"
 repo="$work/repo"
 mkdir -p "$repo"
 git -C "$repo" init -q .
@@ -1070,12 +1186,15 @@ vbin="$work/vbin-pi"
 curl_log="$work/curl-pi-accept.log"
 rtk_log="$work/rtk-pi-accept.log"
 trace_log="$work/trace-pi-accept.log"
-: >"$curl_log"; : >"$rtk_log"; : >"$trace_log"
+: >"$curl_log"
+: >"$rtk_log"
+: >"$trace_log"
 # shellcheck disable=SC2016
 manifest_check='!test -f "$HOME/.pi/agent/b-agentic/install.json"'
 tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_BIN_TARGET="$vbin" PROBE_RTK_LOG="$rtk_log" PROBE_TRACE_LOG="$trace_log" \
   tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y "$manifest_check" y y y)
-expected_trace=$(cat <<'TRACE'
+expected_trace=$(
+  cat <<'TRACE'
 curl -fsSL https://pi.dev/install.sh
 curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh
 curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh
@@ -1110,7 +1229,8 @@ home=$(fresh_home vendor-pi-utf8)
 vbin="$work/vbin-pi-utf8"
 curl_log="$work/curl-pi-utf8.log"
 rtk_log="$work/rtk-pi-utf8.log"
-: >"$curl_log"; : >"$rtk_log"
+: >"$curl_log"
+: >"$rtk_log"
 tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_BIN_TARGET="$vbin" PROBE_RTK_LOG="$rtk_log" PROBE_PI_BAD_UTF8=1 \
   tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y y n n)
 [ -f "$home/.pi/agent/b-agentic/install.json" ] || fail "R2-3 pi utf8 manifest missing"
@@ -1125,7 +1245,8 @@ printf '#!/bin/sh\nexit 0\n' >"$vbin/rtk"
 printf '#!/bin/sh\nexit 0\n' >"$vbin/codegraph"
 chmod +x "$vbin"/*
 pi_sigint_rc=0
-pi_sigint_out=$(PYTHONPATH="$root/tooling/install" HOME="$home" PATH="$vbin:$novendor" python3 - "$root" "$home" 2>&1 <<'PY'
+pi_sigint_out=$(
+  PYTHONPATH="$root/tooling/install" HOME="$home" PATH="$vbin:$novendor" python3 - "$root" "$home" 2>&1 <<'PY'
 import sys
 from unittest.mock import patch
 import pi_install
@@ -1166,7 +1287,7 @@ echo "install probe passed: vendor tools"
 # writing tar is still padding it, which can fail the writer with "Write error" on macOS.
 copy_source() {
   mkdir -p "$1"
-  ( cd "$root" && git ls-files -co --exclude-standard -z | while IFS= read -r -d '' file; do if [[ -e "$file" || -L "$file" ]]; then printf '%s\0' "$file"; fi; done | tar --null -T - -cf - ) >"$work/source.tar"
+  (cd "$root" && git ls-files -co --exclude-standard -z | while IFS= read -r -d '' file; do if [[ -e "$file" || -L "$file" ]]; then printf '%s\0' "$file"; fi; done | tar --null -T - -cf -) >"$work/source.tar"
   tar -xf "$work/source.tar" -C "$1"
 }
 # run_from <home> <source> [args...]: like run, installing from another source tree.
@@ -1178,7 +1299,11 @@ run_from() {
   err=$(cat "$work/stderr")
 }
 kit_git() { git -C "$kit_src" -c user.name=probe -c user.email=probe@example.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }
-kit_commit_change() { printf '\n' >>"$kit_src/$1"; kit_git add -A; kit_git commit -q -m "change $1"; }
+kit_commit_change() {
+  printf '\n' >>"$kit_src/$1"
+  kit_git add -A
+  kit_git commit -q -m "change $1"
+}
 kit_fields() { jq -c '[.kit_seq, .kit_date, .kit_commit, .kit_dirty]' "$kit_manifest"; }
 kit_absent() { jq -e '[has("kit_seq", "kit_date", "kit_commit", "kit_dirty")] | any | not' "$kit_manifest" >/dev/null || fail "$1: no kit field may be recorded: $(cat "$kit_manifest")"; }
 kit_src="$work/kit-src"
@@ -1188,27 +1313,32 @@ kit_git add -A
 kit_git commit -q -m base
 home=$(fresh_home kit)
 kit_manifest="$home/.pi/agent/b-agentic/install.json"
-run_from "$home" "$kit_src" -y; expect_ok "install from a clean git copy"
+run_from "$home" "$kit_src" -y
+expect_ok "install from a clean git copy"
 base_fields=$(kit_fields)
 jq -e --arg head "$(kit_git rev-parse HEAD)" '.kit_seq == 1 and .kit_commit == $head and .kit_dirty == false and (.kit_date | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))' "$kit_manifest" >/dev/null || fail "the clean copy's version: $base_fields"
 for other in REFERENCE.md claude/configs/settings.template.json claude/agents/b-worker.md pi/README.md; do
   kit_commit_change "$other"
-  run_from "$home" "$kit_src" -y; expect_ok "install after a commit to $other"
+  run_from "$home" "$kit_src" -y
+  expect_ok "install after a commit to $other"
   [ "$(kit_fields)" = "$base_fields" ] || fail "a commit to $other must not change the Pi version: $(kit_fields)"
 done
 for own in pi/extensions/b-agentic/guard.mjs references/runtimes.yaml; do
   previous=$(jq .kit_seq "$kit_manifest")
   kit_commit_change "$own"
-  run_from "$home" "$kit_src" -y; expect_ok "install after a commit to $own"
+  run_from "$home" "$kit_src" -y
+  expect_ok "install after a commit to $own"
   jq -e --arg head "$(kit_git rev-parse HEAD)" --argjson seq "$((previous + 1))" '.kit_seq == $seq and .kit_commit == $head and .kit_dirty == false' "$kit_manifest" >/dev/null || fail "a commit to $own must count once: $(kit_fields)"
 done
 clean_fields=$(kit_fields)
 printf '\n' >>"$kit_src/pi/extensions/b-agentic/guard.mjs"
-run_from "$home" "$kit_src" -y; expect_ok "install with an uncommitted runtime change"
+run_from "$home" "$kit_src" -y
+expect_ok "install with an uncommitted runtime change"
 [ "$(kit_fields)" = "$(jq -c '.[3] = true' <<<"$clean_fields")" ] || fail "an uncommitted runtime change sets only kit_dirty: $(kit_fields)"
 kit_git checkout -q -- pi/extensions/b-agentic/guard.mjs
 printf '\n' >>"$kit_src/REFERENCE.md"
-run_from "$home" "$kit_src" -y; expect_ok "install with an uncommitted document change"
+run_from "$home" "$kit_src" -y
+expect_ok "install with an uncommitted document change"
 [ "$(kit_fields)" = "$clean_fields" ] || fail "an uncommitted document change keeps the version clean: $(kit_fields)"
 kit_git checkout -q -- REFERENCE.md
 echo "install probe passed: kit-version"
@@ -1216,25 +1346,31 @@ echo "install probe passed: kit-version"
 # Kept user content: the version is recorded, but never as clean.
 home=$(fresh_home kit-kept-file)
 kit_manifest="$home/.pi/agent/b-agentic/install.json"
-run_from "$home" "$kit_src" -y; expect_ok "install before editing a managed file"
+run_from "$home" "$kit_src" -y
+expect_ok "install before editing a managed file"
 printf 'mine\n' >>"$home/.pi/agent/skills/b-plan/SKILL.md"
-run_from "$home" "$kit_src" -y; expect_ok "install over an edited managed file"
+run_from "$home" "$kit_src" -y
+expect_ok "install over an edited managed file"
 [ "$(kit_fields)" = "$(jq -c '.[3] = true' <<<"$clean_fields")" ] || fail "a kept file records a dirty version: $(kit_fields)"
 home=$(fresh_home kit-kept-block)
 kit_manifest="$home/.pi/agent/b-agentic/install.json"
-run_from "$home" "$kit_src" -y; expect_ok "install before editing the kernel block"
+run_from "$home" "$kit_src" -y
+expect_ok "install before editing the kernel block"
 sed 's/<!-- b-agentic:start -->/<!-- b-agentic:start -->\
 mine/' "$home/.pi/agent/AGENTS.md" >"$work/kit-agents.md" && cp "$work/kit-agents.md" "$home/.pi/agent/AGENTS.md"
-run_from "$home" "$kit_src" -y; expect_ok "install over an edited kernel block"
+run_from "$home" "$kit_src" -y
+expect_ok "install over an edited kernel block"
 [ "$(kit_fields)" = "$(jq -c '.[3] = true' <<<"$clean_fields")" ] || fail "a kept kernel block records a dirty version: $(kit_fields)"
 home=$(fresh_home kit-retired-link)
 kit_manifest="$home/.pi/agent/b-agentic/install.json"
-run_from "$home" "$kit_src" -y; expect_ok "install before leaving a retired link"
+run_from "$home" "$kit_src" -y
+expect_ok "install before leaving a retired link"
 printf 'mine\n' >"$home/mine"
 mkdir -p "$home/.pi/agent/skills/b-gone"
 ln -s "$home/mine" "$home/.pi/agent/skills/b-gone/SKILL.md"
 jq '.files["skills/b-gone/SKILL.md"] = ("0" * 64)' "$kit_manifest" >"$work/m.json" && mv "$work/m.json" "$kit_manifest"
-run_from "$home" "$kit_src" -y; expect_ok "upgrade over a retired link"
+run_from "$home" "$kit_src" -y
+expect_ok "upgrade over a retired link"
 [ "$(kit_fields)" = "$(jq -c '.[3] = true' <<<"$clean_fields")" ] || fail "a retired file left as a link records a dirty version: $(kit_fields)"
 echo "install probe passed: kit-version-kept"
 
@@ -1243,12 +1379,14 @@ echo "install probe passed: kit-version-kept"
 home=$(fresh_home kit-source-change)
 kit_manifest="$home/.pi/agent/b-agentic/install.json"
 export FAKE_PI_TOUCH="$kit_src/pi/extensions/b-agentic/probe-note.json"
-run_from "$home" "$kit_src" -y; expect_ok "install while the source changes"
+run_from "$home" "$kit_src" -y
+expect_ok "install while the source changes"
 unset FAKE_PI_TOUCH
 [ -f "$kit_src/pi/extensions/b-agentic/probe-note.json" ] || fail "the version probe did not change the source"
 kit_absent "an install during which the source changed"
 rm "$kit_src/pi/extensions/b-agentic/probe-note.json"
-run_from "$home" "$kit_src" -y; expect_ok "install after the source is stable again"
+run_from "$home" "$kit_src" -y
+expect_ok "install after the source is stable again"
 [ "$(kit_fields)" = "$clean_fields" ] || fail "a stable source records its version again: $(kit_fields)"
 echo "install probe passed: kit-version-source-change"
 
@@ -1258,17 +1396,21 @@ copy_source "$work/kit-plain"
 for source in kit-shallow kit-plain; do
   home=$(fresh_home "$source-home")
   kit_manifest="$home/.pi/agent/b-agentic/install.json"
-  run_from "$home" "$work/$source" -y; expect_ok "install from $source"
+  run_from "$home" "$work/$source" -y
+  expect_ok "install from $source"
   kit_absent "$source"
 done
 home=$(fresh_home kit-modes)
 kit_manifest="$home/.pi/agent/b-agentic/install.json"
-run_from "$home" "$kit_src" -y; expect_ok "install before the dry run"
+run_from "$home" "$kit_src" -y
+expect_ok "install before the dry run"
 before=$(tree "$home")
 kit_commit_change pi/extensions/b-agentic/guard.mjs
-run_from "$home" "$kit_src" --dry-run; expect_ok "dry run"
+run_from "$home" "$kit_src" --dry-run
+expect_ok "dry run"
 [ "$before" = "$(tree "$home")" ] || fail "a dry run must change no file"
-run_from "$home" "$kit_src" -y --uninstall; expect_ok "uninstall"
+run_from "$home" "$kit_src" -y --uninstall
+expect_ok "uninstall"
 [ ! -e "$kit_manifest" ] || fail "an uninstall leaves no manifest"
 echo "install probe passed: kit-version-absent"
 
@@ -1278,7 +1420,8 @@ else
   for mode in update uninstall; do
     home=$(fresh_home "kit-interrupted-$mode")
     kit_manifest="$home/.pi/agent/b-agentic/install.json"
-    run_from "$home" "$kit_src" -y; expect_ok "install before the interrupted $mode"
+    run_from "$home" "$kit_src" -y
+    expect_ok "install before the interrupted $mode"
     jq -e 'has("kit_commit")' "$kit_manifest" >/dev/null || fail "the version before the interrupted $mode"
     chmod u-w "$home/.pi/agent/skills/b-plan"
     if [ "$mode" = update ]; then
@@ -1300,15 +1443,18 @@ fi
 # --- a recorded bare bunx entry moves to @latest; an unrecorded one is the user's ---------------
 home=$(fresh_home bunx-latest)
 agent="$home/.pi/agent"
-run "$home"; expect_ok "install before the bunx upgrade"
+run "$home"
+expect_ok "install before the bunx upgrade"
 jq '.mcpServers.firecrawl.args = ["firecrawl-mcp"] | .mcpServers.playwright.args[0] = "@playwright/mcp"' "$agent/mcp.json" >"$work/old.json" && mv "$work/old.json" "$agent/mcp.json"
 jq '.mcp.servers.firecrawl.args = ["firecrawl-mcp"] | del(.mcp.servers.playwright)' "$agent/b-agentic/install.json" >"$work/manifest.json" && mv "$work/manifest.json" "$agent/b-agentic/install.json"
-run "$home"; expect_ok "upgrade a bare bunx entry"
+run "$home"
+expect_ok "upgrade a bare bunx entry"
 [ "$(jq -r '.mcpServers.firecrawl.args[0]' "$agent/mcp.json")" = firecrawl-mcp@latest ] || fail "the recorded bare bunx entry was not upgraded"
 grep -Fq "kept your existing MCP server 'firecrawl'" <<<"$out $err" && fail "a recorded bare bunx entry was treated as the user's: $err"
 [ "$(jq -r '.mcpServers.playwright.args[0]' "$agent/mcp.json")" = @playwright/mcp ] || fail "an unrecorded bare bunx entry was overwritten"
 grep -Fq "kept your existing MCP server 'playwright'" <<<"$out $err" || fail "no warning for the unrecorded bare bunx entry: $err"
-run "$home" --uninstall; expect_ok "uninstall after the bunx upgrade"
+run "$home" --uninstall
+expect_ok "uninstall after the bunx upgrade"
 [ "$(jq -r '.mcpServers | keys | join(",")' "$agent/mcp.json")" = playwright ] || fail "uninstall must remove only the recorded bunx entry"
 
 echo "pi install probe passed"
