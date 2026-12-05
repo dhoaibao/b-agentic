@@ -6,6 +6,8 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+# A developer's Herdr settings must not reach the Herdr prompts under test (ADR-051).
+unset HERDR_APP_HOME HERDR_MODS_REF HERDR_MODS_SRC
 work=$(mktemp -d)
 trap 'chmod -R u+rwX "$work" 2>/dev/null; rm -rf "$work"' EXIT
 
@@ -1895,7 +1897,7 @@ piped_install='echo ignored | bash "$PROBE_ROOT/install.sh"'
 piped_bootstrap='cat "$PROBE_ROOT/install.sh" | bash -s'
 present_stubs="$work/present-stubs"
 mkdir -p "$present_stubs"
-for tool in claude codegraph; do
+for tool in claude codegraph herdr-app; do
   printf '#!/bin/sh\nexit 0\n' >"$present_stubs/$tool"
 done
 cat >"$present_stubs/rtk" <<'SH'
@@ -1984,6 +1986,8 @@ opt_present "$home" drawio || fail "--with must install the component"
 echo "install probe passed: tui"
 
 # --- opt-in vendor tool prompts (AC-1, AC-2, AC-3, AC-5, AC-7, AC-8) ---------------------------------
+# flat <text>: the text on one line without colors or box borders, so a warning wrapped inside a box can be matched whole.
+flat() { printf '%s' "$1" | sed 's/\x1b\[[0-9;]*m//g' | tr '\r\n│' '   ' | tr -s ' '; }
 novendor="$work/novendor-bin"
 mkdir -p "$novendor"
 for util in bash sh env python3 git bun jq cat echo mkdir rm mv cp ln chmod touch tr head cut grep find sort xargs sha256sum dirname basename readlink mktemp sed awk wc ls test '['; do
@@ -1992,7 +1996,7 @@ for util in bash sh env python3 git bun jq cat echo mkdir rm mv cp ln chmod touc
     ln -sf "$resolved" "$novendor/$util"
   fi
 done
-for forbidden in claude rtk codegraph curl; do
+for forbidden in claude rtk codegraph herdr-app curl; do
   if PATH="$novendor" command -v "$forbidden" >/dev/null 2>&1; then
     fail "novendor PATH must not contain $forbidden"
   fi
@@ -2025,12 +2029,29 @@ case "$url" in
     printf '#!/bin/sh\nmkdir -p "%s"\nprintf "#!/bin/sh\\nexit 0\\n" >"%s/codegraph"\nchmod +x "%s/codegraph"\n' \
       "$PROBE_BIN_TARGET" "$PROBE_BIN_TARGET" "$PROBE_BIN_TARGET"
     ;;
+  https://releases.herdr.dev/app/install.sh)
+    printf '#!/bin/sh\nmkdir -p "%s"\nprintf "#!/bin/sh\\nexit 0\\n" >"%s/herdr-app"\nchmod +x "%s/herdr-app"\n' \
+      "$PROBE_BIN_TARGET" "$PROBE_BIN_TARGET" "$PROBE_BIN_TARGET"
+    ;;
+  https://raw.githubusercontent.com/dhoaibao/herdr-mods/*)
+    printf 'exit 0\n'
+    ;;
   *)
     printf 'exit 99\n'
     ;;
 esac
 SH
 chmod +x "$curl_bin/curl"
+
+# prove_curl_log <curl> <log>: prove the stub records a call, so a later empty-log assertion means "never called"
+# and not "the stub could not write its log". Clears the log afterwards.
+prove_curl_log() {
+  local stub=$1 log=$2 rc=0
+  PROBE_CURL_LOG="$log" "$stub" https://example.invalid/curl-log-wiring >/dev/null 2>&1 || rc=$?
+  [ "$rc" -eq 0 ] || fail "the curl stub failed on a wiring probe (rc $rc)"
+  grep -Fxq 'curl https://example.invalid/curl-log-wiring' "$log" || fail "the curl stub must record calls into $log"
+  : >"$log"
+}
 
 # AC-1: all missing -> manifest exists before first vendor prompt -> accept all -> exact ordered trace.
 home=$(fresh_home vendor-accept)
@@ -2044,19 +2065,23 @@ trace_log="$work/trace-accept.log"
 # shellcheck disable=SC2016
 manifest_check='!test -f "$HOME/.claude/b-agentic/install.json"'
 tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_BIN_TARGET="$vbin" PROBE_RTK_LOG="$rtk_log" PROBE_TRACE_LOG="$trace_log" \
-  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y "$manifest_check" y y y y)
+  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y "$manifest_check" y y y y y)
 expected_trace=$(
   cat <<'TRACE'
 curl -fsSL https://claude.ai/install.sh
 curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh
 curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh
+curl -fsSL https://releases.herdr.dev/app/install.sh
 rtk init --show
 rtk init -g --hook-only --auto-patch
 TRACE
 )
 [ "$(cat "$trace_log")" = "$expected_trace" ] || fail "AC-1 ordered trace mismatch: $(cat "$trace_log")"
 grep -Fq '.local/bin' <<<"$tui_out" || fail "AC-1 must warn to add ~/.local/bin to PATH: $tui_out"
-[ -x "$vbin/claude" ] && [ -x "$home/.local/bin/rtk" ] && [ -x "$vbin/codegraph" ] || fail "AC-1 stubs were not installed"
+[ -x "$vbin/claude" ] && [ -x "$home/.local/bin/rtk" ] && [ -x "$vbin/codegraph" ] && [ -x "$vbin/herdr-app" ] || fail "AC-1 stubs were not installed"
+grep -Fq 'open Herdr once' <<<"$(flat "$tui_out")" || fail "AC-1 must tell the user to open Herdr once when its config home is missing: $tui_out"
+if grep -Fq 'Install or update herdr-mods' <<<"$tui_out"; then fail "AC-1 must not offer herdr-mods without a Herdr config home: $tui_out"; fi
+[ ! -e "$home/.config/herdr-app" ] || fail "AC-1 b-agentic must never create the Herdr config home"
 
 # AC-2: decline (n / Enter) -> no curl or rtk init call, b-agentic installed.
 home=$(fresh_home vendor-decline)
@@ -2065,7 +2090,7 @@ rtk_log="$work/rtk-decline.log"
 : >"$curl_log"
 : >"$rtk_log"
 tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_BIN_TARGET="$work/vbin-decline" PROBE_RTK_LOG="$rtk_log" \
-  tui_run_path "$home" "$curl_bin:$novendor" "$piped_install" "" y n "" n)
+  tui_run_path "$home" "$curl_bin:$novendor" "$piped_install" "" y n "" n n)
 [ ! -s "$curl_log" ] || fail "AC-2 declining must not call curl: $(cat "$curl_log")"
 [ ! -s "$rtk_log" ] || fail "AC-2 declining must not call rtk: $(cat "$rtk_log")"
 [ -f "$home/.claude/b-agentic/install.json" ] || fail "AC-2 b-agentic must still install"
@@ -2077,7 +2102,8 @@ vbin="$work/vbin-rtk-hook"
 mkdir -p "$vbin"
 printf '#!/bin/sh\nexit 0\n' >"$vbin/claude"
 printf '#!/bin/sh\nexit 0\n' >"$vbin/codegraph"
-chmod +x "$vbin/claude" "$vbin/codegraph"
+printf '#!/bin/sh\nexit 0\n' >"$vbin/herdr-app"
+chmod +x "$vbin/claude" "$vbin/codegraph" "$vbin/herdr-app"
 rtk_log="$work/rtk-hook-only.log"
 : >"$rtk_log"
 cat >"$home/.local/bin/rtk" <<SH
@@ -2110,7 +2136,7 @@ if grep -Fq 'hook-only' "$rtk_log"; then fail "AC-3 must not re-run hook init wh
 # AC-5: -y, --dry-run, --uninstall, --statusline-only on terminal + non-terminal stdout -> no vendor prompt or curl.
 home=$(fresh_home vendor-modes)
 curl_log="$work/curl-modes.log"
-: >"$curl_log"
+prove_curl_log "$curl_bin/curl" "$curl_log"
 for mode in -y --dry-run --statusline-only --uninstall; do
   if [ "$mode" = --statusline-only ]; then
     home_sl=$(fresh_home vendor-sl)
@@ -2124,15 +2150,15 @@ for mode in -y --dry-run --statusline-only --uninstall; do
 done
 [ ! -s "$curl_log" ] || fail "AC-5 excluded modes must not call curl: $(cat "$curl_log")"
 rc=0
-env -u CLAUDE_CONFIG_DIR -u B_AGENTIC_CLAUDE_DIR -u B_AGENTIC_CLICKUP_MCP HOME="$home" PATH="$curl_bin:$novendor" bash "$root/install.sh" >"$work/non-tty.out" 2>"$work/non-tty.err" || rc=$?
+env -u CLAUDE_CONFIG_DIR -u B_AGENTIC_CLAUDE_DIR -u B_AGENTIC_CLICKUP_MCP PROBE_CURL_LOG="$curl_log" HOME="$home" PATH="$curl_bin:$novendor" bash "$root/install.sh" >"$work/non-tty.out" 2>"$work/non-tty.err" || rc=$?
 [ "$rc" -eq 0 ] || fail "AC-5 non-tty install failed: $(cat "$work/non-tty.err")"
 [ ! -s "$curl_log" ] || fail "AC-5 non-tty must not call curl: $(cat "$curl_log")"
 
 # AC-7: curl missing -> warning names skipped tools, all three curl prompts absent, exit 0.
 home=$(fresh_home vendor-nocurl)
 tui_out=$(tui_run_path "$home" "$novendor" "$piped_install" "" y)
-grep -Fq 'curl is not on PATH; skipped offering claude, rtk, codegraph' <<<"$tui_out" || fail "AC-7 missing curl warning absent: $tui_out"
-for skipped in claude rtk codegraph; do
+grep -Fq 'curl is not on PATH; skipped offering claude, rtk, codegraph, herdr-app' <<<"$tui_out" || fail "AC-7 missing curl warning absent: $tui_out"
+for skipped in claude rtk codegraph herdr-app; do
   if grep -Fq "Install $skipped" <<<"$tui_out"; then fail "AC-7 must not prompt for $skipped when curl is missing: $tui_out"; fi
 done
 [ -f "$home/.claude/b-agentic/install.json" ] || fail "AC-7 b-agentic must complete when curl is missing"
@@ -2145,9 +2171,9 @@ rtk_log="$work/rtk-fail.log"
 : >"$curl_log"
 : >"$rtk_log"
 tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_CURL_FAIL_URL="rtk-ai/rtk" PROBE_BIN_TARGET="$vbin" PROBE_RTK_LOG="$rtk_log" \
-  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y y y y)
+  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y y y y y)
 grep -Fq 'rtk install exited with status 22' <<<"$tui_out" || fail "AC-8 failure warning missing: $tui_out"
-[ -x "$vbin/claude" ] && [ -x "$vbin/codegraph" ] || fail "AC-8 remaining tools must still be offered and installed"
+[ -x "$vbin/claude" ] && [ -x "$vbin/codegraph" ] && [ -x "$vbin/herdr-app" ] || fail "AC-8 remaining tools must still be offered and installed"
 [ -f "$home/.claude/b-agentic/install.json" ] || fail "AC-8 b-agentic install must remain intact"
 
 # R2-3 regression: invalid UTF-8 from rtk init --show stays non-blocking and manifest stays intact.
@@ -2158,7 +2184,7 @@ rtk_log="$work/rtk-utf8.log"
 : >"$curl_log"
 : >"$rtk_log"
 tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_BIN_TARGET="$vbin" PROBE_RTK_LOG="$rtk_log" PROBE_RTK_BAD_UTF8=1 \
-  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y y y y n)
+  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y y y y y n)
 [ -f "$home/.claude/b-agentic/install.json" ] || fail "R2-3 utf8 manifest missing"
 grep -Fxq 'rtk init --show' "$rtk_log" || fail "R2-3 utf8 rtk init --show did not run"
 
@@ -2169,7 +2195,8 @@ vbin="$work/vbin-rtk-sigint"
 mkdir -p "$vbin"
 printf '#!/bin/sh\nexit 0\n' >"$vbin/claude"
 printf '#!/bin/sh\nexit 0\n' >"$vbin/codegraph"
-chmod +x "$vbin/claude" "$vbin/codegraph"
+printf '#!/bin/sh\nexit 0\n' >"$vbin/herdr-app"
+chmod +x "$vbin/claude" "$vbin/codegraph" "$vbin/herdr-app"
 cat >"$home/.local/bin/rtk" <<'SH'
 #!/bin/sh
 exit 0
@@ -2193,6 +2220,276 @@ print("sigint-ok")
 PY
 )
 grep -Fq 'sigint-ok' <<<"$tui_out" || fail "R2-3 sigint check failed: $tui_out"
+
+# Herdr (ADR-051). AC-9: with herdr-app found and its config home present, the excluded modes never prompt or call curl.
+curl_log="$work/curl-herdr-modes.log"
+prove_curl_log "$curl_bin/curl" "$curl_log"
+# Each mode gets its own home: --statusline-only refuses a home that already holds a full install.
+for mode in -y --dry-run --statusline-only --uninstall; do
+  home_h=$(fresh_home "vendor-herdr-modes${mode}")
+  mkdir -p "$home_h/.config/herdr-app"
+  if [ "$mode" = --statusline-only ]; then
+    tui_out=$(PROBE_CURL_LOG="$curl_log" tui_run_path "$home_h" "$curl_bin:$present_stubs:$novendor" "$piped_install $mode" y)
+  else
+    tui_out=$(PROBE_CURL_LOG="$curl_log" tui_run_path "$home_h" "$curl_bin:$present_stubs:$novendor" "$piped_install $mode")
+  fi
+  if grep -Fq '[y/N]' <<<"$tui_out"; then fail "AC-9 $mode must not show Herdr prompts: $tui_out"; fi
+done
+# Home named without "Herdr" so the no-Herdr-output check below matches only real prompt text.
+home_h=$(fresh_home vendor-modes-nontty)
+mkdir -p "$home_h/.config/herdr-app"
+rc=0
+env -u CLAUDE_CONFIG_DIR -u B_AGENTIC_CLAUDE_DIR -u B_AGENTIC_CLICKUP_MCP PROBE_CURL_LOG="$curl_log" HOME="$home_h" PATH="$curl_bin:$present_stubs:$novendor" bash "$root/install.sh" >"$work/herdr-non-tty.out" 2>"$work/herdr-non-tty.err" || rc=$?
+[ "$rc" -eq 0 ] || fail "AC-9 non-tty install failed: $(cat "$work/herdr-non-tty.err")"
+[ ! -s "$curl_log" ] || fail "AC-9 excluded modes and non-tty must not call curl: $(cat "$curl_log")"
+if grep -Fq 'herdr' "$work/herdr-non-tty.out"; then fail "AC-9 non-tty must not mention Herdr: $(cat "$work/herdr-non-tty.out")"; fi
+
+# AC-4: herdr-mods is offered on every interactive run while the app and its config home exist, unpinned and without flags.
+home=$(fresh_home vendor-herdr-every-run)
+mkdir -p "$home/.config/herdr-app"
+curl_log="$work/curl-herdr-every.log"
+trace_log="$work/trace-herdr-every.log"
+: >"$curl_log"
+: >"$trace_log"
+mods_question='Install or update herdr-mods (curl -fsSL https://raw.githubusercontent.com/dhoaibao/herdr-mods/main/install.sh | sh)?'
+tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_TRACE_LOG="$trace_log" tui_run_path "$home" "$curl_bin:$present_stubs:$novendor" "$piped_install" "" y y)
+grep -Fq "$mods_question" <<<"$tui_out" || fail "AC-4 herdr-mods prompt missing: $tui_out"
+[ "$(cat "$trace_log")" = 'curl -fsSL https://raw.githubusercontent.com/dhoaibao/herdr-mods/main/install.sh' ] || fail "AC-4 first run must call only the unpinned herdr-mods command: $(cat "$trace_log")"
+tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_TRACE_LOG="$trace_log" tui_run_path "$home" "$curl_bin:$present_stubs:$novendor" "$piped_install" "" y n)
+grep -Fq "$mods_question" <<<"$tui_out" || fail "AC-4 herdr-mods prompt must be asked again on the next run: $tui_out"
+[ "$(grep -c 'dhoaibao/herdr-mods' "$trace_log")" = 1 ] || fail "AC-4 declining must not call curl again: $(cat "$trace_log")"
+tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_TRACE_LOG="$trace_log" tui_run_path "$home" "$curl_bin:$present_stubs:$novendor" "$piped_install" "" y "")
+[ "$(grep -c 'dhoaibao/herdr-mods' "$trace_log")" = 1 ] || fail "AC-4 Enter must not run herdr-mods: $(cat "$trace_log")"
+
+# AC-5: the app is present but its config home is not: one line, no prompt, no folder created.
+home=$(fresh_home vendor-herdr-nohome)
+curl_log="$work/curl-herdr-nohome.log"
+: >"$curl_log"
+tui_out=$(PROBE_CURL_LOG="$curl_log" tui_run_path "$home" "$curl_bin:$present_stubs:$novendor" "$piped_install" "" y)
+[ "$(grep -o 'open Herdr once' <<<"$(flat "$tui_out")" | wc -l)" = 1 ] || fail "AC-5 exactly one open-Herdr-once line expected: $tui_out"
+grep -Fq "$home/.config/herdr-app" <<<"$(flat "$tui_out")" || fail "AC-5 the line must name the config home: $tui_out"
+if grep -Fq 'Install or update herdr-mods' <<<"$tui_out"; then fail "AC-5 must not offer herdr-mods: $tui_out"; fi
+[ ! -s "$curl_log" ] || fail "AC-5 must not call curl: $(cat "$curl_log")"
+[ ! -e "$home/.config/herdr-app" ] || fail "AC-5 b-agentic must not create the Herdr config home"
+
+# AC-6: the app step declined or failed leaves herdr-app absent: no mods prompt and no Herdr line.
+home=$(fresh_home vendor-herdr-declined)
+mkdir -p "$home/.config/herdr-app"
+vbin="$work/vbin-herdr-declined"
+mkdir -p "$vbin"
+for tool in claude codegraph; do
+  printf '#!/bin/sh\nexit 0\n' >"$vbin/$tool"
+done
+cp "$present_stubs/rtk" "$vbin/rtk"
+chmod +x "$vbin"/*
+tui_out=$(PROBE_CURL_LOG="$work/curl-herdr-declined.log" PROBE_BIN_TARGET="$vbin" tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y n)
+if grep -Fq 'herdr-mods' <<<"$(flat "$tui_out")" || grep -Fq 'open Herdr once' <<<"$(flat "$tui_out")"; then fail "AC-6 a declined app step must leave no herdr-mods prompt or line: $tui_out"; fi
+home=$(fresh_home vendor-herdr-appfail)
+mkdir -p "$home/.config/herdr-app"
+tui_out=$(PROBE_CURL_LOG="$work/curl-herdr-appfail.log" PROBE_CURL_FAIL_URL="releases.herdr.dev" PROBE_BIN_TARGET="$vbin" tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y y)
+grep -Fq 'herdr-app install exited with status 22' <<<"$(flat "$tui_out")" || fail "AC-7 app failure warning missing: $tui_out"
+if grep -Fq 'Install or update herdr-mods' <<<"$(flat "$tui_out")" || grep -Fq 'open Herdr once' <<<"$(flat "$tui_out")"; then fail "AC-6 a failed app step must leave no herdr-mods prompt or line: $tui_out"; fi
+[ -f "$home/.claude/b-agentic/install.json" ] || fail "AC-7 b-agentic install must remain intact after a failed app step"
+
+# AC-7: a failing herdr-mods command only warns, and the installer still exits 0 with its manifest intact.
+home=$(fresh_home vendor-herdr-modsfail)
+mkdir -p "$home/.config/herdr-app"
+tui_out=$(PROBE_CURL_LOG="$work/curl-herdr-modsfail.log" PROBE_CURL_FAIL_URL="dhoaibao/herdr-mods" tui_run_path "$home" "$curl_bin:$present_stubs:$novendor" "$piped_install" "" y y)
+grep -Fq 'herdr-mods install exited with status 22' <<<"$(flat "$tui_out")" || fail "AC-7 herdr-mods failure warning missing: $tui_out"
+[ -f "$home/.claude/b-agentic/install.json" ] || fail "AC-7 b-agentic install must remain intact after a failed herdr-mods"
+
+# AC-8: curl missing with the app and its config home present: one herdr-mods warning, no prompt.
+home=$(fresh_home vendor-herdr-nocurl)
+mkdir -p "$home/.config/herdr-app"
+tui_out=$(tui_run_path "$home" "$present_stubs:$novendor" "$piped_install" "" y)
+grep -Fq 'curl is not on PATH; skipped offering herdr-mods' <<<"$(flat "$tui_out")" || fail "AC-8 herdr-mods curl warning missing: $tui_out"
+if grep -Fq 'Install or update herdr-mods' <<<"$tui_out"; then fail "AC-8 must not prompt for herdr-mods without curl: $tui_out"; fi
+
+# AC-4..AC-8 and the order for every runtime, without a terminal: offer() with a scripted UI, a patched _run_shell,
+# a temporary HOME and a PATH holding only stubs, so nothing reaches the network or the real Herdr folder (AC-10).
+herdr_out=$(
+  PYTHONPATH="$root/tooling/install" WORK="$work" python3 - <<'PY'
+import os
+import pathlib
+from pathlib import Path
+from unittest.mock import patch
+
+import vendor_tools
+
+base = Path(os.environ["WORK"]) / "herdr-matrix"
+home = base / "home"
+bin_dir = base / "bin"
+home.mkdir(parents=True)
+bin_dir.mkdir()
+os.environ["HOME"] = str(home)
+os.environ["PATH"] = str(bin_dir)
+os.environ.pop("HERDR_APP_HOME", None)
+config = home / ".config" / "herdr-app"
+APP, MODS = vendor_tools.HERDR_APP_INSTALL_CMD, vendor_tools.HERDR_MODS_INSTALL_CMD
+APP_Q = f"Install herdr-app ({APP})?"
+MODS_Q = f"Install or update herdr-mods ({MODS})?"
+
+
+def stub(name):
+    path = bin_dir / name
+    path.write_text("#!/bin/sh\nexit 0\n")
+    path.chmod(0o755)
+
+
+def unstub(name):
+    (bin_dir / name).unlink(missing_ok=True)
+
+
+class Ui:
+    interactive = True
+
+    def __init__(self, answers):
+        self.answers, self.questions = list(answers), []
+
+    def confirm(self, question, default=False):
+        self.questions.append(question)
+        answer = self.answers.pop(0) if self.answers else False
+        if isinstance(answer, BaseException):
+            raise answer
+        return answer
+
+    def step(self, title, detail=None):
+        pass
+
+
+def run(runtime, answers, rc=0, boom=None, creates=None, hook=True):
+    ran = []
+
+    def fake(command):
+        ran.append(command)
+        if boom is not None:
+            raise boom
+        if creates:
+            stub(creates)
+        return rc
+
+    vendor_tools._run_shell = fake
+    vendor_tools.rtk_hook_configured = lambda path: hook
+    ui = Ui(answers)
+    warnings, installed = vendor_tools.offer(runtime, ui)
+    return ui, ran, warnings, installed
+
+
+for name in ("claude", "pi", "rtk", "codegraph", "curl"):
+    stub(name)
+
+# Order and parity: herdr-app is the last tool of every runtime, with the same command.
+for runtime, tools in vendor_tools.RUNTIME_TOOLS.items():
+    assert tools[-1] == ("herdr-app", APP), (runtime, tools)
+
+# The app is missing: declined, accepted, failed.
+ui, ran, warnings, installed = run("pi", [False])
+assert ui.questions == [APP_Q] and ran == [] and warnings == [], (ui.questions, ran, warnings)
+ui, ran, warnings, installed = run("pi", [True], rc=3)
+assert ran == [APP] and warnings == ["herdr-app install exited with status 3"] and ui.questions == [APP_Q], warnings
+ui, ran, warnings, installed = run("pi", [True])
+assert ran == [APP] and ui.questions == [APP_Q] and warnings == [] and "herdr-app" not in installed, (warnings, installed)
+ui, ran, warnings, installed = run("pi", [True], creates="herdr-app")
+assert "herdr-app" in installed and ui.questions == [APP_Q], installed
+assert warnings == [f"Herdr config home {config} not found; open Herdr once, then re-run install.sh to offer herdr-mods"], warnings
+assert not config.exists(), "the config home must never be created"
+
+# The app is present but the config home is missing: one line, no question.
+ui, ran, warnings, installed = run("claude", [])
+assert ui.questions == [] and ran == [] and len(warnings) == 1 and str(config) in warnings[0], (ui.questions, warnings)
+
+# The app and the config home are present: asked every run.
+config.mkdir(parents=True)
+for runtime in ("claude", "pi", "all"):
+    ui, ran, warnings, installed = run(runtime, [True])
+    assert ui.questions == [MODS_Q] and ran == [MODS] and warnings == [] and "herdr-mods" in installed, (runtime, ui.questions)
+    ui, ran, warnings, installed = run(runtime, [True])
+    assert ui.questions == [MODS_Q] and ran == [MODS], (runtime, "asked again")
+ui, ran, warnings, installed = run("pi", [False])
+assert ran == [] and "herdr-mods" not in installed and warnings == []
+ui, ran, warnings, installed = run("pi", [True], rc=1)
+assert warnings == ["herdr-mods install exited with status 1"] and "herdr-mods" not in installed, warnings
+ui, ran, warnings, installed = run("pi", [KeyboardInterrupt()])
+assert warnings == ["herdr-mods install cancelled"], warnings
+ui, ran, warnings, installed = run("pi", [True], boom=OSError("no sh"))
+assert warnings == ["could not run herdr-mods install: no sh"], warnings
+
+# The RTK hook is asked before herdr-mods, on claude and all only.
+ui, ran, warnings, installed = run("claude", [False, False], hook=False)
+assert len(ui.questions) == 2 and ui.questions[0].startswith("Configure RTK Claude Code hook") and ui.questions[1] == MODS_Q, ui.questions
+ui, ran, warnings, installed = run("pi", [False], hook=False)
+assert ui.questions == [MODS_Q], ui.questions
+
+# HERDR_APP_HOME: an existing folder is used, a missing one is named in the line, an empty value is ignored.
+other = base / "other-herdr"
+other.mkdir()
+os.environ["HERDR_APP_HOME"] = str(other)
+ui, ran, warnings, installed = run("pi", [False])
+assert ui.questions == [MODS_Q], ui.questions
+os.environ["HERDR_APP_HOME"] = str(base / "missing-herdr")
+ui, ran, warnings, installed = run("pi", [])
+assert ui.questions == [] and str(base / "missing-herdr") in warnings[0], warnings
+os.environ["HERDR_APP_HOME"] = ""
+ui, ran, warnings, installed = run("pi", [False])
+assert ui.questions == [MODS_Q], ui.questions
+os.environ.pop("HERDR_APP_HOME")
+
+# An unreadable config home is a warning-only skip, not an aborted install (R1-1).
+blocked = base / "blocked-herdr"
+blocked.mkdir()
+os.environ["HERDR_APP_HOME"] = str(blocked)
+real_is_dir = pathlib.Path.is_dir
+
+
+def blocked_is_dir(self):
+    if str(self) == str(blocked):
+        raise PermissionError(13, "Permission denied")
+    return real_is_dir(self)
+
+
+with patch.object(pathlib.Path, "is_dir", blocked_is_dir):
+    ui, ran, warnings, installed = run("pi", [False])
+assert ui.questions == [] and ran == [] and installed == set(), (ui.questions, ran, installed)
+assert len(warnings) == 1 and str(blocked) in warnings[0] and "skipped offering herdr-mods" in warnings[0], warnings
+os.environ.pop("HERDR_APP_HOME")
+
+# R2-1: an unreadable ~/.local/bin entry must never raise from the shared lookup, at startup or after the app step.
+unstub("herdr-app")
+local_app = home / ".local" / "bin" / "herdr-app"
+real_is_file = pathlib.Path.is_file
+
+
+def guarded_is_file(self):
+    if str(self) == str(local_app):
+        raise PermissionError(13, "Permission denied")
+    return real_is_file(self)
+
+
+with patch.object(pathlib.Path, "is_file", guarded_is_file):
+    ui, ran, warnings, installed = run("pi", [True])
+    assert ui.questions == [APP_Q] and ran == [APP] and "herdr-app" not in installed, (ui.questions, ran, installed)
+    ui, ran, warnings, installed = run("pi", [False])
+    assert ui.questions == [APP_Q] and ran == [] and MODS_Q not in ui.questions, ui.questions
+    assert vendor_tools.find_tool("herdr-app") is None
+    hint_warnings = []
+    vendor_tools._warn_local_bin_if_needed(["herdr-app"], hint_warnings)
+    assert hint_warnings == [], hint_warnings
+stub("herdr-app")
+
+# curl missing with the app and the config home present.
+unstub("curl")
+ui, ran, warnings, installed = run("pi", [True])
+assert ui.questions == [] and ran == [] and warnings == ["curl is not on PATH; skipped offering herdr-mods"], warnings
+stub("curl")
+
+# Not interactive: nothing is asked or run.
+ui = Ui([True])
+ui.interactive = False
+assert vendor_tools.offer("pi", ui) == ([], set()) and ui.questions == []
+print("herdr-matrix-ok")
+PY
+)
+grep -Fq 'herdr-matrix-ok' <<<"$herdr_out" || fail "Herdr offer() matrix failed: $herdr_out"
 echo "install probe passed: vendor tools"
 
 # --- Bun runtime: required, hardened, no node fallback ---------------------------------

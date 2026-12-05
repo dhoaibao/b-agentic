@@ -6,6 +6,8 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+# A developer's Herdr settings must not reach the Herdr prompts under test (ADR-051).
+unset HERDR_APP_HOME HERDR_MODS_REF HERDR_MODS_SRC
 work=$(mktemp -d)
 trap 'chmod -R u+rwX "$work" 2>/dev/null; rm -rf "$work"' EXIT
 
@@ -1066,7 +1068,7 @@ PY
 tui_shims="$work/tui-shims"
 mkdir -p "$tui_shims"
 ln -sf "$shims/pi" "$tui_shims/pi"
-for tool in rtk codegraph; do
+for tool in rtk codegraph herdr-app; do
   printf '#!/bin/sh\nexit 0\n' >"$tui_shims/$tool"
 done
 chmod +x "$tui_shims"/*
@@ -1143,7 +1145,7 @@ for util in bash sh env python3 git node jq cat echo mkdir rm mv cp ln chmod tou
     ln -sf "$resolved" "$novendor/$util"
   fi
 done
-for forbidden in pi rtk codegraph curl; do
+for forbidden in pi rtk codegraph herdr-app curl; do
   if PATH="$novendor" command -v "$forbidden" >/dev/null 2>&1; then
     fail "novendor PATH must not contain $forbidden"
   fi
@@ -1173,6 +1175,13 @@ case "$url" in
     printf '#!/bin/sh\nmkdir -p "%s"\nprintf "#!/bin/sh\\nexit 0\\n" >"%s/codegraph"\nchmod +x "%s/codegraph"\n' \
       "$PROBE_BIN_TARGET" "$PROBE_BIN_TARGET" "$PROBE_BIN_TARGET"
     ;;
+  https://releases.herdr.dev/app/install.sh)
+    printf '#!/bin/sh\nmkdir -p "%s"\nprintf "#!/bin/sh\\nexit 0\\n" >"%s/herdr-app"\nchmod +x "%s/herdr-app"\n' \
+      "$PROBE_BIN_TARGET" "$PROBE_BIN_TARGET" "$PROBE_BIN_TARGET"
+    ;;
+  https://raw.githubusercontent.com/dhoaibao/herdr-mods/*)
+    printf 'exit 0\n'
+    ;;
   *)
     printf 'exit 99\n'
     ;;
@@ -1180,8 +1189,20 @@ esac
 SH
 chmod +x "$curl_bin/curl"
 
+# prove_curl_log <curl> <log>: prove the stub records a call, so a later empty-log assertion means "never called"
+# and not "the stub could not write its log". Clears the log afterwards.
+prove_curl_log() {
+  local stub=$1 log=$2 rc=0
+  PROBE_CURL_LOG="$log" "$stub" https://example.invalid/curl-log-wiring >/dev/null 2>&1 || rc=$?
+  [ "$rc" -eq 0 ] || fail "the curl stub failed on a wiring probe (rc $rc)"
+  grep -Fxq 'curl https://example.invalid/curl-log-wiring' "$log" || fail "the curl stub must record calls into $log"
+  : >"$log"
+}
+
 # AC-4: Pi interactive install with pi, rtk, codegraph missing -> manifest exists before first vendor prompt -> accept all.
 home=$(fresh_home vendor-pi-accept)
+# Herdr config home present: the accept-all case also offers herdr-mods (ADR-051).
+mkdir -p "$home/.config/herdr-app"
 vbin="$work/vbin-pi"
 curl_log="$work/curl-pi-accept.log"
 rtk_log="$work/rtk-pi-accept.log"
@@ -1192,24 +1213,26 @@ trace_log="$work/trace-pi-accept.log"
 # shellcheck disable=SC2016
 manifest_check='!test -f "$HOME/.pi/agent/b-agentic/install.json"'
 tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_BIN_TARGET="$vbin" PROBE_RTK_LOG="$rtk_log" PROBE_TRACE_LOG="$trace_log" \
-  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y "$manifest_check" y y y)
+  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y "$manifest_check" y y y y y)
 expected_trace=$(
   cat <<'TRACE'
 curl -fsSL https://pi.dev/install.sh
 curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh
 curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh
+curl -fsSL https://releases.herdr.dev/app/install.sh
+curl -fsSL https://raw.githubusercontent.com/dhoaibao/herdr-mods/main/install.sh
 TRACE
 )
 [ "$(cat "$trace_log")" = "$expected_trace" ] || fail "AC-4 ordered trace mismatch: $(cat "$trace_log")"
 [ ! -s "$rtk_log" ] || fail "AC-4 Pi must never run rtk init: $(cat "$rtk_log")"
 if grep -Fq 'pi is not on PATH' <<<"$tui_out"; then fail "AC-4 stale missing-pi warning must be dropped once pi is installed: $tui_out"; fi
 grep -Fq '.local/bin' <<<"$tui_out" || fail "AC-4 must warn to add ~/.local/bin to PATH: $tui_out"
-[ -x "$vbin/pi" ] && [ -x "$home/.local/bin/rtk" ] && [ -x "$vbin/codegraph" ] || fail "AC-4 stubs were not installed"
+[ -x "$vbin/pi" ] && [ -x "$home/.local/bin/rtk" ] && [ -x "$vbin/codegraph" ] && [ -x "$vbin/herdr-app" ] || fail "AC-4 stubs were not installed"
 
 # AC-6: -y, --dry-run, --uninstall on terminal + non-terminal stdout -> no vendor prompt or curl; install skip modes warn pi is not on PATH.
 home=$(fresh_home vendor-pi-modes)
 curl_log="$work/curl-pi-modes.log"
-: >"$curl_log"
+prove_curl_log "$curl_bin/curl" "$curl_log"
 for mode in -y --dry-run --uninstall; do
   tui_out=$(PROBE_CURL_LOG="$curl_log" tui_run_path "$home" "$curl_bin:$novendor" "$piped_install $mode")
   if grep -Fq '[y/N]' <<<"$tui_out"; then fail "AC-6 $mode must not show vendor prompts: $tui_out"; fi
@@ -1219,7 +1242,7 @@ for mode in -y --dry-run --uninstall; do
 done
 [ ! -s "$curl_log" ] || fail "AC-6 excluded modes must not call curl: $(cat "$curl_log")"
 rc=0
-env -u PI_CODING_AGENT_DIR HOME="$home" PATH="$curl_bin:$novendor" bash "$root/install.sh" --runtime=pi >"$work/pi-nontty.out" 2>"$work/pi-nontty.err" || rc=$?
+env -u PI_CODING_AGENT_DIR PROBE_CURL_LOG="$curl_log" HOME="$home" PATH="$curl_bin:$novendor" bash "$root/install.sh" --runtime=pi >"$work/pi-nontty.out" 2>"$work/pi-nontty.err" || rc=$?
 [ "$rc" -eq 0 ] || fail "AC-6 non-tty install failed: $(cat "$work/pi-nontty.err")"
 [ ! -s "$curl_log" ] || fail "AC-6 non-tty must not call curl: $(cat "$curl_log")"
 grep -Fq 'pi is not on PATH' "$work/pi-nontty.err" || fail "AC-6 non-tty must still warn pi is not on PATH: $(cat "$work/pi-nontty.err")"
@@ -1232,7 +1255,7 @@ rtk_log="$work/rtk-pi-utf8.log"
 : >"$curl_log"
 : >"$rtk_log"
 tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_BIN_TARGET="$vbin" PROBE_RTK_LOG="$rtk_log" PROBE_PI_BAD_UTF8=1 \
-  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y y n n)
+  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y y n n n)
 [ -f "$home/.pi/agent/b-agentic/install.json" ] || fail "R2-3 pi utf8 manifest missing"
 grep -Fq 'printed no version' <<<"$tui_out" || fail "R2-3 pi utf8 warning missing: $tui_out"
 

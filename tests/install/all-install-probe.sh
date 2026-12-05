@@ -5,6 +5,8 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+# A developer's Herdr settings must not reach the Herdr prompts under test (ADR-051).
+unset HERDR_APP_HOME HERDR_MODS_REF HERDR_MODS_SRC
 work=$(mktemp -d)
 trap 'chmod -R u+rwX "$work" 2>/dev/null; rm -rf "$work"' EXIT
 
@@ -385,7 +387,7 @@ for util in bun bash sh env python3 git node jq cat echo mkdir rm mv cp ln chmod
     ln -sf "$resolved" "$novendor/$util"
   fi
 done
-for forbidden in claude pi rtk codegraph curl; do
+for forbidden in claude pi rtk codegraph herdr-app curl; do
   if PATH="$novendor" command -v "$forbidden" >/dev/null 2>&1; then
     fail "novendor PATH must not contain $forbidden"
   fi
@@ -413,11 +415,18 @@ case "$url" in
       "$PROBE_BIN_TARGET" "$PROBE_BIN_TARGET" "$PROBE_BIN_TARGET"
     ;;
   https://raw.githubusercontent.com/rtk-ai/rtk/*)
-    printf '#!/bin/sh\nmkdir -p "$HOME/.local/bin"\nprintf "#!/bin/sh\\necho rtk \\$* >>\\"%s\\"\\nexit 0\\n" >"$HOME/.local/bin/rtk"\nchmod +x "$HOME/.local/bin/rtk"\n' "$PROBE_RTK_LOG"
+    printf '#!/bin/sh\nmkdir -p "$HOME/.local/bin"\ncat >"$HOME/.local/bin/rtk" <<'"'"'RTK'"'"'\n#!/bin/sh\necho "rtk $*" >>"%s"\nif [ -n "${PROBE_TRACE_LOG:-}" ]; then echo "rtk $*" >>"$PROBE_TRACE_LOG"; fi\nexit 0\nRTK\nchmod +x "$HOME/.local/bin/rtk"\n' "$PROBE_RTK_LOG"
     ;;
   https://raw.githubusercontent.com/colbymchenry/codegraph/*)
     printf '#!/bin/sh\nmkdir -p "%s"\nprintf "#!/bin/sh\\nexit 0\\n" >"%s/codegraph"\nchmod +x "%s/codegraph"\n' \
       "$PROBE_BIN_TARGET" "$PROBE_BIN_TARGET" "$PROBE_BIN_TARGET"
+    ;;
+  https://releases.herdr.dev/app/install.sh)
+    printf '#!/bin/sh\nmkdir -p "%s"\nprintf "#!/bin/sh\\nexit 0\\n" >"%s/herdr-app"\nchmod +x "%s/herdr-app"\n' \
+      "$PROBE_BIN_TARGET" "$PROBE_BIN_TARGET" "$PROBE_BIN_TARGET"
+    ;;
+  https://raw.githubusercontent.com/dhoaibao/herdr-mods/*)
+    printf 'exit 0\n'
     ;;
   *)
     printf 'exit 99\n'
@@ -425,6 +434,16 @@ case "$url" in
 esac
 SH
 chmod +x "$curl_bin/curl"
+
+# prove_curl_log <curl> <log>: prove the stub records a call, so a later empty-log assertion means "never called"
+# and not "the stub could not write its log". Clears the log afterwards.
+prove_curl_log() {
+  local stub=$1 log=$2 rc=0
+  PROBE_CURL_LOG="$log" "$stub" https://example.invalid/curl-log-wiring >/dev/null 2>&1 || rc=$?
+  [ "$rc" -eq 0 ] || fail "the curl stub failed on a wiring probe (rc $rc)"
+  grep -Fxq 'curl https://example.invalid/curl-log-wiring' "$log" || fail "the curl stub must record calls into $log"
+  : >"$log"
+}
 
 tui_run_path() {
   local home=$1 path=$2 command=$3
@@ -452,8 +471,10 @@ grep -Fq 'Installation Summary (Pi)' <<<"$tui_out" || fail "Pi summary box missi
 [ "$(grep -c 'Proceed with installation?' <<<"$tui_out")" -eq 1 ] || fail "expected exactly 1 confirm: $tui_out"
 [ -z "$(find "$home" -mindepth 1)" ] || fail "declining confirm must write nothing under HOME"
 
-# Accepting with all four vendor tools missing offers each once in order, plus 1 RTK hook prompt.
+# Accepting with all five vendor tools missing offers each once in order, plus 1 RTK hook prompt and herdr-mods.
 home=$(fresh_home tui-vendor)
+# Herdr config home present: the accept-all case also offers herdr-mods (ADR-051).
+mkdir -p "$home/.config/herdr-app"
 vbin="$work/vbin-all"
 curl_log="$work/curl-all.log"
 rtk_log="$work/rtk-all.log"
@@ -464,30 +485,34 @@ trace_log="$work/trace-all.log"
 # shellcheck disable=SC2016
 both_manifests='!test -f "$HOME/.claude/b-agentic/install.json" && test -f "$HOME/.pi/agent/b-agentic/install.json"'
 tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_BIN_TARGET="$vbin" PROBE_RTK_LOG="$rtk_log" PROBE_TRACE_LOG="$trace_log" \
-  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$all_cmd" "" "" y "$both_manifests" y y y y y)
+  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$all_cmd" "" "" y "$both_manifests" y y y y y y y)
 expected_trace=$(
   cat <<'TRACE'
 curl -fsSL https://claude.ai/install.sh
 curl -fsSL https://pi.dev/install.sh
 curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh
 curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh
+curl -fsSL https://releases.herdr.dev/app/install.sh
+rtk init --show
+rtk init -g --hook-only --auto-patch
+curl -fsSL https://raw.githubusercontent.com/dhoaibao/herdr-mods/main/install.sh
 TRACE
 )
 [ "$(cat "$trace_log")" = "$expected_trace" ] || fail "vendor ordered trace mismatch: $(cat "$trace_log")"
 [ "$(grep -c '^rtk init -g --hook-only --auto-patch$' "$rtk_log")" -eq 1 ] || fail "RTK hook must run exactly once: $(cat "$rtk_log")"
 if grep -Fq 'pi is not on PATH' <<<"$tui_out"; then fail "stale missing-pi warning must be cleared: $tui_out"; fi
-[ -x "$vbin/claude" ] && [ -x "$vbin/pi" ] && [ -x "$home/.local/bin/rtk" ] && [ -x "$vbin/codegraph" ] \
+[ -x "$vbin/claude" ] && [ -x "$vbin/pi" ] && [ -x "$home/.local/bin/rtk" ] && [ -x "$vbin/codegraph" ] && [ -x "$vbin/herdr-app" ] \
   || fail "vendor stubs not installed"
 
 # Excluded modes and non-TTY never invoke curl.
 home=$(fresh_home tui-excluded)
 curl_log="$work/curl-excluded.log"
-: >"$curl_log"
+prove_curl_log "$curl_bin/curl" "$curl_log"
 for mode in -y --dry-run --uninstall; do
   tui_out=$(PROBE_CURL_LOG="$curl_log" tui_run_path "$home" "$curl_bin:$novendor" "$all_cmd $mode")
   if grep -Fq '[y/N]' <<<"$tui_out"; then fail "$mode must not show vendor prompts: $tui_out"; fi
 done
-env -u CLAUDE_CONFIG_DIR -u PI_CODING_AGENT_DIR HOME="$home" PATH="$curl_bin:$novendor" \
+env -u CLAUDE_CONFIG_DIR -u PI_CODING_AGENT_DIR PROBE_CURL_LOG="$curl_log" HOME="$home" PATH="$curl_bin:$novendor" \
   bash "$root/install.sh" --runtime=all >"$work/all-nontty.out" 2>"$work/all-nontty.err" \
   || fail "non-tty --runtime=all failed: $(cat "$work/all-nontty.err")"
 [ ! -s "$curl_log" ] || fail "excluded modes or non-tty called curl: $(cat "$curl_log")"
@@ -810,7 +835,7 @@ home=$(fresh_home excluded-replan)
 stub_bin="$work/stub-excluded"
 mkdir -p "$stub_bin"
 cp "$shims/pi" "$stub_bin/pi"
-for tool in claude rtk codegraph; do
+for tool in claude rtk codegraph herdr-app; do
   printf '#!/bin/sh\nexit 0\n' >"$stub_bin/$tool"
 done
 chmod +x "$stub_bin"/*

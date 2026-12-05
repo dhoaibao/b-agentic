@@ -17,8 +17,12 @@ Without interactive vendor opt-in, the installer never installs Pi or npm packag
 settings.json on its next start), never contacts the network, and runs `pi --version` only, to warn below the floor.
 On an interactive terminal (unless `-y`, `--dry-run`, `--uninstall`, or without `/dev/tty`), after syncing `~/.pi/agent`
 it offers per-tool `[y/N]` prompts for missing `pi` (`curl -fsSL https://pi.dev/install.sh | sh`), `rtk`
-(`curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh`), and `codegraph`
-(`curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh`), never `rtk init`.
+(`curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh`), `codegraph`
+(`curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh`), and the Herdr desktop
+app (`curl -fsSL https://releases.herdr.dev/app/install.sh | sh`), never `rtk init`. Every interactive run then asks
+about `herdr-mods` (`curl -fsSL https://raw.githubusercontent.com/dhoaibao/herdr-mods/main/install.sh | sh`) once the
+app and its config home (`~/.config/herdr-app`, or a non-empty `HERDR_APP_HOME`) exist; a missing config home only
+warns to open Herdr once and re-run, and never creates that folder.
 b-agentic's own sync writes only the managed roots under `~/.pi/agent` and six config files there (`~/.claude` and
 `~/.claude.json` are never touched, and Pi's own bin, install, npm, sessions, and auth.json stay untouched by sync);
 approved vendor `curl` installers write their own binaries outside `~/.pi/agent`. The classifier's own config file is

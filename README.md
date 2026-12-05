@@ -31,9 +31,13 @@ everything else. Without an explicit `y` on a post-sync interactive `[y/N]` prom
 b-agentic's own Claude sync writes only under `~/.claude` and `~/.claude.json`; interactively after sync, it offers
 `[y/N]` prompts for missing `claude` (`curl -fsSL https://claude.ai/install.sh | bash`), `rtk`
 (`curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh`),
-`rtk init -g --hook-only --auto-patch` (adds RTK's hook to `~/.claude/settings.json`), and `codegraph`
-(`curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh`), whose `curl` installers
-write outside `~/.claude`. Piped installs
+`rtk init -g --hook-only --auto-patch` (adds RTK's hook to `~/.claude/settings.json`), `codegraph`
+(`curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh`), and the Herdr desktop
+app (`curl -fsSL https://releases.herdr.dev/app/install.sh | sh`), whose `curl` installers
+write outside `~/.claude`. Once `herdr-app` is found and its config home (`~/.config/herdr-app`, or
+`HERDR_APP_HOME`) is a directory, every interactive run then asks to install or update `herdr-mods`
+(`curl -fsSL https://raw.githubusercontent.com/dhoaibao/herdr-mods/main/install.sh | sh`); a missing config home only
+warns to open Herdr once and re-run, and the folder is never created. Piped installs
 (`curl -fsSL https://raw.githubusercontent.com/dhoaibao/b-agentic/main/install.sh | bash`)
 clone to `~/.b-agentic-claude`. After installing, restart Claude Code. See
 [REFERENCE.md](REFERENCE.md) for flags and lifecycle behavior.
@@ -49,7 +53,7 @@ On Linux with a systemd user manager, `b-lim claude` or `b-lim pi` starts the ag
 that all such sessions share, so heavy test runs leave the rest of the machine usable; elsewhere it warns and runs
 the agent without a limit ([defaults, overrides, and the `PATH` line](REFERENCE.md)).
 
-For the Pi runtime (`./install.sh --runtime=pi`, equal main-flow parity under [ADR-032](docs/decisions/ADR-032-equal-runtimes-three-tier-support.md) and rendered at install time per [ADR-030](docs/decisions/ADR-030-pi-runtime-rendered-at-install.md)), run from a local checkout with Pi `1.6.0+` (or accept the post-sync `[y/N]` prompt to run `curl -fsSL https://pi.dev/install.sh | sh`). b-agentic's own Pi sync renders the kernel, skills, prompt templates, agents (including `b-worker` per [ADR-031](docs/decisions/ADR-031-pi-worker-steps.md)), permission/subagent/MCP config, guard extension, helper wrappers, and vendored Dracula theme (`dracula.json`, set when `"theme"` is absent) solely into `~/.pi/agent`; on an interactive terminal (unless `-y`, `--dry-run`, `--uninstall`, non-terminal stdout, or no `/dev/tty`), post-sync `[y/N]` prompts offer missing `pi`, `rtk`, and `codegraph` via their native `curl` scripts (writing outside `~/.pi/agent`, never `rtk init`), while npm packages stay Pi-managed; see [pi/README.md](pi/README.md). To install, sync, or `--uninstall` both Claude Code and Pi in one local-checkout run (preflighting both before writing either, and offering each missing vendor tool once), run `./install.sh --runtime=all` ([ADR-034](docs/decisions/ADR-034-all-runtimes-install.md)).
+For the Pi runtime (`./install.sh --runtime=pi`, equal main-flow parity under [ADR-032](docs/decisions/ADR-032-equal-runtimes-three-tier-support.md) and rendered at install time per [ADR-030](docs/decisions/ADR-030-pi-runtime-rendered-at-install.md)), run from a local checkout with Pi `1.6.0+` (or accept the post-sync `[y/N]` prompt to run `curl -fsSL https://pi.dev/install.sh | sh`). b-agentic's own Pi sync renders the kernel, skills, prompt templates, agents (including `b-worker` per [ADR-031](docs/decisions/ADR-031-pi-worker-steps.md)), permission/subagent/MCP config, guard extension, helper wrappers, and vendored Dracula theme (`dracula.json`, set when `"theme"` is absent) solely into `~/.pi/agent`; on an interactive terminal (unless `-y`, `--dry-run`, `--uninstall`, non-terminal stdout, or no `/dev/tty`), post-sync `[y/N]` prompts offer missing `pi`, `rtk`, `codegraph`, and the Herdr desktop app (`curl -fsSL https://releases.herdr.dev/app/install.sh | sh`) via their native `curl` scripts (writing outside `~/.pi/agent`, never `rtk init`), then the same every-run `herdr-mods` prompt (`curl -fsSL https://raw.githubusercontent.com/dhoaibao/herdr-mods/main/install.sh | sh`) once the app and its config home (`~/.config/herdr-app`, or `HERDR_APP_HOME`) exist — a missing config home only warns to open Herdr once and re-run, and the folder is never created — while npm packages stay Pi-managed; see [pi/README.md](pi/README.md). To install, sync, or `--uninstall` both Claude Code and Pi in one local-checkout run (preflighting both before writing either, and offering each missing vendor tool once), run `./install.sh --runtime=all` ([ADR-034](docs/decisions/ADR-034-all-runtimes-install.md)).
 
 ## How it works
 

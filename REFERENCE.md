@@ -166,8 +166,12 @@ an interactive full install (`--runtime=claude`, not `-y`, `--dry-run`,
 missing `claude` (`curl -fsSL https://claude.ai/install.sh | bash`), `rtk`
 (`curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh`),
 `rtk init -g --hook-only --auto-patch` (when `rtk` is found and `rtk init --show`
-does not report its `settings.json` hook), and `codegraph`
-(`curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh`).
+does not report its `settings.json` hook), `codegraph`
+(`curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh`), and the Herdr
+desktop app (`curl -fsSL https://releases.herdr.dev/app/install.sh | sh`). Once `herdr-app` is found and
+its config home (`~/.config/herdr-app`, or a non-empty `HERDR_APP_HOME`) is a directory, every interactive run then
+asks `Install or update herdr-mods (curl -fsSL https://raw.githubusercontent.com/dhoaibao/herdr-mods/main/install.sh | sh)?`;
+a missing config home only warns to open Herdr once and re-run, and that folder is never created.
 If `curl` is missing, it warns and skips those prompts; failures warn without
 affecting b-agentic's install or exit status. See
 [install prerequisites](docs/runbooks/install-prerequisites.md) for the manual
@@ -199,8 +203,8 @@ theme, subagent config, classifier, and `/b-*` prompt templates):
   On a terminal without `-y`, `--dry-run`, or `--uninstall`, it shows a
   runtime-labeled optional-component checklist per runtime, both summary boxes,
   one `Proceed with installation?` confirm, and deduplicated post-sync `[y/N]`
-  vendor prompts (`claude`, `pi`, `rtk`, `codegraph`, plus the RTK Claude Code
-  hook). It applies the `--runtime=pi` flag restrictions (local checkout only;
+  vendor prompts (`claude`, `pi`, `rtk`, `codegraph`, `herdr-app`, plus the RTK
+  Claude Code hook and the every-run `herdr-mods` prompt). It applies the `--runtime=pi` flag restrictions (local checkout only;
   no `--statusline-only`, `--update`, `--ref`, or piped clone), keeps separate
   manifests per runtime, and exits `0` on `--uninstall` even when only one (or
   neither) runtime has a manifest.
@@ -222,8 +226,12 @@ theme, subagent config, classifier, and `/b-*` prompt templates):
   or no `/dev/tty`), after syncing `~/.pi/agent` it also offers `[y/N]` prompts
   for missing `pi` (`curl -fsSL https://pi.dev/install.sh | sh`), `rtk`
   (`curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh`),
-  and `codegraph`
-  (`curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh`),
+  `codegraph`
+  (`curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh`), and the Herdr
+  desktop app (`curl -fsSL https://releases.herdr.dev/app/install.sh | sh`), then, once the app and its
+  config home (`~/.config/herdr-app`, or a non-empty `HERDR_APP_HOME`) exist, the same every-run `herdr-mods`
+  prompt (`curl -fsSL https://raw.githubusercontent.com/dhoaibao/herdr-mods/main/install.sh | sh`) — a missing
+  config home only warns to open Herdr once and re-run —
   never `rtk init` (approved vendor scripts write outside `~/.pi/agent`); if
   `curl` is missing, it warns and skips.
 - It installs only from a local checkout. `--update`, `--ref`, a clone or piped

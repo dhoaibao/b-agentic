@@ -363,10 +363,12 @@ non-terminal stdout, or no `/dev/tty`; superseded in part by
 missing `rtk`, `codegraph`, `bunx`, and `claude` are reported; interactively, it
 offers `curl -fsSL https://claude.ai/install.sh | bash`,
 `curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh`,
-`rtk init -g --hook-only --auto-patch`, and
-`curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh`
-(plus `curl -fsSL https://pi.dev/install.sh | sh` on Pi, where vendor installers
-write outside `~/.claude` and `~/.pi/agent`). The installer copies skills, agents,
+`rtk init -g --hook-only --auto-patch`,
+`curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh`, and
+`curl -fsSL https://releases.herdr.dev/app/install.sh | sh`, then, on every interactive run once the app and
+its config home (`~/.config/herdr-app`, or a non-empty `HERDR_APP_HOME`) exist,
+`curl -fsSL https://raw.githubusercontent.com/dhoaibao/herdr-mods/main/install.sh | sh` (a missing config home only
+warns to open Herdr once and re-run; on Pi vendor installers write outside `~/.claude` and `~/.pi/agent`). The installer copies skills, agents,
 hooks, CLIs, and references; replaces the kernel block in the user `CLAUDE.md`; merges
 permission rules and hook entries into the user settings file (plus the status
 line, only when none is configured) and servers into the user MCP file; and records everything in an install manifest. It parses

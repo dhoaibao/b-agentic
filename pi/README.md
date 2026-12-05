@@ -16,9 +16,12 @@ Install Pi yourself (`@earendil-works/pi-coding-agent`, 1.6.0 or newer; nothing 
 or contacts the network, and runs `pi --version` only, to warn below the floor; it never installs npm packages itself
 (Pi installs the packages named in `settings.json` on its next start). b-agentic's own sync writes only under
 `~/.pi/agent`; interactively after sync, `[y/N]` prompts offer missing `pi` (`curl -fsSL https://pi.dev/install.sh | sh`),
-`rtk` (`curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh`), and `codegraph`
-(`curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh`), never `rtk init`, and
-approved vendor installers write outside `~/.pi/agent`.
+`rtk` (`curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh`), `codegraph`
+(`curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh`), and the Herdr desktop
+app (`curl -fsSL https://releases.herdr.dev/app/install.sh | sh`), then—every interactive run, once the app and its
+config home (`~/.config/herdr-app`, or a non-empty `HERDR_APP_HOME`) exist—`herdr-mods`
+(`curl -fsSL https://raw.githubusercontent.com/dhoaibao/herdr-mods/main/install.sh | sh`), never `rtk init`; a missing
+config home only warns to open Herdr once and re-run, and approved vendor installers write outside `~/.pi/agent`.
 
 ```bash
 ./install.sh --runtime=pi [--dry-run] [--force] [-y] [--with=ID[,ID]] [--without=ID[,ID]]
