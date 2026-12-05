@@ -15,5 +15,7 @@ line-ending = "lf"
 
 [tool.ty.environment]
 python-version = "3.11"
+# Analyze one platform on every host: Linux-only calls such as os.listxattr are guarded at run time.
+python-platform = "linux"
 # The generator and validators add this folder to sys.path at run time.
 extra-paths = ["tooling/install"]
