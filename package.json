@@ -23,7 +23,8 @@
       "ty check"
     ],
     "**/*.{sh,bash}": [
-      "shellcheck --shell=bash --external-sources"
+      "shellcheck --shell=bash --external-sources",
+      "shfmt -i 2 -ci -bn -d"
     ],
     "**/*.md": [
       "bun node_modules/.bin/prettier --check",

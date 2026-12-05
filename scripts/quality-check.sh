@@ -13,6 +13,7 @@ command -v python3 >/dev/null 2>&1 || fail_missing python3 "install Python 3.11+
 command -v ruff >/dev/null 2>&1 || fail_missing ruff "install Python quality tools with 'python3 -m pip install -r requirements-dev-quality.txt'"
 command -v ty >/dev/null 2>&1 || fail_missing ty "install Python quality tools with 'python3 -m pip install -r requirements-dev-quality.txt'"
 command -v shellcheck >/dev/null 2>&1 || fail_missing shellcheck "install ShellCheck and retry"
+command -v shfmt >/dev/null 2>&1 || fail_missing shfmt "install Python quality tools with 'python3 -m pip install -r requirements-dev-quality.txt'"
 command -v bun >/dev/null 2>&1 || fail_missing bun "install Bun and retry"
 # The tools' shebangs name node, so they run through bun (ADR-018).
 PRETTIER=(bun "$ROOT_DIR/node_modules/.bin/prettier")
@@ -28,29 +29,35 @@ TSC=(bun "$ROOT_DIR/node_modules/.bin/tsc")
 [ -e "$ROOT_DIR/node_modules/.bin/markdownlint-cli2" ] || fail_missing markdownlint-cli2 "install root development tools with 'bun install --frozen-lockfile'"
 
 is_generated() {
-  case "$1" in skills/*/SKILL.md|claude/agents/*|claude/configs/settings.template.json) return 0;; *) return 1;; esac
+  case "$1" in skills/*/SKILL.md | claude/agents/* | claude/configs/settings.template.json) return 0 ;; *) return 1 ;; esac
 }
 is_json_compatible_yaml() {
-  case "$1" in references/mcp_operations.yaml|references/capabilities.yaml|references/runtimes.yaml|references/artifacts.yaml|skills/registry.yaml) return 0;; *) return 1;; esac
+  case "$1" in references/mcp_operations.yaml | references/capabilities.yaml | references/runtimes.yaml | references/artifacts.yaml | skills/registry.yaml) return 0 ;; *) return 1 ;; esac
 }
 
 python_files=() shell_files=() markdown_files=() prettier_files=() js_files=()
 while IFS= read -r -d '' path; do
   [ -f "$path" ] || continue
   if is_generated "$path"; then
-    case "$path" in claude/agents/*.md) prettier_files+=("$path");; esac
+    case "$path" in claude/agents/*.md) prettier_files+=("$path") ;; esac
     continue
   fi
   case "$path" in
     *.py) python_files+=("$path") ;;
-    *.sh|*.bash) shell_files+=("$path") ;;
-    *.md) markdown_files+=("$path"); prettier_files+=("$path") ;;
-    *.ts|*.mjs|*.js) js_files+=("$path"); prettier_files+=("$path") ;;
-    *.json|*.jsonc|*.yml) prettier_files+=("$path") ;;
+    *.sh | *.bash) shell_files+=("$path") ;;
+    *.md)
+      markdown_files+=("$path")
+      prettier_files+=("$path")
+      ;;
+    *.ts | *.mjs | *.js)
+      js_files+=("$path")
+      prettier_files+=("$path")
+      ;;
+    *.json | *.jsonc | *.yml) prettier_files+=("$path") ;;
     *.yaml) is_json_compatible_yaml "$path" || prettier_files+=("$path") ;;
     *)
       first_line="$(head -n 1 "$path" 2>/dev/null || true)"
-      case "$first_line" in '#!'*/bash|'#!'*/sh) shell_files+=("$path");; esac
+      case "$first_line" in '#!'*/bash | '#!'*/sh | '#!/usr/bin/env bash' | '#!/usr/bin/env sh') shell_files+=("$path") ;; esac
       ;;
   esac
 done < <(git ls-files -co --exclude-standard -z)
@@ -58,7 +65,10 @@ done < <(git ls-files -co --exclude-standard -z)
 run_if_files() {
   local label="$1" count="$2"
   shift 2
-  [ "$count" -eq 0 ] && { printf '%s skipped: no tracked files\n' "$label"; return 0; }
+  [ "$count" -eq 0 ] && {
+    printf '%s skipped: no tracked files\n' "$label"
+    return 0
+  }
   printf '%s\n' "$label"
   "$@"
 }
@@ -90,5 +100,7 @@ run_if_files 'Ruff lint' "${#python_files[@]}" ruff check "${python_files[@]}"
 run_if_files 'Ruff format check' "${#python_files[@]}" ruff format --check "${python_files[@]}"
 run_if_files 'ty type check' "${#python_files[@]}" ty check "${python_files[@]}"
 run_if_files 'ShellCheck' "${#shell_files[@]}" run_shellcheck "${shell_files[@]}"
+# Flags on the command line give scripts without an extension the same style and override any .editorconfig.
+run_if_files 'shfmt' "${#shell_files[@]}" shfmt -i 2 -ci -bn -d "${shell_files[@]}"
 run_if_files 'Markdownlint' "${#markdown_files[@]}" "${MARKDOWNLINT[@]}" --config .markdownlint-cli2.jsonc "${markdown_files[@]}"
 printf 'Repository quality checks passed.\n'
