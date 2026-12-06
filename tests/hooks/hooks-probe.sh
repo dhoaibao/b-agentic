@@ -1272,6 +1272,21 @@ def skip_case(name, build, extra_env=None):
     return root
 
 
+# An unindexed checkout must leave no lock file behind: run the worker synchronously, because the detached one has no completion signal.
+worker_py = hooks_dir.parent / "bin" / "b_codegraph_worker.py"
+no_lock_roots = []
+
+
+def no_lock_case(name, build):
+    root = skip_case(name, build)
+    skip_roots.remove(root)
+    no_lock_roots.append(root)
+    proc = subprocess.run([sys.executable, "-I", "-B", str(worker_py), str(root)], env=base_env, capture_output=True, text=True, timeout=10, check=False)
+    assert proc.returncode == 0 and proc.stdout == "" and proc.stderr == "", f"worker {name}: rc={proc.returncode} out={proc.stdout!r} err={proc.stderr!r}"
+    assert not (root / ".git" / "b-agentic-codegraph.lock").exists(), f"{name}: worker created a lock file in an unindexed checkout"
+    return root
+
+
 skip_case("escape", lambda r: (r / "leak.ts").symlink_to(outside_canary))
 skip_case("secret", lambda r: (r / "secrets.ts").write_text("export const k = 1;\n"))
 
@@ -1338,7 +1353,7 @@ def build_sym_cg(r):
     (r / ".codegraph").symlink_to(real_db_dir / ".codegraph")
 
 
-skip_case("sym-cg", build_sym_cg)
+no_lock_case("sym-cg", build_sym_cg)
 
 
 def build_file_cg(r):
@@ -1346,8 +1361,8 @@ def build_file_cg(r):
     (r / ".codegraph").write_text("not-a-dir")
 
 
-skip_case("file-cg", build_file_cg)
-skip_case("no-index", lambda r: shutil.rmtree(r / ".codegraph"))
+no_lock_case("file-cg", build_file_cg)
+no_lock_case("no-index", lambda r: shutil.rmtree(r / ".codegraph"))
 
 # Executable Git filters: benign recorders for clean (local), process (local), and a global config; none may run or sync.
 filter_marker = work / "filter-ran"
@@ -1377,6 +1392,9 @@ skip_case("global-filter", lambda r: None, {"HOME": str(global_home), "XDG_CONFI
 
 for root in skip_roots:
     settle(root)
+for root in no_lock_roots:
+    # Best effort: the detached workers have no completion signal; no_lock_case's synchronous run is the real detection.
+    assert not (root / ".git" / "b-agentic-codegraph.lock").exists(), f"{root.name}: lock file appeared after the hook ran"
 assert not filter_marker.exists(), "configured Git clean/process filters must never execute"
 assert outside_canary.read_text() == "CANARY=1\n"
 

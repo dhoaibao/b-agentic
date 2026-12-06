@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Detached per-worktree CodeGraph session worker.
 
-Resolves the Git worktree from ``cwd``, acquires a nonblocking flock in the
-worktree's actual Git metadata directory, proves the checkout boundary, and
+Resolves the Git worktree from ``cwd``, returns early unless the worktree root
+holds a real ``.codegraph`` directory (so an unindexed checkout gets no lock
+file), acquires a nonblocking flock in the worktree's actual Git metadata
+directory, proves the checkout boundary, and
 only then runs ``codegraph sync -q ROOT`` from the canonical worktree root with
 ``CODEGRAPH_DIR=.codegraph``, telemetry off, watch-fallback Git hooks off, and
 ``core.fsmonitor=false`` for child Git calls. It never runs ``init`` or any
@@ -305,6 +307,13 @@ def main(argv: list[str] | None = None) -> int:
     if resolved is None:
         return 0
     worktree_root, git_meta_dir = resolved
+
+    # Cheap pre-lock gate: an unindexed checkout must not get a lock file. The full index proof still runs under the lock.
+    try:
+        if not stat.S_ISDIR(os.lstat(os.path.join(worktree_root, ".codegraph")).st_mode):
+            return 0
+    except OSError:
+        return 0
 
     lock_path = os.path.join(git_meta_dir, LOCK_NAME)
     flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
