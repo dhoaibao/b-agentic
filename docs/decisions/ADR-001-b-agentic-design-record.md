@@ -486,9 +486,11 @@ what those extensions did. The repository does not promise detached background
 work, authenticated MCP readiness from configuration, or unbounded
 orchestration. The one bounded exception is a
 `b-flow` run with a persisted stop condition for each loop
-([ADR-009](ADR-009-b-flow-automatic-run.md)); since
-[ADR-012](ADR-012-run-first-entry.md) a change request enters such a run without an
-explicit `/b-flow`.
+([ADR-009](ADR-009-b-flow-automatic-run.md)). Under
+[ADR-012](ADR-012-run-first-entry.md), a clear change request can enter a run
+without an explicit `/b-flow`. When the
+[ADR-022 discussion gate](ADR-022-discussion-first-entry.md#decision) holds,
+wait for the user's explicit go before initializing a run.
 
 Evidence: [`README.md`](../../README.md),
 [`REFERENCE.md`](../../REFERENCE.md), and
