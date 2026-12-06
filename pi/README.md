@@ -55,6 +55,13 @@ config home only warns to open Herdr once and re-run, and approved vendor instal
   be gated, injects the run context, injects a one-shot Bash tool shell advisory on `session_start` (`startup`,
   `resume`, `new`) and `session_compact` via `context` (using Pi's `getShellConfig` and effective
   `pi.getSettings().shellPath`, noting a different `SHELL`, and failing open without copying Claude's `b-shell-context.mjs`),
+  schedules the shared detached CodeGraph session worker (`b-codegraph-session.mjs` + `b_codegraph_worker.py`) on
+  `session_start` (`startup`, `resume`, `new`) and `session_compact` inside safe Git worktrees (pinning
+  `CODEGRAPH_DIR=.codegraph`, per-job `CODEGRAPH_TELEMETRY=0` / `DO_NOT_TRACK=1`, `CODEGRAPH_FORCE_WATCH=1`, and child
+  `core.fsmonitor=false`, proving a valid local index and a confined, filter-free checkout first and otherwise skipping
+  silently, then running only incremental `codegraph sync -q <root>` without stopping any daemon or ever running `init`,
+  dropping overlapping triggers under a per-worktree Git metadata `flock`, and failing open when `codegraph` is
+  missing without changing the prohibition on agents running lifecycle commands),
   and reminds once to verify. It throws, so Pi runs nothing, when the extension API it
   needs is missing. It does not enforce the main session's shell rules: the permission package does, and nothing automated
   proves that package is active, so after an upgrade confirm by hand: ask the model to run `sudo true` with its `bash`

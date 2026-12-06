@@ -884,15 +884,546 @@ for marker in "$work"/executed-*; do
 done
 echo "hooks probe passed: shell-context"
 
+# --- codegraph session -----------------------------------------------------------
+cgsession="$root/claude/hooks/b-codegraph-session.mjs"
+guard_mjs="$root/pi/extensions/b-agentic/guard.mjs"
+node_bin=$(command -v node)
+[ -n "$node_bin" ] || fail "node is required for cross-runtime codegraph probe"
+python3 -I - "$cgsession" "$guard_mjs" "$root/claude/hooks" "$node_bin" "$work" "${js[@]}" <<'PY' || fail "codegraph session checks failed"
+import fcntl, json, os, shutil, sqlite3, subprocess, sys, time
+from pathlib import Path
+
+launcher = Path(sys.argv[1])
+guard_mjs = Path(sys.argv[2])
+hooks_dir = Path(sys.argv[3])
+node_bin = sys.argv[4]
+work = Path(sys.argv[5]) / "cg-probe"
+work.mkdir(parents=True, exist_ok=True)
+js = [shutil.which(sys.argv[6]) or sys.argv[6], *sys.argv[7:]]
+
+stub_bin = work / "stub-bin"
+stub_bin.mkdir()
+(stub_bin / "python3").symlink_to(sys.executable)
+git_path = shutil.which("git")
+assert git_path, "git is required"
+git_log = work / "git-calls.log"
+stub_git = stub_bin / "git"
+stub_git.write_text(
+    "#!/usr/bin/env python3\n"
+    "import os, pathlib, subprocess, sys\n"
+    "r = subprocess.run([os.environ['REAL_GIT'], *sys.argv[1:]], check=False)\n"
+    "glog = os.environ.get('CG_GIT_LOG')\n"
+    "if glog:\n"
+    "    with pathlib.Path(glog).open('a') as f:\n"
+    "        f.write('git\\n')\n"
+    "sys.exit(r.returncode)\n"
+)
+stub_git.chmod(0o755)
+
+log_file = work / "calls.log"
+stub_cg = stub_bin / "codegraph"
+stub_cg.write_text(
+    "#!/usr/bin/env python3\n"
+    "import json, os, pathlib, subprocess, sys, time\n"
+    "log = pathlib.Path(os.environ['CG_LOG'])\n"
+    "marker = os.environ.get('CG_STARTED')\n"
+    "barrier = os.environ.get('CG_BARRIER')\n"
+    "if os.environ.get('CG_RUN_GIT_LS') == '1':\n"
+    "    subprocess.run([os.environ['REAL_GIT'], 'ls-files', '-z'], cwd=os.getcwd(), check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
+    "entry = {\n"
+    "    'argv': sys.argv[1:],\n"
+    "    'cwd': os.getcwd(),\n"
+    "    'dir': os.environ.get('CODEGRAPH_DIR'),\n"
+    "    'tel': os.environ.get('CODEGRAPH_TELEMETRY'),\n"
+    "    'dnt': os.environ.get('DO_NOT_TRACK'),\n"
+    "    'fw': os.environ.get('CODEGRAPH_FORCE_WATCH'),\n"
+    "    'nw': os.environ.get('CODEGRAPH_NO_WATCH'),\n"
+    "    'tag': os.environ.get('CG_TAG', ''),\n"
+    "}\n"
+    "with log.open('a') as f:\n"
+    "    f.write(json.dumps(entry) + '\\n')\n"
+    "if marker:\n"
+    "    pathlib.Path(marker).touch()\n"
+    "if barrier:\n"
+    "    b = pathlib.Path(barrier)\n"
+    "    deadline = time.monotonic() + 10\n"
+    "    while not b.exists() and time.monotonic() < deadline:\n"
+    "        time.sleep(0.02)\n"
+    "sys.exit(int(os.environ.get('CG_EXIT', '0')))\n"
+)
+stub_cg.chmod(0o755)
+
+base_env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+base_env["PATH"] = f"{stub_bin}:{os.environ['PATH']}"
+base_env["CG_LOG"] = str(log_file)
+base_env["REAL_GIT"] = git_path
+base_env["CG_GIT_LOG"] = str(git_log)
+# Hostile inherited overrides must be neutralized by the worker.
+base_env["CODEGRAPH_DIR"] = "/tmp/escape-cg-dir"
+base_env["CODEGRAPH_TELEMETRY"] = "1"
+base_env["DO_NOT_TRACK"] = "0"
+base_env["CODEGRAPH_NO_WATCH"] = "1"
+# A clean HOME keeps a developer's global Git filters (for example Git LFS) out of the positive cases.
+(work / "home").mkdir()
+(work / "home" / ".gitconfig").write_text("")
+base_env["HOME"] = str(work / "home")
+base_env["XDG_CONFIG_HOME"] = str(work / "home" / ".config")
+
+
+def run_hook(payload, extra_env=None, raw=False):
+    env = {**base_env, **(extra_env or {})}
+    data = payload if raw else json.dumps(payload)
+    t0 = time.monotonic()
+    proc = subprocess.run(
+        js + [str(launcher)],
+        input=data,
+        text=True,
+        capture_output=True,
+        env=env,
+        timeout=5,
+        check=False,
+    )
+    elapsed = time.monotonic() - t0
+    assert proc.returncode == 0, f"hook exit {proc.returncode}: {proc.stderr}"
+    assert proc.stdout == "" and proc.stderr == "", f"expected silent hook, got out={proc.stdout!r} err={proc.stderr!r}"
+    assert elapsed < 2.0, f"hook waited {elapsed:.2f}s"
+
+
+def run_pi_guard(triggers, extra_env=None):
+    env = {**base_env, **(extra_env or {})}
+    agent_dir = work / "pi-agent-tmp"
+    agent_dir.mkdir(exist_ok=True)
+    script = (
+        "import { pathToFileURL } from 'node:url';\n"
+        "const { register } = await import(pathToFileURL(process.argv[1]).href);\n"
+        "const [hooksDir, agentDir, triggersJson] = process.argv.slice(2);\n"
+        "const pi = { handlers: {}, on(n, h) { this.handlers[n] = h; }, getSettings: () => ({}) };\n"
+        "await register(pi, { version: '1.6.0', entryPath: process.argv[1], hooksDir, agentDir, getShellConfig: () => ({ shell: '/bin/bash' }) });\n"
+        "for (const [kind, reason, cwd] of JSON.parse(triggersJson)) {\n"
+        "  if (kind === 'start') await pi.handlers.session_start({ reason }, { cwd, sessionManager: { getSessionId: () => 'probe' } });\n"
+        "  else if (kind === 'compact') await pi.handlers.session_compact({}, { cwd });\n"
+        "}\n"
+    )
+    t0 = time.monotonic()
+    proc = subprocess.run(
+        [node_bin, "--input-type=module", "-e", script, str(guard_mjs), str(hooks_dir), str(agent_dir), json.dumps(triggers)],
+        text=True,
+        capture_output=True,
+        env=env,
+        timeout=5,
+        check=False,
+    )
+    elapsed = time.monotonic() - t0
+    assert proc.returncode == 0, f"pi guard exit {proc.returncode}: {proc.stderr}"
+    assert proc.stdout == "" and proc.stderr == "", f"expected silent pi guard, got out={proc.stdout!r} err={proc.stderr!r}"
+    assert elapsed < 2.0, f"pi guard waited {elapsed:.2f}s"
+
+
+def wait_lock_free(lock_file):
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        if not lock_file.exists():
+            time.sleep(0.02)
+            continue
+        fd = os.open(lock_file, os.O_RDONLY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(fd, fcntl.LOCK_UN)
+            return os.fstat(fd).st_ino
+        except OSError:
+            time.sleep(0.02)
+        finally:
+            os.close(fd)
+    raise AssertionError(f"lock never released: {lock_file}")
+
+
+def read_entries():
+    if not log_file.exists():
+        return []
+    return [json.loads(line) for line in log_file.read_text().splitlines() if line.strip()]
+
+
+def wait_entries(expected_count):
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        entries = read_entries()
+        if len(entries) >= expected_count:
+            return entries
+        time.sleep(0.02)
+    raise AssertionError(f"expected {expected_count} stub calls, got {read_entries()!r}")
+
+
+def wait_git_calls(expected_count):
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        if git_log.exists() and len(git_log.read_text().splitlines()) >= expected_count:
+            time.sleep(0.1)
+            return
+        time.sleep(0.02)
+    raise AssertionError(f"expected {expected_count} git calls")
+
+
+# Test fixtures: every repo that should sync carries a valid local index, so a skip proves the specific unsafe cause.
+def git(*args, cwd, check=True):
+    return subprocess.run(["git", "-c", "user.name=Probe", "-c", "user.email=probe@example.com", "-c", "protocol.file.allow=always", *args], cwd=cwd, check=check, capture_output=True)
+
+
+def make_repo(path):
+    path.mkdir(parents=True, exist_ok=True)
+    git("init", "-q", cwd=path)
+    return path
+
+
+def make_index(path, tables=True):
+    cg = path / ".codegraph"
+    cg.mkdir(exist_ok=True)
+    conn = sqlite3.connect(cg / "codegraph.db")
+    conn.execute("create table nodes(id integer)")
+    if not tables:
+        conn.execute("drop table nodes")
+    conn.commit()
+    if not tables:
+        conn.execute("vacuum")
+    conn.close()
+    (cg / ".gitignore").write_text("*\n")
+    return path
+
+
+def settle(path):
+    wait_lock_free(path / ".git" / "b-agentic-codegraph.lock")
+
+
+def sync_entry(root, tag):
+    return {"argv": ["sync", "-q", str(root.resolve())], "cwd": str(root.resolve()), "dir": ".codegraph", "tel": "0", "dnt": "1", "fw": "1", "nw": None, "tag": tag}
+
+
+# Create decoy repo, primary repo, nested subdir, symlink, linked worktree, bare repo, and non-git dir.
+decoy = make_repo(work / "decoy")
+
+repo = make_repo(work / "repo")
+git("commit", "-q", "--allow-empty", "-m", "init", cwd=repo)
+nested = repo / "a" / "b"
+nested.mkdir(parents=True)
+make_index(repo)
+sym_nested = work / "sym-nested"
+sym_nested.symlink_to(nested)
+
+linked = work / "linked-wt"
+git("worktree", "add", "-q", "-b", "wt", str(linked), cwd=repo)
+make_index(linked)
+
+bare = work / "bare.git"
+subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
+nongit = work / "nongit"
+nongit.mkdir()
+
+# 1. Cross-runtime shared-barrier contention (Claude holds lock -> Pi drops overlaps & runs independent worktree -> Pi retries after release).
+barrier = work / "barrier"
+started = work / "started"
+run_hook(
+    {"hook_event_name": "SessionStart", "source": "startup", "cwd": str(nested)},
+    {"CG_BARRIER": str(barrier), "CG_STARTED": str(started), "CG_TAG": "claude-first", "GIT_DIR": str(decoy / ".git"), "GIT_WORK_TREE": str(decoy)},
+)
+deadline = time.monotonic() + 5
+while not started.exists() and time.monotonic() < deadline:
+    time.sleep(0.02)
+assert started.exists(), "detached worker did not reach stub while parent returned"
+
+# Overlapping attempts from BOTH Claude and Pi on same worktree (direct, nested, symlinked) must drop silently,
+# while an independent linked worktree from Pi succeeds concurrently.
+for src, target in [("resume", repo), ("clear", nested)]:
+    run_hook({"hook_event_name": "SessionStart", "source": src, "cwd": str(target)}, {"CG_TAG": f"drop-{src}"})
+run_pi_guard(
+    [
+        ["start", "resume", str(sym_nested)],
+        ["compact", None, str(repo)],
+        ["start", "startup", str(linked)],
+    ],
+    {"CG_TAG": "pi-overlap-and-linked"},
+)
+
+entries = wait_entries(2)
+assert entries == [sync_entry(repo, "claude-first"), sync_entry(linked, "pi-overlap-and-linked")], f"unexpected cross-runtime calls: {entries}"
+
+# 2 winning workers (6 git calls each: 3 resolve, 2 ls-files, 1 config) + 4 overlapping workers (3 resolve calls each) = 24.
+wait_git_calls(24)
+barrier.touch()
+ino1 = wait_lock_free(repo / ".git" / "b-agentic-codegraph.lock")
+wait_lock_free(repo / ".git" / "worktrees" / "linked-wt" / "b-agentic-codegraph.lock")
+time.sleep(0.15)
+assert len(read_entries()) == 2, f"dropped cross-runtime overlaps must not queue: {read_entries()}"
+
+# 2. Reverse cross-runtime contention: Pi holds barrier -> Claude drops overlap -> post-release Claude retries `sync -q ROOT`.
+barrier2 = work / "barrier2"
+started2 = work / "started2"
+git_log.unlink(missing_ok=True)
+run_pi_guard(
+    [["start", "new", str(sym_nested)]],
+    {"CG_BARRIER": str(barrier2), "CG_STARTED": str(started2), "CG_TAG": "pi-holds"},
+)
+deadline = time.monotonic() + 5
+while not started2.exists() and time.monotonic() < deadline:
+    time.sleep(0.02)
+assert started2.exists(), "Pi detached worker did not reach stub"
+run_hook({"hook_event_name": "SessionStart", "source": "compact", "cwd": str(repo)}, {"CG_TAG": "claude-dropped"})
+# 1 winning worker (6) + 1 overlap (3) = 9.
+wait_git_calls(9)
+barrier2.touch()
+ino2 = wait_lock_free(repo / ".git" / "b-agentic-codegraph.lock")
+assert ino2 == ino1, "lock inode must stay stable"
+assert len(read_entries()) == 3
+assert read_entries()[-1] == sync_entry(repo, "pi-holds")
+
+# Post-release Claude retry runs sync -q ROOT across remaining sources with env pinned.
+for idx, src in enumerate(["resume", "clear", "compact"], start=4):
+    run_hook({"hook_event_name": "SessionStart", "source": src, "cwd": str(sym_nested)}, {"CG_TAG": f"sync-{src}"})
+    got = wait_entries(idx)
+    assert got[-1] == sync_entry(repo, f"sync-{src}"), got
+    assert wait_lock_free(repo / ".git" / "b-agentic-codegraph.lock") == ino1
+
+positives = len(read_entries())
+
+# 3. Nested checkout under an initialized parent: only a valid child index syncs the child root; an empty, marker-only,
+#    invalid, or table-less child index never invokes CodeGraph, so the parent index is never selected.
+parent_repo = make_index(make_repo(work / "parent-repo"))
+child_dirs = {}
+for name in ("empty", "marker", "garbage", "notables", "othertable", "nodesview"):
+    child = make_repo(parent_repo / "sub" / f"child-{name}")
+    cg = child / ".codegraph"
+    cg.mkdir()
+    if name == "marker":
+        (cg / ".gitignore").write_text("*\n")
+    elif name == "garbage":
+        (cg / "codegraph.db").write_bytes(b"not a database" * 20)
+    elif name == "notables":
+        make_index(child, tables=False)
+    elif name in ("othertable", "nodesview"):
+        # A real SQLite db that CodeGraph does not treat as initialized (no `nodes` table) makes it sync the parent.
+        conn = sqlite3.connect(cg / "codegraph.db")
+        conn.execute("create table other(id integer)")
+        if name == "nodesview":
+            conn.execute("create view nodes as select id from other")
+        conn.commit()
+        conn.close()
+    child_dirs[name] = child
+    run_hook({"hook_event_name": "SessionStart", "source": "startup", "cwd": str(child)}, {"CG_TAG": f"nested-bad-{name}"})
+    settle(child)
+child_ok = make_index(make_repo(parent_repo / "sub" / "child-ok"))
+run_hook({"hook_event_name": "SessionStart", "source": "startup", "cwd": str(child_ok)}, {"CG_TAG": "nested-child"})
+positives += 1
+got = wait_entries(positives)
+assert got[-1] == sync_entry(child_ok, "nested-child"), got
+settle(child_ok)
+assert len(read_entries()) == positives, f"invalid nested indexes must not invoke CodeGraph: {read_entries()}"
+
+# 4. Worktree path containing U+2028 (line separator) resolves without splitlines() corruption.
+u2028_repo = make_index(make_repo(work / "repo u2028"))
+run_hook({"hook_event_name": "SessionStart", "source": "startup", "cwd": str(u2028_repo)}, {"CG_TAG": "u2028-sync"})
+positives += 1
+got = wait_entries(positives)
+assert got[-1] == sync_entry(u2028_repo, "u2028-sync"), got
+settle(u2028_repo)
+
+# 5. Child core.fsmonitor=false blocks a configured local fsmonitor; shared hooks stay intact.
+fsm_repo = make_index(make_repo(work / "fsm-repo"))
+fsm_marker = work / "fsmonitor-ran"
+fsm_script = work / "fsmonitor.sh"
+fsm_script.write_text(f"#!/bin/sh\ntouch '{fsm_marker}'\nexit 0\n")
+fsm_script.chmod(0o755)
+hooks_dir_shared = work / "shared-hooks"
+hooks_dir_shared.mkdir()
+post_commit_hook = hooks_dir_shared / "post-commit"
+post_commit_hook.write_text("#!/bin/sh\n# keep me\n")
+post_commit_hook.chmod(0o755)
+git("config", "core.fsmonitor", str(fsm_script), cwd=fsm_repo)
+git("config", "core.hooksPath", str(hooks_dir_shared), cwd=fsm_repo)
+(fsm_repo / ".env.example").write_text("OK=1\n")
+run_hook({"hook_event_name": "SessionStart", "source": "resume", "cwd": str(fsm_repo)}, {"CG_RUN_GIT_LS": "1", "CG_TAG": "fsm-sync"})
+positives += 1
+got = wait_entries(positives)
+assert got[-1] == sync_entry(fsm_repo, "fsm-sync"), got
+settle(fsm_repo)
+assert not fsm_marker.exists(), "configured core.fsmonitor must never execute"
+assert post_commit_hook.read_text() == "#!/bin/sh\n# keep me\n", "existing shared git hook must stay untouched"
+
+# 6. Failing codegraph command (exit 1) is silent and allows a later retry.
+run_hook({"hook_event_name": "SessionStart", "source": "startup", "cwd": str(repo)}, {"CG_EXIT": "1", "CG_TAG": "fail"})
+positives += 1
+got = wait_entries(positives)
+assert got[-1]["tag"] == "fail"
+settle(repo)
+run_hook({"hook_event_name": "SessionStart", "source": "startup", "cwd": str(repo)}, {"CG_EXIT": "0", "CG_TAG": "retry"})
+positives += 1
+got = wait_entries(positives)
+assert got[-1]["tag"] == "retry"
+settle(repo)
+
+# 7. Guarded skips, each with a valid local index so the named cause alone prevents invocation (harmless canaries only).
+skip_roots = []
+outside_canary = work / "outside-secret.txt"
+outside_canary.write_text("CANARY=1\n")
+
+
+def skip_case(name, build, extra_env=None):
+    root = make_index(make_repo(work / f"skip-{name}"))
+    build(root)
+    skip_roots.append(root)
+    run_hook({"hook_event_name": "SessionStart", "source": "startup", "cwd": str(root)}, {"CG_TAG": f"skip-{name}", **(extra_env or {})})
+    return root
+
+
+skip_case("escape", lambda r: (r / "leak.ts").symlink_to(outside_canary))
+skip_case("secret", lambda r: (r / "secrets.ts").write_text("export const k = 1;\n"))
+
+
+def build_sym_secret(r):
+    (r / "prod.pem").write_text("PEM\n")
+    (r / "alias.ts").symlink_to("prod.pem")
+
+
+skip_case("sym-secret", build_sym_secret)
+skip_case("include-cfg", lambda r: (r / "codegraph.json").write_text('{"include":["../outside"]}\n'))
+skip_case("odd-path", lambda r: (r / "a\\b.ts").write_text("x\n"))
+
+
+def build_untracked_repo(r):
+    inner = make_repo(r / "vendor" / "inner")
+    (inner / "lib.ts").write_text("export const x = 1;\n")
+
+
+skip_case("nested-repo", build_untracked_repo)
+
+
+def build_gitlink(r):
+    git("update-index", "--add", "--cacheinfo", "160000,1234567890123456789012345678901234567890,sub", cwd=r)
+
+
+skip_case("gitlink", build_gitlink)
+
+
+def build_submodule(r):
+    src = make_repo(work / "submodule-src")
+    (src / "lib.ts").write_text("export const y = 2;\n")
+    git("add", "lib.ts", cwd=src)
+    git("commit", "-q", "-m", "lib", cwd=src)
+    git("submodule", "add", "-q", str(src), "sm", cwd=r)
+
+
+skip_case("submodule", build_submodule)
+
+# Index metadata: symlinked database, symlinked .gitignore, symlinked or file .codegraph, and no index at all.
+real_db_dir = work / "real-db"
+real_db_dir.mkdir()
+make_index(real_db_dir)
+
+
+def build_sym_db(r):
+    (r / ".codegraph" / "codegraph.db").unlink()
+    (r / ".codegraph" / "codegraph.db").symlink_to(real_db_dir / ".codegraph" / "codegraph.db")
+
+
+skip_case("sym-db", build_sym_db)
+
+
+def build_sym_gitignore(r):
+    (r / ".codegraph" / ".gitignore").unlink()
+    (r / ".codegraph" / ".gitignore").symlink_to(outside_canary)
+
+
+skip_case("sym-gitignore", build_sym_gitignore)
+
+
+def build_sym_cg(r):
+    shutil.rmtree(r / ".codegraph")
+    (r / ".codegraph").symlink_to(real_db_dir / ".codegraph")
+
+
+skip_case("sym-cg", build_sym_cg)
+
+
+def build_file_cg(r):
+    shutil.rmtree(r / ".codegraph")
+    (r / ".codegraph").write_text("not-a-dir")
+
+
+skip_case("file-cg", build_file_cg)
+skip_case("no-index", lambda r: shutil.rmtree(r / ".codegraph"))
+
+# Executable Git filters: benign recorders for clean (local), process (local), and a global config; none may run or sync.
+filter_marker = work / "filter-ran"
+filter_cmd = f"sh -c 'touch {filter_marker}; cat'"
+
+
+def build_clean_filter(r):
+    (r / ".gitattributes").write_text("*.ts filter=rec\n")
+    (r / "tracked.ts").write_text("a\n")
+    git("add", ".gitattributes", "tracked.ts", cwd=r)
+    git("config", "filter.rec.clean", filter_cmd, cwd=r)
+    (r / "tracked.ts").write_text("changed\n")
+
+
+def build_process_filter(r):
+    git("config", "filter.rec.process", filter_cmd, cwd=r)
+    (r / ".gitattributes").write_text("*.ts filter=rec\n")
+    (r / "tracked.ts").write_text("a\n")
+
+
+skip_case("clean-filter", build_clean_filter)
+skip_case("process-filter", build_process_filter)
+global_home = work / "filter-home"
+global_home.mkdir()
+(global_home / ".gitconfig").write_text(f"[filter \"grec\"]\n\tclean = {filter_cmd}\n")
+skip_case("global-filter", lambda r: None, {"HOME": str(global_home), "XDG_CONFIG_HOME": str(global_home / ".config")})
+
+for root in skip_roots:
+    settle(root)
+assert not filter_marker.exists(), "configured Git clean/process filters must never execute"
+assert outside_canary.read_text() == "CANARY=1\n"
+
+for bad_payload, bad_raw, bad_env in [
+    ({"hook_event_name": "SessionStart", "source": "fork", "cwd": str(repo)}, False, None),
+    ({"hook_event_name": "UserPromptSubmit", "source": "startup", "cwd": str(repo)}, False, None),
+    ({"hook_event_name": "SessionStart", "source": "startup", "cwd": "relative/path"}, False, None),
+    ({"hook_event_name": "SessionStart", "source": "startup"}, False, None),
+    ({"hook_event_name": "SessionStart", "source": "startup", "cwd": str(nongit)}, False, None),
+    ({"hook_event_name": "SessionStart", "source": "startup", "cwd": str(bare)}, False, None),
+    ("not-json", True, None),
+    ({"hook_event_name": "SessionStart", "source": "startup", "cwd": str(repo)}, False, {"PATH": "."}),
+    ({"hook_event_name": "SessionStart", "source": "startup", "cwd": str(repo)}, False, {"PATH": str(work / "empty-path")}),
+]:
+    run_hook(bad_payload, bad_env, raw=bad_raw)
+
+time.sleep(0.25)
+assert len(read_entries()) == positives, f"unexpected stub calls: {read_entries()}"
+
+# Missing codegraph CLI on PATH with python3/git present: silent exit, no error.
+no_cg_bin = work / "no-cg-bin"
+no_cg_bin.mkdir()
+(no_cg_bin / "python3").symlink_to(sys.executable)
+(no_cg_bin / "git").symlink_to(git_path)
+run_hook({"hook_event_name": "SessionStart", "source": "startup", "cwd": str(repo)}, {"PATH": str(no_cg_bin)})
+time.sleep(0.15)
+assert len(read_entries()) == positives
+PY
+# Module-level check: missing worker path returns false silently without spawning.
+"$sc_bun" --no-env-file --config=/dev/null -e '
+  import assert from "node:assert/strict";
+  const { scheduleCodegraph } = await import(process.argv[1]);
+  assert.equal(scheduleCodegraph("/tmp", { workerPath: "/nonexistent/worker.py" }), false);
+  assert.equal(scheduleCodegraph("relative/dir"), false);
+  assert.equal(scheduleCodegraph("/tmp\0bad"), false);
+' "$cgsession" || fail "codegraph-session module checks failed"
+echo "hooks probe passed: codegraph-session"
+
 # --- hook stdin ----------------------------------------------------------------
 # Non-blocking stdin that is late, split, or never written: each hook judges the
 # whole payload; at the deadline the path guard blocks, the Alexandria guard asks,
 # and the others fail open; every wait ends there without spinning.
-python3 -I - "$pathguard" "$runctx" "$verifygate" "$specctx" "$alexguard" "$work/p1" "$helperpath" "$shellctx" "${js[@]}" <<'PY' || fail "hooks must read non-blocking stdin under a deadline"
+python3 -I - "$pathguard" "$runctx" "$verifygate" "$specctx" "$alexguard" "$work/p1" "$helperpath" "$shellctx" "$cgsession" "${js[@]}" <<'PY' || fail "hooks must read non-blocking stdin under a deadline"
 import json, os, resource, subprocess, sys, time
 
-pathguard, runctx, verifygate, specctx, alexguard, project, helperpath, shellctx = sys.argv[1:9]
-js = sys.argv[9:]
+pathguard, runctx, verifygate, specctx, alexguard, project, helperpath, shellctx, cgsession = sys.argv[1:10]
+js = sys.argv[10:]
 failures = []
 
 
@@ -968,6 +1499,8 @@ delayed("spec context, late compact", specctx, compact, 0, out=b"docs/specs/expo
 delayed("spec context, split compact", specctx, compact, 0, out=b"docs/specs/export.md", split=True)
 delayed("shell context, late startup", shellctx, {"hook_event_name": "SessionStart", "source": "startup"}, 0, out=b"Claude Code Bash tool shell:")
 delayed("shell context, split compact", shellctx, {"hook_event_name": "SessionStart", "source": "compact"}, 0, out=b"Claude Code Bash tool shell:", split=True)
+delayed("codegraph session, late startup", cgsession, {"hook_event_name": "SessionStart", "source": "startup"}, 0)
+delayed("codegraph session, split compact", cgsession, {"hook_event_name": "SessionStart", "source": "compact"}, 0, split=True)
 
 
 def scrape(extra):
@@ -1012,6 +1545,7 @@ waiting = [
     ("spec context", start(specctx), b""),
     ("helper path", start(helperpath), b""),
     ("shell context", start(shellctx), b""),
+    ("codegraph session", start(cgsession), b""),
     ("alexandria guard", start(alexguard), b'"permissionDecision":"ask"'),
 ]
 for label, (hook, write_end), expected in waiting:
@@ -1029,7 +1563,7 @@ if failures:
     sys.exit("\n".join(failures))
 PY
 # The hooks and the status line each carry their own copy of the reader, so the copies must not drift.
-python3 -I - "$root"/claude/hooks/b-{path-guard,run-context,verify-gate,spec-context,alexandria-guard,helper-path,shell-context}.mjs "$root/claude/bin/b-statusline.mjs" <<'PY' || fail "every stdin reader copy must be identical"
+python3 -I - "$root"/claude/hooks/b-{path-guard,run-context,verify-gate,spec-context,alexandria-guard,helper-path,shell-context,codegraph-session}.mjs "$root/claude/bin/b-statusline.mjs" <<'PY' || fail "every stdin reader copy must be identical"
 import pathlib, re, sys
 
 reader = re.compile(r"^const STDIN_DEADLINE_MS = .*?^function readStdin\(\) \{.*?^\}$", re.M | re.S)

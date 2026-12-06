@@ -103,10 +103,10 @@ expected="$work/expected.txt"
     extensions/b-agentic/index.ts extensions/b-agentic/guard.mjs \
     b-agentic/install.json b-agentic/bin/b-lim b-agentic/bin/b-run b-agentic/bin/b-snapshot b-agentic/bin/b-state \
     b-agentic/hooks/b-path-guard.mjs b-agentic/hooks/b-verify-gate.mjs b-agentic/hooks/b-spec-context.mjs \
-    b-agentic/hooks/b-run-context.mjs b-agentic/hooks/b-alexandria-guard.mjs \
+    b-agentic/hooks/b-run-context.mjs b-agentic/hooks/b-alexandria-guard.mjs b-agentic/hooks/b-codegraph-session.mjs \
     b-agentic/references/capabilities.yaml b-agentic/references/mcp_operations.yaml b-agentic/references/artifacts.yaml
   (cd "$root/claude/bin" && find . -maxdepth 1 -type f | sed 's|^\./|b-agentic/bin/|') \
-    | grep -E '/(b-state(-[a-z]+)?\.mjs|b-candidate-snapshot\.mjs|b-protected\.mjs|b_run(_lib)?\.py)$'
+    | grep -E '/(b-state(-[a-z]+)?\.mjs|b-candidate-snapshot\.mjs|b-protected\.mjs|b_run(_lib)?\.py|b_codegraph_worker\.py)$'
   # The run CLI's bytecode is built at install for the installing Python (ADR-040), so no source file names it.
   printf 'b-agentic/bin/__pycache__/b_run_lib.%s.pyc\n' "$(python3 -I -c 'import sys; print(sys.implementation.cache_tag)')"
 

@@ -83,10 +83,24 @@ Which tool each MCP needs is listed in [REFERENCE.md](../../REFERENCE.md).
    `cargo install --git https://github.com/rtk-ai/rtk --branch master rtk`.
    `brew install rtk-ai/tap/rtk` also works.
 
-7. Install CodeGraph (`colbymchenry/codegraph`), then index each project you
-   want graph answers for. Agents never run `codegraph init`; you do. The
-   interactive installer offers the native `curl` script when `codegraph` is
-   missing (`npm i -g @colbymchenry/codegraph` is the fallback).
+7. Install optional CodeGraph (`colbymchenry/codegraph`). Once `codegraph` is
+   on `PATH`, the installed Claude Code (`SessionStart`) and Pi (`session_start` /
+   `session_compact`) hooks automatically run `codegraph sync -q <root>`
+   (incremental, without stopping any daemon) in the background for a Git
+   worktree that already has a valid local index—pinning
+   `CODEGRAPH_DIR=.codegraph`, suppressing watch-fallback Git hook
+   installation (`CODEGRAPH_FORCE_WATCH=1`), forcing child
+   `core.fsmonitor=false`, and disabling per-job telemetry
+   (`CODEGRAPH_TELEMETRY=0`, `DO_NOT_TRACK=1`). They never run `init`, so run
+   `codegraph init` yourself once per project. They silently skip a checkout
+   with no index or a symlinked or invalid `.codegraph`, submodules or nested
+   repositories, symlinked, protected, or oddly named source paths, `include`
+   config overrides, or any configured Git `clean`/`process` filter (Git LFS
+   included); the check is point-in-time and does not guard against another
+   process changing files afterward. Outside Git worktrees they do nothing, and
+   missing `codegraph` fails open silently. Agents themselves still never run
+   `codegraph init`, `codegraph index`, or `codegraph sync`. The interactive installer offers the native `curl` script when
+   `codegraph` is missing (`npm i -g @colbymchenry/codegraph` is the fallback).
 
    ```bash
    curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh

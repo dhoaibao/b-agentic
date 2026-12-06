@@ -72,9 +72,10 @@ HOOK_FILES = (
     "b-spec-context.mjs",
     "b-run-context.mjs",
     "b-alexandria-guard.mjs",
+    "b-codegraph-session.mjs",
 )
 HELPER_FILE = re.compile(
-    r"^(?:b-state(?:-[a-z]+)?\.mjs|b-candidate-snapshot\.mjs|b-protected\.mjs|b_run(?:_lib)?\.py)$"
+    r"^(?:b-state(?:-[a-z]+)?\.mjs|b-candidate-snapshot\.mjs|b-protected\.mjs|b_run(?:_lib)?\.py|b_codegraph_worker\.py)$"
 )
 REFERENCES = ("capabilities.yaml", "mcp_operations.yaml", "artifacts.yaml")
 CLASSIFIER_PACKAGE = "npm:pi-permission-classifier"

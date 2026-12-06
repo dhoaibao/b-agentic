@@ -50,6 +50,7 @@ export const HOOK_FILES = {
   runContext: "b-run-context.mjs",
   alexandria: "b-alexandria-guard.mjs",
 };
+export const CODEGRAPH_HOOK_FILE = "b-codegraph-session.mjs";
 
 // Used only when the Alexandria hook cannot load, so the call is still refused.
 const ALEXANDRIA_TOOL = "mcp__firecrawl__firecrawl_scrape";
@@ -143,6 +144,18 @@ export async function loadHooks(hooksDir) {
     hooks[name] = await import(new URL(file, base).href);
   }
   return hooks;
+}
+
+export async function loadCodegraphSession(hooksDir) {
+  try {
+    const base = toBase(hooksDir);
+    const mod = await import(new URL(CODEGRAPH_HOOK_FILE, base).href);
+    return typeof mod?.scheduleCodegraph === "function"
+      ? mod.scheduleCodegraph
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 const block = (reason) => ({ block: true, reason });
@@ -293,6 +306,7 @@ export async function createGuard({
   listFiles = listSearchFiles,
   rgCommand = "rg",
   shellContext = () => "",
+  codegraphLauncher = undefined,
 }) {
   let hooks = null;
   let loadError = "";
@@ -301,6 +315,10 @@ export async function createGuard({
   } catch (error) {
     loadError = message(error);
   }
+  const scheduleCodegraph =
+    typeof codegraphLauncher === "function"
+      ? codegraphLauncher
+      : await loadCodegraphSession(hooksDir);
 
   // Verify gate state: in memory, one instance per Pi session.
   let dirty = false;
@@ -544,6 +562,9 @@ export async function createGuard({
         const text = shellContext();
         if (text) pendingShell = text;
       });
+      advisory(() => {
+        scheduleCodegraph?.(cwd);
+      });
     },
 
     compacted(cwd) {
@@ -561,6 +582,9 @@ export async function createGuard({
       advisory(() => {
         const text = shellContext();
         if (text) pendingShell = text;
+      });
+      advisory(() => {
+        scheduleCodegraph?.(cwd);
       });
     },
 
@@ -684,6 +708,7 @@ export async function register(
   );
   // Pi downloads ripgrep into its agent folder when none is on PATH.
   const bundledRg = join(agentDir, "bin", "rg");
+  const codegraphSession = await loadCodegraphSession(hooksDir);
   const guard = await createGuard({
     hooksDir,
     childEntries: [subagents, permission],
@@ -697,6 +722,9 @@ export async function register(
             : undefined,
         env,
       }),
+    codegraphLauncher: codegraphSession
+      ? (cwd) => codegraphSession(cwd, { env })
+      : undefined,
   });
 
   pi.on("tool_call", (event, ctx) => guard.toolCall(event, ctx));

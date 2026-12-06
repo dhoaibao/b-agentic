@@ -2,9 +2,13 @@
 // node: no Pi, network, or credentials. The hook modules come from claude/hooks,
 // the same files the installer copies next to the Pi extension.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import {
+  chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -18,6 +22,7 @@ import {
   buildShellContext,
   createGuard,
   FILE_TOOLS,
+  loadCodegraphSession,
   piPath,
   piResolve,
   prependHelperPath,
@@ -1097,6 +1102,310 @@ test("a package entry that disappears after registration refuses launches again"
   assert.equal(await run.subagent(), undefined);
   rmSync(permissionEntry(run.agentDir));
   refusedFor(await run.subagent(), /pi-permission-system/);
+});
+
+test("Pi codegraph session dispatch covers supported starts and compaction, ignores others, and isolates failures", async () => {
+  const seen = [];
+  const g = await createGuard({
+    hooksDir,
+    listFiles: () => ["src/index.ts"],
+    shellContext: () =>
+      "b-agentic shell context: Pi Bash tool shell: /bin/bash.",
+    codegraphLauncher: (cwd) => {
+      seen.push(cwd);
+    },
+  });
+  for (const reason of ["startup", "resume", "new"]) {
+    g.sessionStart(reason, `${work}/${reason}`);
+  }
+  for (const reason of ["reload", "fork", "other"]) {
+    g.sessionStart(reason, `${work}/${reason}`);
+  }
+  g.compacted(`${work}/compact`);
+  assert.deepEqual(seen, [
+    `${work}/startup`,
+    `${work}/resume`,
+    `${work}/new`,
+    `${work}/compact`,
+  ]);
+
+  // Missing optional hook file fails open without breaking required guard hooks.
+  assert.equal(await loadCodegraphSession(join(work, "no-such-hooks")), null);
+  const onlyRequired = await createGuard({
+    hooksDir,
+    listFiles: () => ["src/index.ts"],
+    codegraphLauncher: undefined,
+  });
+  // Even if hooksDir lacked b-codegraph-session.mjs (simulated via direct loadCodegraphSession), required hooks stay intact.
+  assert.equal(onlyRequired.loadError, "");
+
+  // Throwing codegraphLauncher does not break runContext or shellContext.
+  const throwingCg = await createGuard({
+    hooksDir,
+    shellContext: () =>
+      "b-agentic shell context: Pi Bash tool shell: /bin/bash.",
+    codegraphLauncher: () => {
+      throw new Error("cg boom");
+    },
+  });
+  throwingCg.sessionStart("startup", project);
+  assert.ok(throwingCg.takeContext().content.includes("b-agentic run context"));
+  assert.equal(
+    throwingCg.injectShellContext({ messages: [] }).messages[0].content,
+    "b-agentic shell context: Pi Bash tool shell: /bin/bash.",
+  );
+  throwingCg.compacted(project);
+  assert.ok(throwingCg.takeContext().content.includes("b-agentic run context"));
+
+  // Broken required hook loader does not prevent codegraphLauncher from running.
+  const brokenSeen = [];
+  const brokenHooks = await createGuard({
+    hooksDir,
+    loader: async () => {
+      throw new Error("missing hook");
+    },
+    codegraphLauncher: (cwd) => brokenSeen.push(cwd),
+  });
+  brokenHooks.sessionStart("startup", work);
+  brokenHooks.compacted(work);
+  assert.deepEqual(brokenSeen, [work, work]);
+});
+
+test("register wires codegraph session launcher end-to-end with stub worktree, barrier, and retry", async () => {
+  const cgWork = join(work, "cg-e2e");
+  const stubBin = join(cgWork, "stub-bin");
+  const repo = join(cgWork, "repo");
+  const nested = join(repo, "sub");
+  const symNested = join(cgWork, "sym-nested");
+  const agentDir = join(cgWork, "agent");
+  mkdirSync(stubBin, { recursive: true });
+  mkdirSync(nested, { recursive: true });
+  mkdirSync(agentDir, { recursive: true });
+  execFileSync("git", ["init", "-q"], { cwd: repo });
+  symlinkSync(nested, symNested);
+  mkdirSync(join(cgWork, "home"), { recursive: true });
+  const makeIndex = (root) => {
+    mkdirSync(join(root, ".codegraph"), { recursive: true });
+    execFileSync("python3", [
+      "-c",
+      "import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.execute('create table nodes(id integer)'); c.commit(); c.close()",
+      join(root, ".codegraph", "codegraph.db"),
+    ]);
+    writeFileSync(join(root, ".codegraph", ".gitignore"), "*\n");
+  };
+  makeIndex(repo);
+
+  const logFile = join(cgWork, "calls.log");
+  const gitLogFile = join(cgWork, "git-calls.log");
+  const started = join(cgWork, "started");
+  const barrier = join(cgWork, "barrier");
+  const realGit = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
+  const stubGit = join(stubBin, "git");
+  writeFileSync(
+    stubGit,
+    [
+      "#!/usr/bin/env python3",
+      "import os, pathlib, subprocess, sys",
+      "r = subprocess.run([os.environ['REAL_GIT'], *sys.argv[1:]], check=False)",
+      "with pathlib.Path(os.environ['CG_GIT_LOG']).open('a') as f:",
+      "    f.write('git\\n')",
+      "sys.exit(r.returncode)",
+    ].join("\n"),
+  );
+  chmodSync(stubGit, 0o755);
+  const stubCg = join(stubBin, "codegraph");
+  writeFileSync(
+    stubCg,
+    [
+      "#!/usr/bin/env python3",
+      "import json, os, pathlib, sys, time",
+      "entry = {",
+      "    'argv': sys.argv[1:],",
+      "    'cwd': os.getcwd(),",
+      "    'dir': os.environ.get('CODEGRAPH_DIR'),",
+      "    'tel': os.environ.get('CODEGRAPH_TELEMETRY'),",
+      "    'dnt': os.environ.get('DO_NOT_TRACK'),",
+      "    'fw': os.environ.get('CODEGRAPH_FORCE_WATCH'),",
+      "    'nw': os.environ.get('CODEGRAPH_NO_WATCH'),",
+      "}",
+      "with pathlib.Path(os.environ['CG_LOG']).open('a') as f:",
+      "    f.write(json.dumps(entry) + '\\n')",
+      "s = os.environ.get('CG_STARTED')",
+      "if s: pathlib.Path(s).touch()",
+      "b = os.environ.get('CG_BARRIER')",
+      "if b:",
+      "    d = time.monotonic() + 10",
+      "    while not pathlib.Path(b).exists() and time.monotonic() < d:",
+      "        time.sleep(0.02)",
+    ].join("\n"),
+  );
+  chmodSync(stubCg, 0o755);
+
+  const pi = {
+    handlers: {},
+    on(name, handler) {
+      this.handlers[name] = handler;
+    },
+    getSettings: () => ({}),
+  };
+  await register(pi, {
+    version: "1.6.0",
+    entryPath,
+    hooksDir,
+    agentDir,
+    env: {
+      ...process.env,
+      PATH: `${stubBin}${delimiter}${process.env.PATH}`,
+      HOME: join(cgWork, "home"),
+      XDG_CONFIG_HOME: join(cgWork, "home", ".config"),
+      CODEGRAPH_DIR: "/tmp/escape-cg",
+      CODEGRAPH_TELEMETRY: "1",
+      DO_NOT_TRACK: "0",
+      CODEGRAPH_NO_WATCH: "1",
+      CG_LOG: logFile,
+      CG_GIT_LOG: gitLogFile,
+      REAL_GIT: realGit,
+      CG_STARTED: started,
+      CG_BARRIER: barrier,
+    },
+    getShellConfig: () => ({ shell: "/bin/bash" }),
+  });
+
+  const t0 = Date.now();
+  await pi.handlers.session_start(
+    { reason: "startup" },
+    { cwd: nested, sessionManager: { getSessionId: () => "cg-1" } },
+  );
+  assert.ok(Date.now() - t0 < 2000, "session_start must not wait for worker");
+
+  const waitFor = async (pred, label) => {
+    const deadline = Date.now() + 5000;
+    while (!pred() && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    assert.ok(pred(), label);
+  };
+  await waitFor(() => existsSync(started), "stub started while Pi returned");
+
+  // Overlapping resume and compact must drop while barrier holds the lock.
+  await pi.handlers.session_start(
+    { reason: "resume" },
+    { cwd: symNested, sessionManager: { getSessionId: () => "cg-1" } },
+  );
+  await pi.handlers.session_compact({}, { cwd: repo });
+
+  // 1 winning worker (6 git calls) + 2 overlaps (3 git calls each) = 12.
+  await waitFor(
+    () =>
+      existsSync(gitLogFile) &&
+      readFileSync(gitLogFile, "utf8").trim().split("\n").length >= 12,
+    "overlapping workers did not finish git discovery before barrier release",
+  );
+  await new Promise((r) => setTimeout(r, 100));
+
+  writeFileSync(barrier, "go");
+  const canonicalRepo = realpathSync(repo);
+  await waitFor(
+    () =>
+      existsSync(logFile) &&
+      readFileSync(logFile, "utf8").trim().split("\n").length === 1,
+    "expected initial sync call",
+  );
+  // Wait briefly to confirm dropped overlaps did not queue, and verify lock released via the next trigger.
+  await new Promise((r) => setTimeout(r, 150));
+  assert.deepEqual(
+    readFileSync(logFile, "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line)),
+    [
+      {
+        argv: ["sync", "-q", canonicalRepo],
+        cwd: canonicalRepo,
+        dir: ".codegraph",
+        tel: "0",
+        dnt: "1",
+        fw: "1",
+        nw: null,
+      },
+    ],
+  );
+
+  // Wait until the Python worker closes the flock before firing compact -> index.
+  const lockPath = join(canonicalRepo, ".git", "b-agentic-codegraph.lock");
+  await waitFor(() => {
+    try {
+      const out = execFileSync(
+        "python3",
+        [
+          "-c",
+          "import fcntl, os, sys; fd=os.open(sys.argv[1], os.O_RDONLY); fcntl.flock(fd, fcntl.LOCK_EX|fcntl.LOCK_NB); os.close(fd); print('ok')",
+          lockPath,
+        ],
+        { encoding: "utf8" },
+      );
+      return out.trim() === "ok";
+    } catch {
+      return false;
+    }
+  }, "lock must release after barrier");
+
+  await pi.handlers.session_compact({}, { cwd: symNested });
+  await waitFor(
+    () => readFileSync(logFile, "utf8").trim().split("\n").length === 2,
+    "expected compact sync call",
+  );
+  assert.deepEqual(
+    readFileSync(logFile, "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line)),
+    [
+      {
+        argv: ["sync", "-q", canonicalRepo],
+        cwd: canonicalRepo,
+        dir: ".codegraph",
+        tel: "0",
+        dnt: "1",
+        fw: "1",
+        nw: null,
+      },
+      {
+        argv: ["sync", "-q", canonicalRepo],
+        cwd: canonicalRepo,
+        dir: ".codegraph",
+        tel: "0",
+        dnt: "1",
+        fw: "1",
+        nw: null,
+      },
+    ],
+  );
+
+  // A nested checkout whose local index is only a marker never invokes CodeGraph, so the parent index is not selected.
+  const markerChild = join(canonicalRepo, "marker-child");
+  mkdirSync(join(markerChild, ".codegraph"), { recursive: true });
+  execFileSync("git", ["init", "-q"], { cwd: markerChild });
+  writeFileSync(join(markerChild, ".codegraph", ".gitignore"), "*\n");
+  await pi.handlers.session_start(
+    { reason: "startup" },
+    { cwd: markerChild, sessionManager: { getSessionId: () => "cg-1" } },
+  );
+  await new Promise((r) => setTimeout(r, 400));
+  assert.equal(readFileSync(logFile, "utf8").trim().split("\n").length, 2);
+
+  // Unsupported reason does not trigger.
+  await pi.handlers.session_start(
+    { reason: "fork" },
+    { cwd: repo, sessionManager: { getSessionId: () => "cg-1" } },
+  );
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(readFileSync(logFile, "utf8").trim().split("\n").length, 2);
+
+  // No codegraph message is injected into model context.
+  const msg = pi.handlers.context({ messages: [] });
+  assert.equal(msg.messages.length, 1);
+  assert.equal(msg.messages[0].customType, "b-agentic-shell-context");
 });
 
 let failed = 0;

@@ -213,6 +213,174 @@ jq -rs -e 'map(select(.type == "model_call" and (.summarizing | not))) | .[2].me
   || fail "the post-compaction model call did not carry the shell advisory: $(cat "$compact_log")"
 echo "pi guard probe passed: shell context"
 
+# --- codegraph session in real Pi (startup, cross-runtime overlap, compact) ---
+cg_stub="$work/cg-stub"
+cg_repo="$work/cg-repo"
+cg_linked="$work/cg-linked"
+cg_log="$work/cg-calls.log"
+cg_git_log="$work/cg-git.log"
+cg_started="$work/cg-started"
+cg_barrier="$work/cg-barrier"
+mkdir -p "$cg_stub" "$cg_repo/sub"
+cg_real_git=$(command -v git)
+cat >"$cg_stub/git" <<'GITWRAP'
+#!/usr/bin/env python3
+import os, pathlib, subprocess, sys
+r = subprocess.run([os.environ["CG_REAL_GIT"], *sys.argv[1:]], check=False)
+glog = os.environ.get("CG_GIT_LOG")
+if glog:
+    with pathlib.Path(glog).open("a") as f:
+        f.write("git\n")
+sys.exit(r.returncode)
+GITWRAP
+chmod 755 "$cg_stub/git"
+git -C "$cg_repo" init -q
+git -C "$cg_repo" -c user.name=Probe -c user.email=probe@example.com commit -q --allow-empty -m init
+git -C "$cg_repo" worktree add -q -b wt "$cg_linked"
+for cg_index_root in "$cg_repo" "$cg_linked"; do
+  mkdir -p "$cg_index_root/.codegraph"
+  python3 -c 'import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.execute("create table nodes(id integer)"); c.commit(); c.close()' "$cg_index_root/.codegraph/codegraph.db"
+  printf '*\n' >"$cg_index_root/.codegraph/.gitignore"
+done
+cat >"$cg_stub/codegraph" <<'STUB'
+#!/usr/bin/env python3
+import json, os, pathlib, sys, time
+entry = {
+    "argv": sys.argv[1:],
+    "cwd": os.getcwd(),
+    "dir": os.environ.get("CODEGRAPH_DIR"),
+    "tel": os.environ.get("CODEGRAPH_TELEMETRY"),
+    "dnt": os.environ.get("DO_NOT_TRACK"),
+    "fw": os.environ.get("CODEGRAPH_FORCE_WATCH"),
+    "nw": os.environ.get("CODEGRAPH_NO_WATCH"),
+}
+with pathlib.Path(os.environ["CG_LOG"]).open("a") as f:
+    f.write(json.dumps(entry) + "\n")
+s = os.environ.get("CG_STARTED")
+if s:
+    pathlib.Path(s).touch()
+b = os.environ.get("CG_BARRIER")
+if b:
+    d = time.monotonic() + 10
+    while not pathlib.Path(b).exists() and time.monotonic() < d:
+        time.sleep(0.02)
+STUB
+chmod 755 "$cg_stub/codegraph"
+cg_real=$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$cg_repo")
+cg_linked_real=$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$cg_linked")
+cg_bun=$(command -v bun)
+
+# Real Pi starts sync while holding CG_BARRIER; Pi exits before barrier release; Claude overlap drops while linked worktree runs.
+PATH="$cg_stub:$PATH" CG_REAL_GIT="$cg_real_git" CG_GIT_LOG="$cg_git_log" CODEGRAPH_DIR="/tmp/escape" CODEGRAPH_TELEMETRY=1 DO_NOT_TRACK=0 \
+  CG_LOG="$cg_log" CG_STARTED="$cg_started" CG_BARRIER="$cg_barrier" \
+  run_pi cg-startup '["text"]' go "$cg_repo/sub"
+[ "$(calls cg-startup)" = 1 ] || fail "codegraph session must not add a Pi turn (calls=$(calls cg-startup))"
+! grep -Fq 'codegraph' "$work/cg-startup.log" || fail "codegraph session must not inject model context: $(cat "$work/cg-startup.log")"
+deadline=$((SECONDS + 10))
+until [ -f "$cg_started" ] || [ "$SECONDS" -ge "$deadline" ]; do sleep 0.05; done
+[ -f "$cg_started" ] || fail "real Pi session_start did not launch detached codegraph worker"
+
+# While real Pi's worker holds the lock behind CG_BARRIER, fire Claude hook on same repo (must drop) and on linked worktree (must run).
+printf '{"hook_event_name":"SessionStart","source":"resume","cwd":"%s"}\n' "$cg_repo" \
+  | PATH="$cg_stub:$PATH" CG_REAL_GIT="$cg_real_git" CG_GIT_LOG="$cg_git_log" CODEGRAPH_DIR="/tmp/escape" CODEGRAPH_TELEMETRY=1 DO_NOT_TRACK=0 \
+    CG_LOG="$cg_log" "$cg_bun" --no-env-file --config=/dev/null "$root/claude/hooks/b-codegraph-session.mjs" >/dev/null 2>&1
+printf '{"hook_event_name":"SessionStart","source":"startup","cwd":"%s"}\n' "$cg_linked" \
+  | PATH="$cg_stub:$PATH" CG_REAL_GIT="$cg_real_git" CG_GIT_LOG="$cg_git_log" CODEGRAPH_DIR="/tmp/escape" CODEGRAPH_TELEMETRY=1 DO_NOT_TRACK=0 \
+    CG_LOG="$cg_log" "$cg_bun" --no-env-file --config=/dev/null "$root/claude/hooks/b-codegraph-session.mjs" >/dev/null 2>&1
+
+deadline=$((SECONDS + 10))
+until [ "$(wc -l <"$cg_log" | tr -d ' ')" -ge 2 ] || [ "$SECONDS" -ge "$deadline" ]; do sleep 0.05; done
+deadline=$((SECONDS + 5))
+# 2 winning workers (6 git calls each) + 1 overlap (3 git calls) = 15.
+until [ -f "$cg_git_log" ] && [ "$(wc -l <"$cg_git_log" | tr -d ' ')" -ge 15 ] || [ "$SECONDS" -ge "$deadline" ]; do sleep 0.02; done
+sleep 0.1
+touch "$cg_barrier"
+python3 - "$cg_real/.git/b-agentic-codegraph.lock" "$cg_real/.git/worktrees/cg-linked/b-agentic-codegraph.lock" <<'PY' || fail "codegraph lock did not release"
+import fcntl, os, sys, time
+for lock in sys.argv[1:]:
+    d = time.monotonic() + 10
+    while time.monotonic() < d:
+        if os.path.exists(lock):
+            fd = os.open(lock, os.O_RDONLY)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(fd, fcntl.LOCK_UN)
+                break
+            except OSError:
+                pass
+            finally:
+                os.close(fd)
+        time.sleep(0.05)
+    else:
+        sys.exit(1)
+PY
+sleep 0.15
+jq -se --arg r "$cg_real" --arg l "$cg_linked_real" \
+  'length == 2 and .[0] == {argv:["sync","-q",$r],cwd:$r,dir:".codegraph",tel:"0",dnt:"1",fw:"1",nw:null} and .[1] == {argv:["sync","-q",$l],cwd:$l,dir:".codegraph",tel:"0",dnt:"1",fw:"1",nw:null}' \
+  "$cg_log" >/dev/null || fail "unexpected cross-runtime startup log: $(cat "$cg_log")"
+
+: >"$cg_log"
+cp "$home/settings.json" "$work/settings.orig.json"
+jq '.compaction.keepRecentTokens = 1' "$work/settings.orig.json" >"$home/settings.json"
+cg_rpc="$work/cg-compact-rpc.jsonl"
+cg_rpc_log="$work/cg-compact-rpc.log"
+: >"$cg_rpc"
+: >"$cg_rpc_log"
+cg_settled() {
+  jq -Rr 'fromjson? | select(.type == "agent_settled") | .type' "$cg_rpc" | wc -l | tr -d ' '
+}
+cg_done() {
+  jq -Re 'select(fromjson? | (.type == "response" and .id == "3"))' "$cg_rpc" >/dev/null 2>&1
+}
+(cd "$cg_repo/sub" && {
+  printf '%s\n' '{"id":"1","type":"prompt","message":"first"}'
+  deadline=$((SECONDS + 45))
+  until [ "$(cg_settled)" -ge 1 ] || [ "$SECONDS" -ge "$deadline" ]; do sleep 0.2; done
+  # Ensure startup's sync call both reached the stub and released the lock before testing compact.
+  deadline=$((SECONDS + 10))
+  until [ "$(wc -l <"$cg_log" | tr -d ' ')" -ge 1 ] || [ "$SECONDS" -ge "$deadline" ]; do sleep 0.05; done
+  python3 - "$cg_real/.git/b-agentic-codegraph.lock" <<'PY'
+import fcntl, os, sys, time
+lock = sys.argv[1]
+d = time.monotonic() + 10
+while time.monotonic() < d:
+    if os.path.exists(lock):
+        fd = os.open(lock, os.O_RDONLY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(fd, fcntl.LOCK_UN)
+            break
+        except OSError:
+            pass
+        finally:
+            os.close(fd)
+    time.sleep(0.05)
+PY
+  printf '%s\n' '{"id":"2","type":"prompt","message":"middle"}'
+  deadline=$((SECONDS + 45))
+  until [ "$(cg_settled)" -ge 2 ] || [ "$SECONDS" -ge "$deadline" ]; do sleep 0.2; done
+  printf '%s\n' '{"id":"3","type":"compact"}'
+  deadline=$((SECONDS + 45))
+  until cg_done || [ "$SECONDS" -ge "$deadline" ]; do sleep 0.2; done
+  printf '%s\n' '{"id":"4","type":"prompt","message":"after"}'
+  deadline=$((SECONDS + 45))
+  until [ "$(cg_settled)" -ge 3 ] || [ "$SECONDS" -ge "$deadline" ]; do sleep 0.2; done
+} \
+  | PATH="$cg_stub:$PATH" CG_REAL_GIT="$cg_real_git" CODEGRAPH_DIR="/tmp/escape" CODEGRAPH_TELEMETRY=1 DO_NOT_TRACK=0 \
+    CG_LOG="$cg_log" PI_PROBE_STEPS='["text"]' PI_PROBE_LOG="$cg_rpc_log" timeout 60 pi \
+    -e "$root/tests/pi/stub-provider.ts" --model probe/probe-1 --tools "*" --mode rpc --no-session \
+    >"$cg_rpc" 2>"$work/cg-compact-rpc.err") || {
+  mv "$work/settings.orig.json" "$home/settings.json"
+  fail "cg compact rpc failed: $(head -c 400 "$work/cg-compact-rpc.err")"
+}
+mv "$work/settings.orig.json" "$home/settings.json"
+deadline=$((SECONDS + 10))
+until [ "$(wc -l <"$cg_log" | tr -d ' ')" -ge 2 ] || [ "$SECONDS" -ge "$deadline" ]; do sleep 0.05; done
+jq -se --arg r "$cg_real" \
+  'length == 2 and all(.[]; . == {argv:["sync","-q",$r],cwd:$r,dir:".codegraph",tel:"0",dnt:"1",fw:"1",nw:null})' \
+  "$cg_log" >/dev/null || fail "expected two sync -q calls (startup + compact), got: $(cat "$cg_log")"
+echo "pi guard probe passed: codegraph session"
+
 # --- Alexandria argument, headless ----------------------------------------------
 run_pi alexandria '[{"name":"mcp__firecrawl__firecrawl_scrape","arguments":{"url":"https://example.test","alexandria":{"q":1}}},{"name":"mcp__firecrawl__firecrawl_scrape","arguments":{"url":"https://example.test"}},"text"]' go
 [ "$(result alexandria mcp__firecrawl__firecrawl_scrape 0 .isError)" = true ] || fail "an alexandria argument must be refused without a prompt"

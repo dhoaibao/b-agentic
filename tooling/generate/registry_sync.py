@@ -1443,6 +1443,10 @@ def render_hooks() -> dict[str, Any]:
                 "matcher": "startup|resume|clear|compact",
                 "hooks": [{"type": "command", "command": hook_command("b-shell-context.mjs")}],
             },
+            {
+                "matcher": "startup|resume|clear|compact",
+                "hooks": [{"type": "command", "command": hook_command("b-codegraph-session.mjs")}],
+            },
         ],
     }
 
