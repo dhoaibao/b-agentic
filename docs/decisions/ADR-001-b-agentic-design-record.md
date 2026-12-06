@@ -18,6 +18,11 @@ per-repository approval, and ADR-043.
 [ADR-046](ADR-046-firecrawl-browser-actions-accepted-risk.md) refines the Safety and MCP
 areas below with an accepted risk on the auto-allowed Firecrawl scrape and search.
 
+Superseded in part by [ADR-052](ADR-052-session-start-shell-and-codegraph-hooks.md): the
+"does not promise detached background work" non-goal under Consequences, for the one
+bounded CodeGraph sync worker that the `b-codegraph-session` hook starts; the same record
+adds the `b-shell-context` hook.
+
 [ADR-015](ADR-015-step-writer-worker.md) supersedes, for a `b-flow` run's approved
 worker steps, the sentence "Worktree mutation, user interaction, verification, and
 reporting stay in the main session" under "Workflow and skill design", and the set of
@@ -238,6 +243,11 @@ following symlinks, never writes, sets no `onFailure`, and exits 0 with no
 output on an error or when there is no unfinished run. Per its source note,
 Claude Code can drop this context for `startup` and `fork` sources, so the
 pointer is best effort and the run files stay the record.
+
+Two more `SessionStart` hooks on the same matcher, `b-shell-context` (a one-line shell
+advisory) and `b-codegraph-session` (a detached `codegraph sync -q` worker that runs only in a
+checked, locally indexed worktree), are recorded with their accepted risks in
+[ADR-052](ADR-052-session-start-shell-and-codegraph-hooks.md).
 
 Evidence: [`tooling/generate/registry_sync.py`](../../tooling/generate/registry_sync.py),
 the former Codex guard hook (removed by
@@ -483,7 +493,9 @@ runtime-exclusive Tier 3 extras under
 [ADR-032](ADR-032-equal-runtimes-three-tier-support.md)); Claude Code's own
 `AskUserQuestion`, todo list, and compaction cover
 what those extensions did. The repository does not promise detached background
-work, authenticated MCP readiness from configuration, or unbounded
+work (except the one bounded CodeGraph sync worker of
+[ADR-052](ADR-052-session-start-shell-and-codegraph-hooks.md)), authenticated MCP readiness
+from configuration, or unbounded
 orchestration. The one bounded exception is a
 `b-flow` run with a persisted stop condition for each loop
 ([ADR-009](ADR-009-b-flow-automatic-run.md)). Under

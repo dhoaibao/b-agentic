@@ -60,7 +60,9 @@ refining ADR-028 and ADR-045, and
 [ADR-050](ADR-050-commit-identity-guard.md) for a kernel rule and ask prompts against setting a commit identity by
 override, refining ADR-001, and
 [ADR-051](ADR-051-herdr-install-prompts.md) for Herdr desktop-app and herdr-mods install prompts, refining
-ADR-033 and ADR-034.
+ADR-033 and ADR-034, and
+[ADR-052](ADR-052-session-start-shell-and-codegraph-hooks.md) for the shell-context and CodeGraph session hooks with a
+bounded detached sync, superseding ADR-001 in part.
 
 ## Naming
 

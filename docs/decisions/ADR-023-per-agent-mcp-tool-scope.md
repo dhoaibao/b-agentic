@@ -62,6 +62,10 @@ A read-only audit of the agent profiles found that this costs context on every s
   3.42.0 retired it in favor of `firecrawl_developer_search` and no longer lists it. Its
   classification is kept too. `firecrawl_research_lookup_protein` is classified
   `read-only` and is not granted to any agent.
+- `firecrawl_extract` is likewise not listed by firecrawl-mcp 3.42.0 (live probe, 2026-12-06),
+  yet keeps its `external-mutation` class and ask rule in `references/mcp_operations.yaml`,
+  which `tooling/validate/mcp_policy.py` still asserts. An ask rule for an unlisted tool is
+  harmless; the record is retained until a decision drops it.
 - Two of `b-researcher`'s `conditional-read` tools, search and scrape, accept browser
   actions and a profile; [ADR-046](ADR-046-firecrawl-browser-actions-accepted-risk.md)
   records that accepted risk.
