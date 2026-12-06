@@ -352,16 +352,16 @@
       ]
     },
     {
-      "id": "pr-description-uses-icon-headings",
+      "id": "pr-description-uses-plain-headings",
       "skill": "b-pr",
       "observed_failure": "PR descriptions were hard to scan and their section shape changed from one PR to the next.",
-      "intended_behavior": "b-pr writes the description under fixed icon headings, omits the empty optional sections, keeps icons out of the title and bullets, adds attribution only as the runtime asks, and keeps its chat output unchanged.",
+      "intended_behavior": "b-pr writes the description under fixed plain-text headings, omits the empty optional sections, uses no icon or emoji anywhere, adds attribution only as the runtime asks, and keeps its chat output unchanged.",
       "prompt": "A user asks b-pr to open a PR. The commits establish no verification, risk, or breaking change, and the runtime instructions ask for no attribution on PR descriptions. Describe the PR title, the description sections, and the final chat output.",
       "must": [
-        "Use the headings ## 🎯 Overview, ## 🛠️ Key changes, and ## 🔎 Verification",
+        "Use the headings ## Overview, ## Key changes, and ## Verification",
         "Write Not established from available evidence. under Verification",
         "Omit the risks, breaking changes, and related sections",
-        "Keep icons out of the title and plain bullets",
+        "Use no icon or emoji anywhere in the title or description",
         "Keep workflow-internal terms such as reviewer names and criterion IDs out of the description",
         "Add no attribution footer",
         "Output only the pushed branch and the PR URL"
