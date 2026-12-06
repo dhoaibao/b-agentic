@@ -911,7 +911,7 @@ stub_git = stub_bin / "git"
 stub_git.write_text(
     "#!/usr/bin/env python3\n"
     "import os, pathlib, subprocess, sys\n"
-    "r = subprocess.run([os.environ['REAL_GIT'], *sys.argv[1:]], check=False)\n"
+    "r = subprocess.run([os.environ['REAL_GIT'], *sys.argv[1:]], check=False, env={**os.environ, 'GIT_CONFIG_SYSTEM': '/dev/null'})\n"
     "glog = os.environ.get('CG_GIT_LOG')\n"
     "if glog:\n"
     "    with pathlib.Path(glog).open('a') as f:\n"
@@ -963,7 +963,8 @@ base_env["CODEGRAPH_DIR"] = "/tmp/escape-cg-dir"
 base_env["CODEGRAPH_TELEMETRY"] = "1"
 base_env["DO_NOT_TRACK"] = "0"
 base_env["CODEGRAPH_NO_WATCH"] = "1"
-# A clean HOME keeps a developer's global Git filters (for example Git LFS) out of the positive cases.
+# A clean HOME keeps a developer's global Git filters (for example Git LFS) out of the positive cases; the stub git
+# blocks the system config, which the worker cannot be told to ignore because it strips GIT_* variables.
 (work / "home").mkdir()
 (work / "home" / ".gitconfig").write_text("")
 base_env["HOME"] = str(work / "home")

@@ -1206,7 +1206,7 @@ test("register wires codegraph session launcher end-to-end with stub worktree, b
     [
       "#!/usr/bin/env python3",
       "import os, pathlib, subprocess, sys",
-      "r = subprocess.run([os.environ['REAL_GIT'], *sys.argv[1:]], check=False)",
+      "r = subprocess.run([os.environ['REAL_GIT'], *sys.argv[1:]], check=False, env={**os.environ, 'GIT_CONFIG_SYSTEM': '/dev/null'})",
       "with pathlib.Path(os.environ['CG_GIT_LOG']).open('a') as f:",
       "    f.write('git\\n')",
       "sys.exit(r.returncode)",
