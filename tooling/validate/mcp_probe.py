@@ -51,6 +51,8 @@ MAX_BYTES = 8 * 1024 * 1024
 MAX_PAGES = 30
 MAX_TOOLS = 500
 MAX_PROPERTIES = 300
+MAX_SCHEMA_DEPTH = 16
+MAX_SCHEMA_ENTRIES = 4096
 MAX_CURSOR = 4096
 
 VAR_REF = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
@@ -563,35 +565,62 @@ def safe_version(version: object, secrets: list[str]) -> str:
     return "unknown version"
 
 
-def schema_properties(schema: object) -> dict[str, list[object]]:
+def schema_children(schema: object) -> Generator[tuple[str, object, object], None, None]:
     if not isinstance(schema, dict):
-        return {}
-    found: dict[str, list[object]] = {}
-    variants = [schema]
-    for key in ("anyOf", "oneOf", "allOf"):
-        if isinstance(schema.get(key), list):
-            variants += [item for item in schema[key] if isinstance(item, dict)]
-    for variant in variants:
-        if isinstance(variant.get("properties"), dict):
-            for name, child in variant["properties"].items():
-                found.setdefault(name, []).append(child)
-    return found
+        return
+    properties = schema.get("properties")
+    if isinstance(properties, dict):
+        for name, child in properties.items():
+            yield "property", name, child
+    for key in ("anyOf", "oneOf", "allOf", "items", "prefixItems"):
+        children = schema.get(key)
+        kind = "item" if key in ("items", "prefixItems") else "branch"
+        if isinstance(children, list):
+            for child in children:
+                yield kind, None, child
+        elif key == "items" and isinstance(children, dict):
+            yield kind, None, children
 
 
 def property_names(tool: dict, secrets: list[str]) -> str:
-    def clean(name: str) -> str:
-        return name if PROPERTY_NAME.fullmatch(name) and not contains_secret(name, secrets) else "(omitted)"
+    names: dict[str, None] = {}
+    entries = 0
+    truncated = False
 
-    names: list[str] = []
-    for name, schemas in schema_properties(tool.get("inputSchema")).items():
-        names.append(clean(name))
-        children = dict.fromkeys(child for schema in schemas for child in schema_properties(schema))
-        names += [f"{clean(name)}.{clean(child)}" for child in children]
-        if len(names) > MAX_PROPERTIES:
-            break
-    if len(names) > MAX_PROPERTIES:
-        names = [*names[:MAX_PROPERTIES], "(truncated)"]
-    return ", ".join(names) or "none"
+    def visit(schema: object, prefix: str, depth: int) -> bool:
+        nonlocal entries, truncated
+        for kind, name, child in schema_children(schema):
+            if entries == MAX_SCHEMA_ENTRIES:
+                truncated = True
+                return False
+            entries += 1
+            if depth == MAX_SCHEMA_DEPTH:
+                truncated = True
+                break
+            path = prefix
+            if kind == "item":
+                path += "[]"
+            elif kind == "property":
+                segment = (
+                    name
+                    if isinstance(name, str) and PROPERTY_NAME.fullmatch(name) and not contains_secret(name, secrets)
+                    else "(omitted)"
+                )
+                path = f"{prefix}.{segment}" if prefix else segment
+            # Safe segments can form a configured secret when joined.
+            if contains_secret(path, secrets):
+                path = "(omitted)"
+            if kind == "property" and path not in names:
+                if len(names) == MAX_PROPERTIES:
+                    truncated = True
+                    return False
+                names[path] = None
+            if not visit(child, path, depth + 1):
+                return False
+        return True
+
+    visit(tool.get("inputSchema"), "", 0)
+    return ", ".join([*names, "(truncated)"] if truncated else names) or "none"
 
 
 def listed(names: set[str]) -> str:
@@ -607,10 +636,16 @@ def report_verified(
     print(f"{name}: verified {len(tools)} tools ({version}); unclassified: {listed(unclassified)}", file=out)
     print(f"  policy names not listed: {listed(set(policy) - set(tools))}", file=out)
     print(f"  allowlisted but missing: {listed(allowed - set(tools))}", file=out)
+    # A line-by-line check cannot catch secrets spanning report lines.
+    if any("\n" in secret or "\r" in secret for secret in secrets):
+        return len(unclassified)
     for tool in sorted(tools):
         kind = "unclassified" if tool in unclassified else policy[tool]
         if kind == "unclassified" or kind in AUTO_ALLOWED:
-            print(f"  schema {tool} [{kind}]: {property_names(tools[tool], secrets)}", file=out)
+            line = f"  schema {tool} [{kind}]: {property_names(tools[tool], secrets)}"
+            # A secret can span the heading, delimiters, or the truncation marker.
+            if not contains_secret(line, secrets):
+                print(line, file=out)
     return len(unclassified)
 
 
@@ -1044,7 +1079,7 @@ def test_stdio_failures(fixture: Fixture) -> None:
     expect("alpha: unverified: command not found" in output, "missing command")
     _, output = fixture.run({"alpha": fixture.stdio("echo", "echo.json", key)}, {"alpha": {"one": "read-only"}})
     expect("alpha: verified 1 tools (unknown version)" in output, "echoed key as version")
-    expect("  schema one [read-only]: (omitted), (omitted), safe, safe.(omitted)\n" in output, "hostile properties")
+    expect("  schema one [read-only]: (omitted), safe, safe.(omitted)\n" in output, "hostile properties")
 
 
 def test_interrupt(fixture: Fixture) -> None:
@@ -1172,8 +1207,76 @@ def test_bad_input(fixture: Fixture) -> None:
             raise AssertionError(f"arguments accepted: {arguments}")
 
 
+def test_schema_names() -> None:
+    def render(schema: object, secrets: list[str] | None = None) -> str:
+        return property_names({"inputSchema": schema}, secrets or [])
+
+    expect(render(None) == render({"properties": []}) == "none", "empty schema names")
+    leaf = {"properties": {"leaf": True}}
+    schema = {
+        "properties": {
+            "cfg": {"properties": {"inner": leaf}},
+            "rows": {"items": {"allOf": [{"properties": {"name": {}}}]}},
+            "tuple": {"prefixItems": [None, leaf], "items": [leaf, False]},
+        },
+        "anyOf": [{"oneOf": [{"properties": {"cfg": {"properties": {"inner": leaf, "other": 7}}}}]}],
+    }
+    expect(
+        render(schema) == "cfg, cfg.inner, cfg.inner.leaf, rows, rows[].name, tuple, tuple[].leaf, cfg.other",
+        "nested names and deduplicated paths",
+    )
+    private = {
+        "properties": {
+            KEY_A: {"default": SENTINEL},
+            HOSTILE_NAME: {"examples": [SENTINEL]},
+            "api": {"properties": {"token": {}, "safe": {"enum": [SENTINEL]}}},
+            "rows": {"items": {"properties": {"token": {}}}},
+        },
+        "additionalProperties": {"properties": {SENTINEL: {}}},
+    }
+    expect(
+        render(private, [KEY_A, "api.token", "rows[].token"]) == "(omitted), api, api.safe, rows",
+        "redact individual and joined names without outputting schema values",
+    )
+    capped = {f"p{i}": {} for i in range(MAX_PROPERTIES)}
+    exactly = ", ".join(capped)
+    expect(render({"properties": capped, "allOf": [{"properties": capped}]}) == exactly, "exact output cap")
+    expect(render({"properties": {**capped, "extra": {}}}) == f"{exactly}, (truncated)", "output limit")
+    deep: object = leaf
+    for _ in range(MAX_SCHEMA_DEPTH):
+        deep = {"anyOf": [deep]}
+    expect(render(deep) == "(truncated)", "depth limit counts composition")
+    expect(render({"allOf": [None] * MAX_SCHEMA_ENTRIES}) == "none", "exact entry cap")
+    expect(render({"allOf": [None] * MAX_SCHEMA_ENTRIES + [leaf]}) == "(truncated)", "entry limit counts bad slots")
+    listing = Listing("1.2.3", [{"name": "example", "inputSchema": {"properties": {**capped, "extra": {}}}}])
+    for classification in ("read-only", "unclassified", "external-mutation"):
+        policy = {} if classification == "unclassified" else {"example": classification}
+        for secret in ("", "p0, p1", f"[{classification}]: p0", f"p{MAX_PROPERTIES - 1}, (truncated)"):
+            out = io.StringIO()
+            report_verified("fake", listing, [secret] if secret else [], policy, set(), out)
+            output = out.getvalue()
+            if secret:
+                expect(secret not in output, "redact secrets that span rendered boundaries")
+            expect(
+                (f"schema example [{classification}]: {exactly}, (truncated)\n" in output)
+                == (not secret and classification != "external-mutation"),
+                "schema line is printed only when classified for display and safe in full",
+            )
+
+    listing = Listing("1.2.3", [{"name": name, "inputSchema": schema} for name in ("first", "second")])
+    for classification in ("read-only", "unclassified"):
+        policy = {} if classification == "unclassified" else {"first": classification, "second": classification}
+        for secret in ("cfg.other\n", f"cfg.other\n  schema second [{classification}]: cfg", "cfg.other\r\n"):
+            out = io.StringIO()
+            count = report_verified("fake", listing, [secret], policy, set(), out)
+            output = out.getvalue()
+            expect(secret not in output and "  schema " not in output, "omit schemas for line-breaking secrets")
+            expect("fake: verified 2 tools" in output and count == (2 if not policy else 0), "keep policy summary")
+
+
 def self_test() -> int:
     try:
+        test_schema_names()
         with tempfile.TemporaryDirectory(prefix="mcp-probe-test-") as folder, fixture_servers() as (web, other):
             fixture = Fixture(Path(folder))
             test_listing_policy_and_isolation(fixture)
