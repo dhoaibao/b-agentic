@@ -808,15 +808,91 @@ else
 fi
 echo "hooks probe passed: helper-path"
 
+# --- shell context ---------------------------------------------------------------
+shellctx="$root/claude/hooks/b-shell-context.mjs"
+sc_bin="$work/sc-bin"
+sc_only_bash="$work/sc-only-bash"
+sc_empty="$work/sc-empty"
+mkdir -p "$sc_bin" "$sc_only_bash" "$sc_empty"
+for name in zsh bash fish; do
+  printf '#!/bin/sh\ntouch "%s/executed-%s"\nexit 0\n' "$work" "$name" >"$sc_bin/$name"
+  chmod 755 "$sc_bin/$name"
+done
+cp "$sc_bin/bash" "$sc_only_bash/bash"
+chmod 755 "$sc_only_bash/bash"
+printf '#!/bin/sh\nexit 0\n' >"$sc_bin/not-exec"
+chmod 644 "$sc_bin/not-exec"
+sc_bun=$(command -v "${js[0]}")
+sc_in() { jq -cn --arg source "${1:-startup}" --arg ev "${2:-SessionStart}" '{hook_event_name: $ev, source: $source}'; }
+sc_run() {
+  local input=$1
+  shift
+  rc=0
+  sout=$(printf '%s' "$input" | env -u CLAUDE_CODE_SHELL -u SHELL "$@" "$sc_bun" "${js[@]:1}" "$shellctx" 2>/dev/null) || rc=$?
+}
+sc_quiet() { [ "$rc" = 0 ] && [ -z "$sout" ] || fail "$1 (exit $rc, stdout: $sout)"; }
+for src in startup resume clear compact; do
+  sc_run "$(sc_in "$src")" SHELL="$sc_bin/zsh" PATH="$sc_empty"
+  [ "$rc" = 0 ] || fail "shell context $src exit $rc"
+  jq -e --arg sh "$sc_bin/zsh" '.hookSpecificOutput.hookEventName == "SessionStart" and (.hookSpecificOutput.additionalContext | contains("Claude Code Bash tool shell: " + $sh + "."))' <<<"$sout" >/dev/null || fail "shell context $src output: $sout"
+done
+# Precedence: valid Bash/Zsh CLAUDE_CODE_SHELL > valid Bash/Zsh SHELL > zsh > bash across PATH and standard dirs.
+sc_run "$(sc_in compact)" CLAUDE_CODE_SHELL="$sc_bin/bash" SHELL="$sc_bin/zsh" PATH="$sc_bin"
+jq -e --arg sh "$sc_bin/bash" '.hookSpecificOutput.additionalContext | contains("Claude Code Bash tool shell: " + $sh + ".")' <<<"$sout" >/dev/null || fail "CLAUDE_CODE_SHELL must override SHELL: $sout"
+sc_run "$(sc_in compact)" CLAUDE_CODE_SHELL="$sc_bin/fish" SHELL="$sc_bin/bash" PATH="$sc_bin"
+jq -e --arg sh "$sc_bin/bash" '.hookSpecificOutput.additionalContext | contains("Claude Code Bash tool shell: " + $sh + ".")' <<<"$sout" >/dev/null || fail "unsupported CLAUDE_CODE_SHELL (fish) must fall through to SHELL: $sout"
+sc_run "$(sc_in)" CLAUDE_CODE_SHELL="$sc_bin/not-exec" SHELL="$sc_bin/zsh" PATH="$sc_bin"
+jq -e --arg sh "$sc_bin/zsh" '.hookSpecificOutput.additionalContext | contains("Claude Code Bash tool shell: " + $sh + ".")' <<<"$sout" >/dev/null || fail "non-executable CLAUDE_CODE_SHELL must fall through to SHELL: $sout"
+sc_run "$(sc_in)" CLAUDE_CODE_SHELL="$sc_bin/fish" SHELL="$sc_bin/fish" PATH="$sc_bin"
+jq -e --arg sh "$sc_bin/zsh" '.hookSpecificOutput.additionalContext | contains("Claude Code Bash tool shell: " + $sh + ".")' <<<"$sout" >/dev/null || fail "unsupported CLAUDE_CODE_SHELL and SHELL (fish) must fall back to zsh before bash: $sout"
+sc_run "$(sc_in)" CLAUDE_CODE_SHELL="$sc_bin/missing" SHELL="$sc_bin/not-exec" PATH="$sc_bin"
+jq -e --arg sh "$sc_bin/zsh" '.hookSpecificOutput.additionalContext | contains("Claude Code Bash tool shell: " + $sh + ".")' <<<"$sout" >/dev/null || fail "auto-detection must pick zsh before bash: $sout"
+# When PATH omits standard directories, CLI fallback still locates standard bash or zsh.
+sc_run "$(sc_in)" PATH="$sc_empty"
+jq -e '.hookSpecificOutput.additionalContext | test("Claude Code Bash tool shell: /(?:[^/]+/)*(?:zsh|bash)\\.")' <<<"$sout" >/dev/null \
+  || fail "auto-detection must still find standard zsh/bash when PATH omits them: $sout"
+# Controlled standardDirs module checks: bash-only fallback, missing-shell fail-open, and Unicode line/paragraph separators.
+"$sc_bun" --no-env-file --config=/dev/null -e '
+  import assert from "node:assert/strict";
+  const { buildContext, isSafeDisplay, resolveShell } = await import(process.argv[1]);
+  const [scBin, scOnlyBash, scEmpty] = process.argv.slice(2);
+  assert.equal(resolveShell({ PATH: scEmpty }, [scOnlyBash]), `${scOnlyBash}/bash`);
+  assert.equal(resolveShell({ PATH: scOnlyBash }, []), `${scOnlyBash}/bash`);
+  assert.equal(resolveShell({ PATH: scEmpty }, []), null);
+  assert.equal(buildContext(null), "");
+  assert.equal(isSafeDisplay("/bin/zsh\u2028"), false);
+  assert.equal(isSafeDisplay("/bin/zsh\u2029"), false);
+  assert.equal(resolveShell({ CLAUDE_CODE_SHELL: `${scBin}/zsh\u2028`, SHELL: `${scBin}/bash`, PATH: scEmpty }, []), `${scBin}/bash`);
+  assert.equal(resolveShell({ SHELL: `${scBin}/bash\u2029`, PATH: scEmpty }, [scOnlyBash]), `${scOnlyBash}/bash`);
+  assert.equal(resolveShell({ PATH: `${scBin}\u2028:/nope` }, []), null);
+' "$shellctx" "$sc_bin" "$sc_only_bash" "$sc_empty" || fail "shell-context module checks failed"
+# Unsafe, relative, unlisted, and malformed inputs fail open quietly.
+sc_run "$(sc_in)" CLAUDE_CODE_SHELL=$'/bin/zsh\ninject' SHELL="$sc_bin/bash" PATH="$sc_empty"
+jq -e --arg sh "$sc_bin/bash" '.hookSpecificOutput.additionalContext | contains("Claude Code Bash tool shell: " + $sh + ".")' <<<"$sout" >/dev/null || fail "unsafe CLAUDE_CODE_SHELL must be ignored: $sout"
+sc_run "$(sc_in)" CLAUDE_CODE_SHELL=$'/bin/zsh\u2028inject' SHELL="$sc_bin/bash" PATH="$sc_empty"
+jq -e --arg sh "$sc_bin/bash" '.hookSpecificOutput.additionalContext | contains("Claude Code Bash tool shell: " + $sh + ".")' <<<"$sout" >/dev/null || fail "U+2028 in CLAUDE_CODE_SHELL must be ignored: $sout"
+sc_run "$(sc_in)" CLAUDE_CODE_SHELL="./relative-bash" PATH="$sc_bin"
+jq -e --arg sh "$sc_bin/zsh" '.hookSpecificOutput.additionalContext | contains("Claude Code Bash tool shell: " + $sh + ".")' <<<"$sout" >/dev/null || fail "relative CLAUDE_CODE_SHELL must fall back, not be used: $sout"
+sc_run "$(sc_in fork)" SHELL="$sc_bin/zsh" PATH="$sc_bin"
+sc_quiet "an unlisted source must print nothing"
+sc_run "$(sc_in startup UserPromptSubmit)" SHELL="$sc_bin/zsh" PATH="$sc_bin"
+sc_quiet "another event must print nothing"
+sc_run 'not json' SHELL="$sc_bin/zsh" PATH="$sc_bin"
+sc_quiet "malformed input must print nothing"
+for marker in "$work"/executed-*; do
+  [ ! -e "$marker" ] || fail "shell context must never execute candidate shells ($marker)"
+done
+echo "hooks probe passed: shell-context"
+
 # --- hook stdin ----------------------------------------------------------------
 # Non-blocking stdin that is late, split, or never written: each hook judges the
 # whole payload; at the deadline the path guard blocks, the Alexandria guard asks,
 # and the others fail open; every wait ends there without spinning.
-python3 -I - "$pathguard" "$runctx" "$verifygate" "$specctx" "$alexguard" "$work/p1" "$helperpath" "${js[@]}" <<'PY' || fail "hooks must read non-blocking stdin under a deadline"
+python3 -I - "$pathguard" "$runctx" "$verifygate" "$specctx" "$alexguard" "$work/p1" "$helperpath" "$shellctx" "${js[@]}" <<'PY' || fail "hooks must read non-blocking stdin under a deadline"
 import json, os, resource, subprocess, sys, time
 
-pathguard, runctx, verifygate, specctx, alexguard, project, helperpath = sys.argv[1:8]
-js = sys.argv[8:]
+pathguard, runctx, verifygate, specctx, alexguard, project, helperpath, shellctx = sys.argv[1:9]
+js = sys.argv[9:]
 failures = []
 
 
@@ -890,6 +966,8 @@ delayed("verify gate, late Stop after a late Edit", verifygate, {"hook_event_nam
 compact = {"hook_event_name": "SessionStart", "source": "compact", "cwd": project}
 delayed("spec context, late compact", specctx, compact, 0, out=b"docs/specs/export.md")
 delayed("spec context, split compact", specctx, compact, 0, out=b"docs/specs/export.md", split=True)
+delayed("shell context, late startup", shellctx, {"hook_event_name": "SessionStart", "source": "startup"}, 0, out=b"Claude Code Bash tool shell:")
+delayed("shell context, split compact", shellctx, {"hook_event_name": "SessionStart", "source": "compact"}, 0, out=b"Claude Code Bash tool shell:", split=True)
 
 
 def scrape(extra):
@@ -933,6 +1011,7 @@ waiting = [
     ("verify gate", start(verifygate), b""),
     ("spec context", start(specctx), b""),
     ("helper path", start(helperpath), b""),
+    ("shell context", start(shellctx), b""),
     ("alexandria guard", start(alexguard), b'"permissionDecision":"ask"'),
 ]
 for label, (hook, write_end), expected in waiting:
@@ -950,7 +1029,7 @@ if failures:
     sys.exit("\n".join(failures))
 PY
 # The hooks and the status line each carry their own copy of the reader, so the copies must not drift.
-python3 -I - "$root"/claude/hooks/b-{path-guard,run-context,verify-gate,spec-context,alexandria-guard,helper-path}.mjs "$root/claude/bin/b-statusline.mjs" <<'PY' || fail "every stdin reader copy must be identical"
+python3 -I - "$root"/claude/hooks/b-{path-guard,run-context,verify-gate,spec-context,alexandria-guard,helper-path,shell-context}.mjs "$root/claude/bin/b-statusline.mjs" <<'PY' || fail "every stdin reader copy must be identical"
 import pathlib, re, sys
 
 reader = re.compile(r"^const STDIN_DEADLINE_MS = .*?^function readStdin\(\) \{.*?^\}$", re.M | re.S)

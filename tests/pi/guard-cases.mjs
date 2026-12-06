@@ -15,6 +15,7 @@ import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   atLeast,
+  buildShellContext,
   createGuard,
   FILE_TOOLS,
   piPath,
@@ -790,6 +791,7 @@ test("register wires every event the guard uses", async () => {
     "agent_before_settle",
     "agent_settled",
     "before_agent_start",
+    "context",
     "session_compact",
     "session_shutdown",
     "session_start",
@@ -798,6 +800,242 @@ test("register wires every event the guard uses", async () => {
     "user_bash",
   ]);
   assert.equal(run.pi.handlers.before_agent_start(), undefined);
+  assert.equal(run.pi.handlers.context({ messages: [] }), undefined);
+});
+
+test("buildShellContext reports effective Pi shell and notes differing SHELL safely", () => {
+  const defaultConfig = () => ({ shell: "/bin/bash", args: ["-c"] });
+  assert.equal(
+    buildShellContext({
+      getShellConfig: defaultConfig,
+      getShellPath: () => undefined,
+      env: { SHELL: "/bin/zsh" },
+    }),
+    "b-agentic shell context: Pi Bash tool shell: /bin/bash (SHELL differs: /bin/zsh).",
+  );
+  assert.equal(
+    buildShellContext({
+      getShellConfig: defaultConfig,
+      getShellPath: () => undefined,
+      env: { SHELL: "/bin/bash" },
+    }),
+    "b-agentic shell context: Pi Bash tool shell: /bin/bash.",
+  );
+  assert.equal(
+    buildShellContext({
+      getShellConfig: (custom) => ({
+        shell: custom ?? "/bin/bash",
+        args: ["-c"],
+      }),
+      getShellPath: () => "/opt/bin/bash",
+      env: { SHELL: "/bin/zsh" },
+    }),
+    "b-agentic shell context: Pi Bash tool shell: /opt/bin/bash (SHELL differs: /bin/zsh).",
+  );
+  // Matches Pi's SettingsManager.getShellPath(): expands file:// and ~ without trimming whitespace.
+  assert.equal(
+    buildShellContext({
+      getShellConfig: (custom) => ({ shell: custom ?? "/bin/bash" }),
+      getShellPath: () => "file:///bin/sh",
+      env: { SHELL: "/bin/zsh" },
+    }),
+    "b-agentic shell context: Pi Bash tool shell: /bin/sh (SHELL differs: /bin/zsh).",
+  );
+  assert.equal(
+    buildShellContext({
+      getShellConfig: (custom) => ({ shell: custom ?? "/bin/bash" }),
+      getShellPath: () => "~/bin/zsh",
+      homeDir: "/home/probe",
+      env: { SHELL: "/bin/bash" },
+    }),
+    "b-agentic shell context: Pi Bash tool shell: /home/probe/bin/zsh (SHELL differs: /bin/bash).",
+  );
+  assert.equal(
+    buildShellContext({
+      getShellConfig: (custom) => {
+        if (custom === "/bin/bash ")
+          throw new Error("Custom shell path not found");
+        return { shell: custom ?? "/bin/bash" };
+      },
+      getShellPath: () => "/bin/bash ",
+      env: { SHELL: "/bin/zsh" },
+    }),
+    "",
+  );
+  // Reject controls and Unicode line/paragraph separators everywhere, including edges.
+  for (const unsafe of [
+    "/bin/zsh\nevil",
+    " /bin/zsh\n",
+    "/bin/zsh\u2028evil",
+    "/bin/zsh\u2029",
+  ]) {
+    assert.equal(
+      buildShellContext({
+        getShellConfig: defaultConfig,
+        getShellPath: () => undefined,
+        env: { SHELL: unsafe },
+      }),
+      "b-agentic shell context: Pi Bash tool shell: /bin/bash.",
+    );
+    assert.equal(
+      buildShellContext({
+        getShellConfig: defaultConfig,
+        getShellPath: () => unsafe,
+        env: { SHELL: "/bin/zsh" },
+      }),
+      "",
+    );
+    assert.equal(
+      buildShellContext({
+        getShellConfig: () => ({ shell: unsafe }),
+        getShellPath: () => undefined,
+        env: { SHELL: "/bin/zsh" },
+      }),
+      "",
+    );
+  }
+  assert.equal(
+    buildShellContext({
+      getShellConfig: () => {
+        throw new Error("missing custom shell");
+      },
+      getShellPath: () => "/missing/shell",
+      env: { SHELL: "/bin/zsh" },
+    }),
+    "",
+  );
+  assert.equal(buildShellContext({}), "");
+});
+
+test("Pi shell context fires on supported starts and compaction, stays one-shot, and isolates failures", async () => {
+  let shellSetting = undefined;
+  let forceEmpty = false;
+  let forceThrow = false;
+  const g = await createGuard({
+    hooksDir,
+    listFiles: () => ["src/index.ts"],
+    shellContext: () => {
+      if (forceThrow) throw new Error("shell disappeared");
+      if (forceEmpty) return "";
+      return buildShellContext({
+        getShellConfig: (custom) => ({ shell: custom ?? "/bin/bash" }),
+        getShellPath: () => shellSetting,
+        env: { SHELL: "/bin/zsh" },
+      });
+    },
+  });
+  const baseMsg = { role: "user", content: "hi", timestamp: 1 };
+  for (const reason of ["startup", "resume", "new"]) {
+    g.sessionStart(reason, work);
+    const out = g.injectShellContext({ messages: [baseMsg] });
+    assert.equal(out.messages.length, 2, reason);
+    assert.equal(out.messages[1].customType, "b-agentic-shell-context");
+    assert.equal(
+      out.messages[1].content,
+      "b-agentic shell context: Pi Bash tool shell: /bin/bash (SHELL differs: /bin/zsh).",
+    );
+    assert.equal(
+      g.injectShellContext({ messages: [baseMsg] }),
+      undefined,
+      `${reason} one-shot`,
+    );
+  }
+  for (const reason of ["reload", "fork"]) {
+    g.sessionStart(reason, work);
+    assert.equal(
+      g.injectShellContext({ messages: [baseMsg] }),
+      undefined,
+      reason,
+    );
+  }
+  // Same-run compaction retry: compacted without before_agent_start still delivers via context.
+  shellSetting = "/opt/bin/bash";
+  g.compacted(project);
+  const runQueued = g.takeContext();
+  assert.ok(
+    runQueued.content.includes("b-agentic run context"),
+    "run context untouched",
+  );
+  assert.ok(
+    !runQueued.content.includes("shell context"),
+    "shell context stays separate",
+  );
+  const afterCompact = g.injectShellContext({ messages: [baseMsg] });
+  assert.equal(
+    afterCompact.messages[1].content,
+    "b-agentic shell context: Pi Bash tool shell: /opt/bin/bash (SHELL differs: /bin/zsh).",
+  );
+  assert.equal(g.injectShellContext({ messages: [baseMsg] }), undefined);
+
+  // Stale pending shell notice is cleared when an eligible refresh resolves empty or throws, while run/spec context stays intact.
+  shellSetting = undefined;
+  g.sessionStart("resume", project);
+  forceEmpty = true;
+  g.compacted(project);
+  assert.ok(g.takeContext().content.includes("b-agentic run context"));
+  assert.equal(g.injectShellContext({ messages: [baseMsg] }), undefined);
+
+  forceEmpty = false;
+  g.sessionStart("resume", project);
+  forceThrow = true;
+  g.sessionStart("startup", project);
+  assert.ok(g.takeContext().content.includes("b-agentic run context"));
+  assert.equal(g.injectShellContext({ messages: [baseMsg] }), undefined);
+  forceThrow = false;
+
+  // Failure isolation: broken Claude hook loader does not stop shell context; throwing shellContext does not break run/spec context.
+  const brokenHooks = await createGuard({
+    hooksDir,
+    loader: async () => {
+      throw new Error("missing hook");
+    },
+    shellContext: () =>
+      "b-agentic shell context: Pi Bash tool shell: /bin/bash.",
+  });
+  brokenHooks.sessionStart("startup", project);
+  assert.equal(brokenHooks.takeContext(), undefined);
+  assert.equal(
+    brokenHooks.injectShellContext({ messages: [] }).messages[0].content,
+    "b-agentic shell context: Pi Bash tool shell: /bin/bash.",
+  );
+
+  const throwingShell = await createGuard({
+    hooksDir,
+    shellContext: () => {
+      throw new Error("shell boom");
+    },
+  });
+  throwingShell.sessionStart("startup", project);
+  assert.ok(
+    throwingShell.takeContext().content.includes("b-agentic run context"),
+  );
+  assert.equal(throwingShell.injectShellContext({ messages: [] }), undefined);
+});
+
+test("register wires pi.getSettings().shellPath and getShellConfig into context", async () => {
+  const agentDir = join(work, "agent-shell");
+  mkdirSync(agentDir, { recursive: true });
+  const pi = {
+    handlers: {},
+    on(name, handler) {
+      this.handlers[name] = handler;
+    },
+    getSettings: () => ({ shellPath: "/custom/zsh" }),
+  };
+  await register(pi, {
+    version: "1.6.0",
+    entryPath,
+    hooksDir,
+    agentDir,
+    env: { SHELL: "/bin/bash" },
+    getShellConfig: (custom) => ({ shell: custom ?? "/bin/bash" }),
+  });
+  await pi.handlers.session_start({ reason: "startup" }, sessionCtx);
+  const res = pi.handlers.context({ messages: [] });
+  assert.equal(
+    res.messages[0].content,
+    "b-agentic shell context: Pi Bash tool shell: /custom/zsh (SHELL differs: /bin/bash).",
+  );
 });
 
 test("with both entries the guard and the permission system are required for every child", async () => {

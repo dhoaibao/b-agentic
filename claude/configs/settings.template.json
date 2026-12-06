@@ -1377,6 +1377,15 @@
             "command": "bun --no-env-file --config=/dev/null \"$HOME/.claude/b-agentic/hooks/b-helper-path.mjs\""
           }
         ]
+      },
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun --no-env-file --config=/dev/null \"$HOME/.claude/b-agentic/hooks/b-shell-context.mjs\""
+          }
+        ]
       }
     ]
   },

@@ -70,9 +70,9 @@ function streamStub(
     const calls = context.messages.filter(
       (m: any) => m.role === "assistant",
     ).length;
-    const summarizing = text((context.messages[0] as any)?.content).includes(
-      "summarization",
-    );
+    const summarizing =
+      text((context.messages[0] as any)?.content).includes("summarization") ||
+      text((context as any).systemPrompt).includes("summarization");
     const step: Step = summarizing
       ? "text"
       : steps[Math.min(calls, steps.length - 1)];
@@ -83,6 +83,7 @@ function streamStub(
           type: "model_call",
           n: calls,
           step,
+          summarizing,
           contextKeys: Object.keys(context),
           tools: (context as any).tools?.map((t: any) => t.name),
           system: (context as any).systemPrompt ?? null,

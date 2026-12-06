@@ -52,7 +52,10 @@ config home only warns to open Herdr once and re-run, and approved vendor instal
 - `extensions/b-agentic/`: the guard (`guard.mjs`) and its Pi entry point (`index.ts`). The guard reuses the Claude Code hook
   modules, so both runtimes judge secret paths, `.b-agentic` writes and shell inspection the same way. It also gates the
   user's `!` shell commands for `.b-agentic` and secret paths, refuses a `subagent` tool launch whose child session cannot
-  be gated, injects the run context, and reminds once to verify. It throws, so Pi runs nothing, when the extension API it
+  be gated, injects the run context, injects a one-shot Bash tool shell advisory on `session_start` (`startup`,
+  `resume`, `new`) and `session_compact` via `context` (using Pi's `getShellConfig` and effective
+  `pi.getSettings().shellPath`, noting a different `SHELL`, and failing open without copying Claude's `b-shell-context.mjs`),
+  and reminds once to verify. It throws, so Pi runs nothing, when the extension API it
   needs is missing. It does not enforce the main session's shell rules: the permission package does, and nothing automated
   proves that package is active, so after an upgrade confirm by hand: ask the model to run `sudo true` with its `bash`
   tool and expect a tool result that reports the permission denial, not a shell error (a `!` or RPC shell command does not

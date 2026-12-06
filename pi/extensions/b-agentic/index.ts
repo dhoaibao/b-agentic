@@ -7,10 +7,21 @@ import { VERSION, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { register } from "./guard.mjs";
 
 export default async function (pi: ExtensionAPI) {
+  const pkg = (await import("@earendil-works/pi-coding-agent")) as Record<
+    string,
+    unknown
+  >;
+  const getShellConfig =
+    typeof pkg.getShellConfig === "function"
+      ? (pkg.getShellConfig as (customShellPath?: string) => {
+          shell?: string;
+        })
+      : undefined;
   await register(pi, {
     version: VERSION,
     entryPath: fileURLToPath(import.meta.url),
     hooksDir: new URL("../../b-agentic/hooks/", import.meta.url).href,
     binDir: fileURLToPath(new URL("../../b-agentic/bin", import.meta.url)),
+    getShellConfig,
   });
 }

@@ -148,6 +148,71 @@ run_pi no-context '["text"]' go
 ! grep -Fq 'b-agentic run context' "$work/no-context.log" || fail "a project without a run must get no run context"
 echo "pi guard probe passed: startup context"
 
+# --- shell context at startup, settings shellPath, and post-compaction ----------
+SHELL=/bin/zsh run_pi shell-startup '["text"]' go
+[ "$(calls shell-startup)" = 1 ] || fail "shell advisory must not start an extra turn (calls=$(calls shell-startup))"
+grep -Fq 'b-agentic shell context: Pi Bash tool shell: ' "$work/shell-startup.log" || fail "the shell context never reached the model on startup"
+grep -Fq '(SHELL differs: /bin/zsh).' "$work/shell-startup.log" || fail "startup shell context must note differing SHELL"
+
+# Effective shellPath from settings.json overrides default bash (including file:// URLs, without trimming literal whitespace).
+cp "$home/settings.json" "$work/settings.orig.json"
+sh_bin=$(command -v sh)
+jq --arg s "file://$sh_bin" '.shellPath = $s' "$work/settings.orig.json" >"$home/settings.json"
+SHELL=/bin/zsh run_pi shell-custom '["text"]' go
+[ "$(calls shell-custom)" = 1 ] || fail "custom shell advisory must not start an extra turn (calls=$(calls shell-custom))"
+grep -Fq "b-agentic shell context: Pi Bash tool shell: $sh_bin (SHELL differs: /bin/zsh)." "$work/shell-custom.log" \
+  || fail "custom file:// shellPath did not reach the model: $(cat "$work/shell-custom.log")"
+jq --arg s "$sh_bin " '.shellPath = $s' "$work/settings.orig.json" >"$home/settings.json"
+SHELL=/bin/zsh run_pi shell-space '["text"]' go
+mv "$work/settings.orig.json" "$home/settings.json"
+[ "$(calls shell-space)" = 1 ] || fail "invalid whitespace shellPath must not start an extra turn (calls=$(calls shell-space))"
+! grep -Fq 'b-agentic shell context' "$work/shell-space.log" \
+  || fail "trailing whitespace in shellPath must fail open without an advisory: $(cat "$work/shell-space.log")"
+
+# Compaction in RPC mode delivers a fresh shell advisory on the next request without an extra turn.
+cp "$home/settings.json" "$work/settings.orig.json"
+jq '.compaction.keepRecentTokens = 1' "$work/settings.orig.json" >"$home/settings.json"
+compact_rpc="$work/compact-rpc.jsonl"
+compact_log="$work/compact-rpc.log"
+: >"$compact_rpc"
+: >"$compact_log"
+compact_settled() {
+  jq -Rr 'fromjson? | select(.type == "agent_settled") | .type' "$compact_rpc" | wc -l | tr -d ' '
+}
+compact_done() {
+  jq -Re 'select(fromjson? | (.type == "response" and .id == "3"))' "$compact_rpc" >/dev/null 2>&1
+}
+(cd "$work/cwd" && {
+  printf '%s\n' '{"id":"1","type":"prompt","message":"first"}'
+  deadline=$((SECONDS + 45))
+  until [ "$(compact_settled)" -ge 1 ] || [ "$SECONDS" -ge "$deadline" ]; do sleep 0.2; done
+  printf '%s\n' '{"id":"2","type":"prompt","message":"middle"}'
+  deadline=$((SECONDS + 45))
+  until [ "$(compact_settled)" -ge 2 ] || [ "$SECONDS" -ge "$deadline" ]; do sleep 0.2; done
+  printf '%s\n' '{"id":"3","type":"compact"}'
+  deadline=$((SECONDS + 45))
+  until compact_done || [ "$SECONDS" -ge "$deadline" ]; do sleep 0.2; done
+  printf '%s\n' '{"id":"4","type":"prompt","message":"after"}'
+  deadline=$((SECONDS + 45))
+  until [ "$(compact_settled)" -ge 3 ] || [ "$SECONDS" -ge "$deadline" ]; do sleep 0.2; done
+} \
+  | SHELL=/bin/zsh PI_PROBE_STEPS='["text"]' PI_PROBE_LOG="$compact_log" timeout 60 pi \
+    -e "$root/tests/pi/stub-provider.ts" --model probe/probe-1 --tools "*" --mode rpc --no-session \
+    >"$compact_rpc" 2>"$work/compact-rpc.err") || {
+  mv "$work/settings.orig.json" "$home/settings.json"
+  fail "compact rpc failed: $(head -c 400 "$work/compact-rpc.err")"
+}
+mv "$work/settings.orig.json" "$home/settings.json"
+jq -e 'select(.type == "response" and .id == "3" and .success == true)' "$compact_rpc" >/dev/null \
+  || fail "rpc compact did not succeed: $(cat "$compact_rpc")"
+agent_calls=$(jq -rs 'map(select(.type == "model_call" and (.summarizing | not))) | length' "$compact_log")
+[ "$agent_calls" = 3 ] || fail "compaction must not start an extra agent turn (agent_calls=$agent_calls)"
+shell_calls=$(jq -rs 'map(select(.type == "model_call" and (.summarizing | not) and (.messages | map(.text) | join("\n") | contains("b-agentic shell context: Pi Bash tool shell:")))) | length' "$compact_log")
+[ "$shell_calls" = 2 ] || fail "only startup and post-compaction model calls should carry the one-shot shell advisory (shell_calls=$shell_calls): $(cat "$compact_log")"
+jq -rs -e 'map(select(.type == "model_call" and (.summarizing | not))) | .[2].messages | map(.text) | join("\n") | contains("b-agentic shell context: Pi Bash tool shell:")' "$compact_log" >/dev/null \
+  || fail "the post-compaction model call did not carry the shell advisory: $(cat "$compact_log")"
+echo "pi guard probe passed: shell context"
+
 # --- Alexandria argument, headless ----------------------------------------------
 run_pi alexandria '[{"name":"mcp__firecrawl__firecrawl_scrape","arguments":{"url":"https://example.test","alexandria":{"q":1}}},{"name":"mcp__firecrawl__firecrawl_scrape","arguments":{"url":"https://example.test"}},"text"]' go
 [ "$(result alexandria mcp__firecrawl__firecrawl_scrape 0 .isError)" = true ] || fail "an alexandria argument must be refused without a prompt"

@@ -54,6 +54,79 @@ export const HOOK_FILES = {
 // Used only when the Alexandria hook cannot load, so the call is still refused.
 const ALEXANDRIA_TOOL = "mcp__firecrawl__firecrawl_scrape";
 const RUN_CONTEXT_REASONS = new Set(["startup", "resume", "new"]);
+const MAX_DISPLAY = 256;
+
+const isSafeDisplay = (value) => {
+  if (
+    typeof value !== "string" ||
+    value.length === 0 ||
+    value.length > MAX_DISPLAY
+  ) {
+    return false;
+  }
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (
+      code <= 0x1f ||
+      (code >= 0x7f && code <= 0x9f) ||
+      code === 0x2028 ||
+      code === 0x2029
+    ) {
+      return false;
+    }
+  }
+  return true;
+};
+
+// Matches Pi's SettingsManager.getShellPath() -> normalizePath(shellPath):
+// expands `~` and `file://` URLs without trimming whitespace or stripping `@`.
+function normalizeShellPath(value, homeDir = homedir()) {
+  if (value === "~") return homeDir;
+  if (value.startsWith("~/")) return join(homeDir, value.slice(2));
+  if (value.startsWith("file://")) return fileURLToPath(value);
+  return value;
+}
+
+/**
+ * @param {{
+ *   getShellConfig?: (customShellPath?: string) => { shell?: string },
+ *   getShellPath?: () => unknown,
+ *   env?: NodeJS.ProcessEnv,
+ *   homeDir?: string,
+ * }} [options]
+ */
+export function buildShellContext({
+  getShellConfig,
+  getShellPath,
+  env = process.env,
+  homeDir,
+} = {}) {
+  if (typeof getShellConfig !== "function") return "";
+  try {
+    let customShellPath;
+    const rawCustom = getShellPath?.();
+    if (rawCustom !== undefined && rawCustom !== null) {
+      if (typeof rawCustom !== "string") return "";
+      if (rawCustom !== "") {
+        if (!isSafeDisplay(rawCustom)) return "";
+        const normalized = normalizeShellPath(rawCustom, homeDir);
+        if (!isSafeDisplay(normalized)) return "";
+        customShellPath = normalized;
+      }
+    }
+    const config = getShellConfig(customShellPath);
+    const shell = typeof config?.shell === "string" ? config.shell : "";
+    if (!isSafeDisplay(shell)) return "";
+    const rawEnvShell = typeof env?.SHELL === "string" ? env.SHELL : "";
+    const note =
+      isSafeDisplay(rawEnvShell) && rawEnvShell !== shell
+        ? ` (SHELL differs: ${rawEnvShell})`
+        : "";
+    return `b-agentic shell context: Pi Bash tool shell: ${shell}${note}.`;
+  } catch {
+    return "";
+  }
+}
 
 const toBase = (hooksDir) => {
   const href =
@@ -219,6 +292,7 @@ export async function createGuard({
   childEntries = [],
   listFiles = listSearchFiles,
   rgCommand = "rg",
+  shellContext = () => "",
 }) {
   let hooks = null;
   let loadError = "";
@@ -232,6 +306,7 @@ export async function createGuard({
   let dirty = false;
   let reminded = false;
   let pending = [];
+  let pendingShell = "";
   // Closed until registration succeeds: no subagent runs ungated.
   let childGateError = "child gating is not registered yet";
 
@@ -453,6 +528,8 @@ export async function createGuard({
 
     // The Claude SessionStart hooks, mapped to Pi's session events: run context on
     // startup, resume, and new session; spec and run context after compaction.
+    // Shell context is kept separate so it reaches same-run compaction retries
+    // through `context` and does not depend on the Claude hook loader.
     sessionStart(reason, cwd) {
       advisory(() => {
         if (hooks === null || !RUN_CONTEXT_REASONS.has(reason)) return;
@@ -460,6 +537,12 @@ export async function createGuard({
           hooks.runContext.activeRun(cwd),
         );
         if (text) pending.push(text);
+      });
+      if (!RUN_CONTEXT_REASONS.has(reason)) return;
+      pendingShell = "";
+      advisory(() => {
+        const text = shellContext();
+        if (text) pendingShell = text;
       });
     },
 
@@ -474,6 +557,11 @@ export async function createGuard({
         );
         for (const text of [spec, run]) if (text) pending.push(text);
       });
+      pendingShell = "";
+      advisory(() => {
+        const text = shellContext();
+        if (text) pendingShell = text;
+      });
     },
 
     // The message for the next run, or undefined when nothing is waiting.
@@ -482,6 +570,29 @@ export async function createGuard({
       const content = pending.join("\n");
       pending = [];
       return { customType: "b-agentic-context", content, display: false };
+    },
+
+    // Delivers the one-shot shell advisory to the next model call, including
+    // same-run compaction retries that do not re-fire `before_agent_start`.
+    injectShellContext(event) {
+      return advisory(() => {
+        if (!pendingShell) return undefined;
+        const content = pendingShell;
+        pendingShell = "";
+        const messages = Array.isArray(event?.messages) ? event.messages : [];
+        return {
+          messages: [
+            ...messages,
+            {
+              role: "custom",
+              customType: "b-agentic-shell-context",
+              content,
+              display: false,
+              timestamp: Date.now(),
+            },
+          ],
+        };
+      });
     },
   };
 }
@@ -530,6 +641,7 @@ export function prependHelperPath(env, dir) {
  *   env?: NodeJS.ProcessEnv,
  *   agentDir?: string,
  *   importModule?: (path: string) => Promise<any>,
+ *   getShellConfig?: (customShellPath?: string) => { shell?: string },
  * }} options
  */
 export async function register(
@@ -543,6 +655,7 @@ export async function register(
     agentDir = process.env.PI_CODING_AGENT_DIR ??
       join(homedir(), ".pi", "agent"),
     importModule = (path) => import(pathToFileURL(path).href),
+    getShellConfig,
   },
 ) {
   if (!atLeast(version)) {
@@ -575,6 +688,15 @@ export async function register(
     hooksDir,
     childEntries: [subagents, permission],
     rgCommand: existsSync(bundledRg) ? bundledRg : "rg",
+    shellContext: () =>
+      buildShellContext({
+        getShellConfig,
+        getShellPath: () =>
+          typeof pi.getSettings === "function"
+            ? pi.getSettings()?.shellPath
+            : undefined,
+        env,
+      }),
   });
 
   pi.on("tool_call", (event, ctx) => guard.toolCall(event, ctx));
@@ -593,6 +715,7 @@ export async function register(
     const content = guard.takeContext();
     return content ? { message: content } : undefined;
   });
+  pi.on("context", (event) => guard.injectShellContext(event));
 
   // Specialist children load only the extensions they list. Registering this
   // guard and the permission system as required child extensions applies both

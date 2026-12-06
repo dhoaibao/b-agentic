@@ -120,6 +120,7 @@ expect_ok "fresh install"
 [ "$(files_under "$agent")" = "$(cat "$expected")" ] || fail "the installed files differ from the expected list: $(diff <(files_under "$agent") "$expected" | head)"
 [ -z "$(find "$home" -mindepth 1 -maxdepth 1 -not -name .pi)" ] || fail "an install wrote outside ~/.pi: $(ls -A "$home")"
 [ ! -e "$home/.claude" ] && [ ! -e "$home/.claude.json" ] || fail "a Pi install touched the Claude Code files"
+[ ! -e "$agent/b-agentic/hooks/b-shell-context.mjs" ] || fail "Pi must not copy the Claude-only b-shell-context.mjs hook"
 # shellcheck disable=SC2016 # The printed line holds the variables as written.
 pi_path_line='export PATH="$PATH:$HOME/.pi/agent/b-agentic/bin"'
 [ "$(grep -c 'export PATH=' <<<"$out")" = 1 ] || fail "the next steps must give one helper PATH line: $out"

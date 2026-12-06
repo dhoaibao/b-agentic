@@ -16,6 +16,7 @@ SETTINGS_HOOKS = (
     "b-spec-context.mjs",
     "b-run-context.mjs",
     "b-helper-path.mjs",
+    "b-shell-context.mjs",
 )
 # The short wrappers skills and the kernel name (ADR-028), each with the exact line that runs its target. The bun
 # ones carry the hardening flags of ADR-018; the installer swaps the bare bun for the absolute path it found.
