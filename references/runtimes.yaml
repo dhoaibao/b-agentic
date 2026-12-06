@@ -30,13 +30,13 @@
       "agent_models": [],
       "agents": {
         "b-planner": {"model": "openai/gpt-6.2-sol", "thinking": "high"},
-        "b-researcher": {"model": "openai/gpt-6.1-terra", "thinking": "medium"},
+        "b-researcher": {"model": "hdwebsoft/deepseek-v4.1-flash", "thinking": "high"},
         "b-debugger": {"model": "openai/gpt-6.2-sol", "thinking": "high"},
         "b-auditor": {"model": "openai/gpt-6.2-sol", "thinking": "high"},
         "b-reviewer": {"model": "openai/gpt-6.2-sol", "thinking": "high"}
       },
       "workers": {
-        "b-worker": {"model": "openai/gpt-6.1-terra", "thinking": "medium"}
+        "b-worker": {"model": "hdwebsoft/deepseek-v4.1-flash", "thinking": "high"}
       },
       "editing_tools": ["edit", "write"],
       "read_only_tools": ["read", "grep", "find", "ls", "bash"],
