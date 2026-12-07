@@ -56,7 +56,7 @@ Write it from evidence and do not show it in the chat.
    - `## Risks & follow-up` only when evidence supports risks or follow-up, otherwise omit the section: bullets led by a bold `High`, `Medium`, or `Low` severity word, each with its next action.
    - `## Breaking changes` only when the commits establish a breaking change, otherwise omit the section.
    - `## Related` with `Closes #N` only when a commit message names the issue, otherwise omit the section.
-4. Keep workflow-internal terms (reviewer agent names, criterion or finding IDs such as `AC-1` or `R1-1`) out of the title and description. Use no icon or emoji anywhere in the title or description; headings, group labels, table results, and severity markers are plain text. End the description with exactly the attribution lines that the runtime or harness instructions ask for on a PR description, verbatim; add none when they ask for none or attribution is disabled, and never invent one.
+4. Keep workflow-internal terms (reviewer agent names, criterion or finding IDs such as `AC-1` or `R1-1`) out of the title and description. Use no icon or emoji anywhere in the title or authored description (headings, group labels, table results, and severity markers are plain text); only verbatim attribution lines requested by the runtime or harness instructions may include one. End the description with exactly the attribution lines that the runtime or harness instructions ask for on a PR description, verbatim; add none when they ask for none or attribution is disabled, and never invent one.
 
 ### Ship
 
