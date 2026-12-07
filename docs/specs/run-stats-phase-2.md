@@ -195,6 +195,23 @@ Repository registry ([ADR-037](../decisions/ADR-037-run-stats-repo-registry.md))
 - `claude/configs/README.md` does not mention `--repo`. A search on 2026-11-27
   found only `--repos` there.
 
+Workflow friction seen in run state, 2026-11-27 to 2026-12-07 (about 73
+finished runs in 4 repositories):
+
+- Six blocks in five runs needed one path outside the approved scope, each
+  followed by clarify and a new approval: two tests of a changed file, two tests
+  that already failed before the change, and two source files. The `b-plan`
+  scope guidance on tests addresses the first two. Deferred: a test-only in-run
+  scope amendment (a literal path matching a fixed test-pattern list, with the
+  user's recorded answer, kept in state beside the spec scope, a few per run).
+  It would cut the two already-failing cases to one question each, at the cost
+  of a second source for an approval boundary and a new ADR. Revisit if
+  test-only scope blocks still come about twice per 70 runs.
+- `record review` refuses a re-review's `READY WITH FOLLOW-UPS` when the round
+  has no new finding, though an earlier deferred one is still open. It happened
+  on 2026-11-27 and 2026-12-07; both times a labelled carry-over entry was
+  written.
+
 ## Acceptance criteria
 
 Draft criteria for part A only. Parts B and C have none until they are clarified.
