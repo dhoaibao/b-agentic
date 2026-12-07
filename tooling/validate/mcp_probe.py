@@ -70,6 +70,10 @@ class Limits:
     max_bytes: int = MAX_BYTES
 
 
+DEFAULT_LIMITS = Limits()
+TEST_LIMITS = Limits(request=10, server=20, grace=0.3)
+
+
 class BadInput(Exception):
     """A repository input is missing or malformed; the message names the input only."""
 
@@ -656,7 +660,7 @@ def run_probe(
     agents_path: Path,
     environ: Mapping[str, str],
     out: TextIO,
-    limits: Limits = Limits(),
+    limits: Limits = DEFAULT_LIMITS,
 ) -> int:
     try:
         servers = load_template(template_path)
@@ -970,7 +974,7 @@ class Fixture:
         self,
         servers: dict,
         policy: dict,
-        limits: Limits = Limits(request=10, server=20, grace=0.3),
+        limits: Limits = TEST_LIMITS,
         oauth: str = "",
     ) -> tuple[int, str]:
         paths = [self.folder / name for name in ("template.json", "policy.json", "capabilities.json")]
@@ -1113,7 +1117,7 @@ def test_interrupt(fixture: Fixture) -> None:
 
 
 def test_http(fixture: Fixture, web: FixtureServer, other: FixtureServer) -> None:
-    def probe(mode: str, limits: Limits = Limits(request=10, server=20, grace=0.3)) -> tuple[int, str, list]:
+    def probe(mode: str, limits: Limits = TEST_LIMITS) -> tuple[int, str, list]:
         web.requests.clear()
         entry = {"type": "http", "url": f"{web.url}/{mode}", "headers": {"X-Alpha": "${ALPHA_KEY}"}}
         code, output = fixture.run({"web": entry}, {"web": {"one": "read-only", "two": "read-only"}}, limits)
