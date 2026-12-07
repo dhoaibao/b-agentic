@@ -737,11 +737,13 @@ grep -Fq -- '- S-1 [recorded]: Add the --json flag' <<<"$out" || fail "a recorde
 grep -Fq -- '- S-2 [open]: Cover it with a test' <<<"$out" || fail "the next step must stay open: $out"
 ok "$repo" handoff verify
 grep -Fq -- '- `pytest tests/test_export.py`: not recorded' <<<"$out" || fail "a plan check without a result must be named: $out"
-jq '.candidate.checks = [{cmd: "pytest tests/test_export.py", exit: 1}] | .attempts.verify = 1' "$state_file" >"$tmp" && cp "$tmp" "$state_file"
+grep -Fq 'Checks that could not run (exit 126/127): 0' <<<"$out" || fail "a state without the counter must print 0: $out"
+jq '.candidate.checks = [{cmd: "pytest tests/test_export.py", exit: 1}] | .attempts.verify = 1 | .attempts.verify_not_run = 2' "$state_file" >"$tmp" && cp "$tmp" "$state_file"
 ok "$repo" handoff verify
 grep -Fq -- '- `pytest tests/test_export.py`: exit 1' <<<"$out" || fail "the latest result of a plan check must be printed: $out"
 grep -Fq 'Failed verify attempts: 1' <<<"$out" || fail "the verify attempts must be printed: $out"
-jq '.candidate.checks = [] | .attempts.verify = 0 | .steps = {}' "$state_file" >"$tmp" && cp "$tmp" "$state_file"
+grep -Fq 'Checks that could not run (exit 126/127): 2' <<<"$out" || fail "the checks that could not run must be printed: $out"
+jq '.candidate.checks = [] | .attempts.verify = 0 | .attempts.verify_not_run = 0 | .steps = {}' "$state_file" >"$tmp" && cp "$tmp" "$state_file"
 setphase "$repo" fix
 ok "$repo" write followups < <(example followups | jq -c '.items += [{id: "R2-1", source: "review", summary: "Flag is undocumented", disposition: "open", kind: "blocker", blocker_class: "violated acceptance", escaped_from: "implement"}]')
 ok "$repo" handoff fix

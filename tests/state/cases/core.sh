@@ -283,6 +283,44 @@ ok "$repo3" s1 unblock verify --reason "user accepted the flaky test"
 [ "$(jq -c '.history[-1] | [.op, .from, .to, .detail.reason]' "$(sfile "$repo3")")" \
   = '["unblock","blocked","verify","user accepted the flaky test"]' ] || fail "the unblock reason must be kept in history"
 
+# --- a check that could not run (exit 126/127) has its own bound --------------
+repo3n="$work/repo3n"
+make_repo "$repo3n"
+ok "$repo3n" s1 init notrun
+write_artifacts "$repo3n" 1
+ok "$repo3n" s1 approve --commit yes --branch-target current
+ok "$repo3n" s1 advance implement
+printf 'n\n' >"$repo3n/a.txt"
+apply_steps "$repo3n"
+ok "$repo3n" s1 advance verify
+ok "$repo3n" s1 record check --cmd "make test" --exit 127
+[ "$(jq -c '[.phase, .attempts.verify, .attempts.verify_not_run, .candidate.checks]' "$(sfile "$repo3n")")" \
+  = '["verify",0,1,[{"cmd":"make test","exit":127}]]' ] || fail "exit 127 must be recorded and counted apart from failed checks"
+[ "$(jq -c '[.attempts, .not_run]' <<<"$out")" = '[0,1]' ] || fail "record check must report both counters: $out"
+ok "$repo3n" s1 check
+grep -Fq 'make test' <<<"$(jq -r '.next | join("\n")' <<<"$out")" || fail "a check that could not run must still be owed: $out"
+refused "$repo3n" s1 record review --low-risk "docs-only"
+refused "$repo3n" s1 advance review --trigger "workflow policy"
+ok "$repo3n" s1 record check --cmd "make test" --exit 1
+ok "$repo3n" s1 record check --cmd "make test" --exit 126
+[ "$(jq -c '[.phase, .attempts.verify, .attempts.verify_not_run]' "$(sfile "$repo3n")")" = '["verify",1,2]' ] \
+  || fail "exit 1 and exit 126 must count apart"
+ok "$repo3n" s1 record check --cmd "make test" --exit 127
+[ "$(jq -c '[.phase, .blocked.reason, .blocked.needs, .attempts.verify]' "$(sfile "$repo3n")")" \
+  = '["blocked","3 checks could not run (exit 126/127)","user decision",1]' ] || fail "the third check that could not run must block"
+[ "$(jq -c '.history[-1] | [.op, .from, .to, .detail.cmd, .detail.exit, .detail.reason]' "$(sfile "$repo3n")")" \
+  = '["record check","verify","blocked","make test",127,"3 checks could not run (exit 126/127)"]' ] \
+  || fail "the blocking check that could not run must be recorded with its reason"
+ok "$repo3n" s1 unblock verify --reason "user fixed the command"
+[ "$(jq -c '[.attempts.verify, .attempts.verify_not_run]' "$(sfile "$repo3n")")" = '[0,0]' ] \
+  || fail "unblock verify must reset both verify counters"
+# A state written before the counter existed loads with it at 0; a wrong type is invalid.
+jq 'del(.attempts.verify_not_run)' "$(sfile "$repo3n")" >"$tmp" && cp "$tmp" "$(sfile "$repo3n")"
+ok "$repo3n" s1 show
+[ "$(jq -r .attempts.verify_not_run <<<"$out")" = 0 ] || fail "a state without verify_not_run must load as 0: $out"
+jq '.attempts.verify_not_run = "1"' "$(sfile "$repo3n")" >"$tmp" && cp "$tmp" "$(sfile "$repo3n")"
+invalid "$repo3n" s1 show
+
 # --- invalid state and unsafe folders fail closed -----------------------------
 repo4="$work/repo4"
 make_repo "$repo4"

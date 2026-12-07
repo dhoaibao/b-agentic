@@ -250,7 +250,13 @@ function validate(state) {
   ]) {
     if (!isObj(state[key])) fail(key);
   }
-  for (const key of ["verify", "review_needs_fixes", "qa_fail", "step"]) {
+  for (const key of [
+    "verify",
+    "verify_not_run",
+    "review_needs_fixes",
+    "qa_fail",
+    "step",
+  ]) {
     if (!isInt(state.attempts[key])) fail(`attempts.${key}`);
   }
   const base = state.step_base;
@@ -497,8 +503,11 @@ export function loadState(dir) {
     // Nor a step base: its steps are recorded unchecked, as they were, until
     // the run enters implement again.
     state.step_base ??= null;
-    if (state.attempts && typeof state.attempts === "object")
+    if (state.attempts && typeof state.attempts === "object") {
       state.attempts.step ??= 0;
+      // Nor a count of checks that could not run: they were counted as failed.
+      state.attempts.verify_not_run ??= 0;
+    }
     // Before run sizes every run was a full run that started on a clean tree.
     state.size ??= "full";
     if (state.baseline && typeof state.baseline === "object")
@@ -591,7 +600,13 @@ export function freshState(runId, root, baseline) {
       push_pr: false,
     },
     phase: "clarify",
-    attempts: { verify: 0, review_needs_fixes: 0, qa_fail: 0, step: 0 },
+    attempts: {
+      verify: 0,
+      verify_not_run: 0,
+      review_needs_fixes: 0,
+      qa_fail: 0,
+      step: 0,
+    },
     candidate: { fingerprint: "", include_ignored: [], checks: [] },
     review: {
       required: true,

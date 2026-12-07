@@ -403,8 +403,10 @@ export async function cmdAdvance(root, dir, state, args) {
   }
   // Entering verify starts a new evidence round for a new candidate.
   if (target === "verify") voidEvidence(state);
-  if (["review", "qa"].includes(target) && state.phase === "verify")
+  if (["review", "qa"].includes(target) && state.phase === "verify") {
     state.attempts.verify = 0;
+    state.attempts.verify_not_run = 0;
+  }
   state.phase = target;
   // The helpers that finish a run can differ from the ones that started it (ADR-036).
   if (target === "done") {
@@ -613,7 +615,13 @@ export async function cmdUnblock(root, dir, state, args) {
     ...state.commits.filter((sha) => !state.prior_commits.includes(sha)),
   );
   state.commits = [];
-  state.attempts = { verify: 0, review_needs_fixes: 0, qa_fail: 0, step: 0 };
+  state.attempts = {
+    verify: 0,
+    verify_not_run: 0,
+    review_needs_fixes: 0,
+    qa_fail: 0,
+    step: 0,
+  };
   state.blocked = { reason: "", needs: "", from: "" };
   state.phase = target;
   // The steps start again from the tree as it is now; only implement has steps.

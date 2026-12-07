@@ -1415,6 +1415,7 @@ def _packet_verify(root: Path, state: dict, data: dict) -> list[str]:
     out = [
         f"Candidate fingerprint: {candidate.get('fingerprint') or 'not recorded'}",
         f"Failed verify attempts: {int((state.get('attempts') or {}).get('verify', 0))}",
+        f"Checks that could not run (exit 126/127): {int((state.get('attempts') or {}).get('verify_not_run', 0))}",
         "",
         "## Plan checks",
     ]

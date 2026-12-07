@@ -80,9 +80,13 @@ printf 'r\n' >"$repo12/r.txt"
 apply_steps "$repo12"
 ok "$repo12" s1 advance verify
 ok "$repo12" s1 record check --cmd "make test" --exit 1
+ok "$repo12" s1 record check --cmd "make test" --exit 127
 ok "$repo12" s1 record check --cmd "make test" --exit 0
+[ "$(jq -c '[.attempts.verify, .attempts.verify_not_run]' "$(sfile "$repo12")")" = '[1,1]' ] \
+  || fail "a passing retry keeps both verify counters"
 ok "$repo12" s1 advance review --trigger "workflow policy"
 [ "$(jq -r .attempts.verify "$(sfile "$repo12")")" = 0 ] || fail "entering review resets the verify attempts"
+[ "$(jq -r .attempts.verify_not_run "$(sfile "$repo12")")" = 0 ] || fail "entering review resets the checks that could not run"
 
 # --- history is bounded, shown in part, and limited to the allowed facts --------------
 started_before=$(jq -r .started_at "$(sfile "$repo12")")

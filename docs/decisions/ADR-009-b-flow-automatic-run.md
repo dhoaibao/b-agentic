@@ -90,7 +90,9 @@ otherwise approved, unattended run.
 - **Bounds.** The run stops and asks after 3 failed verify checks (one verify round
   with three failing checks counts, and so does a check whose candidate changed while
   it ran, [ADR-013](ADR-013-concurrent-plan-checks.md); the count resets when the
-  candidate reaches review or QA), 3 consecutive
+  candidate reaches review or QA), 3 recorded checks that could not run (exit 126 or
+  127, a quoting slip or a missing command; counted apart from failed checks, still
+  not passing, and reset with them), 3 consecutive
   `NEEDS FIXES` rounds, or 3 consecutive QA FAIL rounds (all persisted), on any path
   outside the approved scope, on a finding that would change approved behavior or
   `AC-n`, on an `AC-n` without evidence, on a protected file, and on any destructive,

@@ -47,6 +47,9 @@ import {
 } from "./b-state-git.mjs";
 import { saveState } from "./b-state-store.mjs";
 
+// Shell exit codes for a command that could not run: found but not executable, or not found.
+const NOT_RUN_EXITS = [126, 127];
+
 // `capture` is how a step's tree is captured; the probes replace it to change
 // the repository at exactly that point.
 export async function cmdRecord(
@@ -141,14 +144,29 @@ export async function cmdRecord(
       (check) => check.cmd !== cmd,
     );
     state.candidate.checks.push({ cmd, exit });
-    if (exit !== 0) {
+    if (NOT_RUN_EXITS.includes(exit)) {
+      // The shell could not run the command (a quoting slip, a missing binary), so
+      // it says nothing about the candidate: bounded apart from failed checks.
+      state.attempts.verify_not_run += 1;
+      if (state.attempts.verify_not_run >= MAX_ROUNDS) {
+        block(
+          state,
+          `${MAX_ROUNDS} checks could not run (exit 126/127)`,
+          "user decision",
+        );
+      }
+    } else if (exit !== 0) {
       state.attempts.verify += 1;
       if (state.attempts.verify >= MAX_ROUNDS) {
         block(state, `${MAX_ROUNDS} failed verify attempts`, "user decision");
       }
     }
     saveState(dir, state, "record check", { cmd, exit, fingerprint });
-    return { phase: state.phase, attempts: state.attempts.verify };
+    return {
+      phase: state.phase,
+      attempts: state.attempts.verify,
+      not_run: state.attempts.verify_not_run,
+    };
   }
   if (kind === "review") {
     const fingerprint = await currentFingerprint(state);
