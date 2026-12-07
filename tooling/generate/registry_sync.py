@@ -33,6 +33,7 @@ SETTINGS_TEMPLATE_PATH = CLAUDE_CONFIGS_DIR / "settings.template.json"
 SNAPSHOT_CLI_PATH = CLAUDE_DIR / "bin" / "b-candidate-snapshot.mjs"
 PROTECTED_RULES_PATH = CLAUDE_DIR / "bin" / "b-protected.mjs"
 RUN_CLI_PATH = CLAUDE_DIR / "bin" / "b_run_lib.py"
+CODEGRAPH_WORKER_PATH = CLAUDE_DIR / "bin" / "b_codegraph_worker.py"
 STATE_CORE_PATH = CLAUDE_DIR / "bin" / "b-state-core.mjs"
 ARTIFACTS_PATH = ROOT / "references" / "artifacts.yaml"
 ARTIFACT_KINDS = ("spec", "plan", "qa", "followups")
@@ -59,7 +60,6 @@ KERNEL_ROUTING_END = "<!-- generated:kernel-routing:end -->"
 KERNEL_DELEGATION_START = "<!-- generated:delegation:start -->"
 KERNEL_DELEGATION_END = "<!-- generated:delegation:end -->"
 
-STATE_CORE_PATH = CLAUDE_DIR / "bin" / "b-state-core.mjs"
 # What a skill is to a b-flow run: it completes a run phase, supplies evidence to one, stays outside
 # every run, or sequences the run itself.
 CONTRACT_ROLES = {"phase", "provider", "utility", "orchestrator"}
@@ -719,6 +719,17 @@ def validate_snapshot_cli() -> list[str]:
     policy_rules = [(pattern, action) for pattern, action in PATH_RULES.items() if pattern != "*"]
     if rules != policy_rules:
         errors.append(f"{rules_label}: PROTECTED_RULES must match the generated path rules")
+    # The detached codegraph sync skips a worktree holding a protected path; a stale copy would let it index one.
+    worker_label = CODEGRAPH_WORKER_PATH.relative_to(ROOT)
+    if not CODEGRAPH_WORKER_PATH.is_file():
+        return [*errors, f"{worker_label}: missing codegraph worker"]
+    worker_block = re.search(r"^_PROTECTED_RULES = \((.*?)\n\)$", CODEGRAPH_WORKER_PATH.read_text(), re.S | re.M)
+    worker_rules = [
+        (pattern, "allow" if allow == "True" else "deny")
+        for pattern, allow in re.findall(r'\("([^"]+)", (True|False)\)', worker_block.group(1) if worker_block else "")
+    ]
+    if worker_rules != policy_rules:
+        errors.append(f"{worker_label}: _PROTECTED_RULES must match the generated path rules")
     return errors
 
 

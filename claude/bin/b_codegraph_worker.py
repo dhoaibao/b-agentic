@@ -43,7 +43,8 @@ SQLITE_HEADER_SIZE = 100
 INDEX_DB = "codegraph.db"
 
 # Matches claude/bin/b-protected.mjs: last matching rule wins, case-insensitive,
-# `*` spans `/` and `?` matches one character.
+# `*` spans `/` and `?` matches one character. registry_sync.py keeps it in step
+# with the generated path rules.
 _PROTECTED_RULES = (
     ("*.env", False),
     ("*.env.*", False),
