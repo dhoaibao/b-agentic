@@ -80,7 +80,7 @@ const USAGE = [
   "                                      ends a run that has no commit consent",
   "  unblock <phase> --reason R          leave `blocked` for clarify|implement|fix|verify",
   "  unblock continue --reason R         return a time-stopped run to its phase, keeping",
-  "                                      its evidence and counters; 45 counted minutes",
+  "                                      its evidence and counters; 90 counted minutes",
   "                                      after approval (not clarify or blocked time),",
   "                                      check, advance or record stops the run",
   "  record check --cmd C --exit N [--include-ignored P]...",

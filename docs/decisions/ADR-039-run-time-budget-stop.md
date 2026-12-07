@@ -16,6 +16,12 @@ clarify and blocked had a median of 429 and a 90th percentile of 2,795; 7 runs p
 2,700 seconds. The user decides whether a long run is still worth it, and no point of the
 run asked.
 
+Refined on 2026-12-07. From 2026-11-27 the store recorded 6 time stops, all in full
+runs of 7 to 9 plan steps that passed QA, at 70 to 89 counted minutes; every one was
+continued, by the user or by the program rule ADR-048 then had. The longest stored full
+run took 93 counted minutes and the longest quick run 25. At 45 minutes the stop asked
+about runs the user always let finish, so the window became 90 minutes.
+
 `unblock` could not serve as the way back: it voids all evidence, resets every attempt
 counter, and offers no return to review or QA. Using it for a time stop would cost more
 time and give the review loop a fresh count.
@@ -26,8 +32,10 @@ time and give the review loop a fresh count.
   state write adds the seconds since the previous write to the phase the run was in on
   disk, for `approved`, `implement`, `verify`, `review`, `fix`, `qa`, and `commit`.
   Clarify and blocked time never count; all other time does, a break the user takes
-  included. A later approval keeps what was counted. The first mark is 2,700 seconds,
-  and neither it nor the later window can be configured.
+  included. A later approval keeps what was counted. The first mark is 5,400 seconds
+  (2,700 until the 2026-12-07 refinement), and neither it nor the later window can be
+  configured. A run approved earlier keeps its stored mark; windows opened later use
+  5,400.
 - **Stop.** After a successful `check`, `advance`, or `record`, in the same mutex, a run
   whose counted time (the time since the last write included) is at the mark moves to
   `blocked` with the reserved reason `run time budget reached`. The command's own result
@@ -53,7 +61,7 @@ time and give the review loop a fresh count.
   it interrupted. It voids nothing and resets no counter, commit, step, or review field.
   It still needs the approved spec and plan unchanged, valid artifacts, and matching size
   and consent. A step base that was current until the stop stays current, so a plan step
-  in progress can be recorded; one already stale stays stale. The next mark is 2,700
+  in progress can be recorded; one already stale stays stale. The next mark is 5,400
   counted seconds later. The candidate is judged as always: if it changed meanwhile, the
   next `check` voids the evidence. `advance blocked` refuses the reserved reason.
 - **The reason stays.** A `check` that finds a problem on a time-stopped run (a changed
@@ -76,7 +84,7 @@ time and give the review loop a fresh count.
 
 ## Consequences
 
-- A long run now asks the user at least once per 45 counted minutes of helper activity,
+- A long run now asks the user at least once per 90 counted minutes of helper activity,
   with the numbers needed to decide.
 - The measure is wall-clock time between helper writes, so idle time outside clarify and
   blocked counts, and a stop can come late: after one long command or subagent returns.
@@ -93,7 +101,9 @@ time and give the review loop a fresh count.
   deriving the time from `history` (it keeps 200 entries); a separate stop flag beside
   the `blocked` phase (every gate would have to read it); a new history operation (an
   older helper would reject the state); stopping only on `advance` (a stuck phase might
-  never advance); a configurable budget (not asked for).
+  never advance); a configurable budget, per repository, per run size, or by an
+  environment variable (the agent writes files and sets its own environment, so it could
+  lift its own stop; quick runs never came near the mark).
 
 Evidence: [`claude/bin/b-state-commands.mjs`](../../claude/bin/b-state-commands.mjs),
 [`claude/bin/b-state-store.mjs`](../../claude/bin/b-state-store.mjs),

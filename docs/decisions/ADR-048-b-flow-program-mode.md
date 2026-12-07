@@ -5,7 +5,7 @@
 - Supersedes: none; refines [ADR-009](ADR-009-b-flow-automatic-run.md) (one approval
   per run), [ADR-022](ADR-022-discussion-first-entry.md) (the split of oversized
   requests), and [ADR-039](ADR-039-run-time-budget-stop.md) (what the agent does at a
-  time stop)
+  time stop; since 2026-12-07 nothing beyond it)
 
 ## Context
 
@@ -49,15 +49,17 @@ a `/clear`, a repository file saying "approved" would have to be believed, and
   split; a change to an approved criterion or to an earlier run's behavior; any helper
   block or refusal, `--program-from` included; a question with no single recommended
   option; a dirty tree, or `HEAD` behind or diverged from its remote; an unfinished run
-  at start; and a second time stop of one run.
-- **Time stop.** In a program run, the first time stop is continued with
-  `unblock continue` and logged; the second one waits for the user. The helper's budget
-  and stop are unchanged. A decision made after the run's last tree edit is written to
-  the document by the next edit, since editing then would void the evidence.
+  at start; and any time stop, the first one included.
+- **Time stop.** A program run asks the user at every time stop, as any run does. Until
+  the 2026-12-07 refinement of ADR-039 (a 90-minute window instead of 45) the first one
+  was continued with `unblock continue` and logged; with the longer window that would
+  leave a program run unasked for 180 minutes. A decision made after the run's last tree
+  edit is written to the document by the next edit, since editing then would void the
+  evidence.
 
 The user's answers behind this decision: automatic choices only from run 2; the branch
 chosen for run 1 for the whole program; the envelope enforced by the helper; one
-automatic continue per run at the time stop; and both the run spec and the program
+automatic continue per run at the time stop (withdrawn on 2026-12-07); and both the run spec and the program
 document as the record.
 
 ## Consequences
@@ -77,7 +79,7 @@ document as the record.
   most 10 runs); a hook or setting that answers `AskUserQuestion` (global, unrecorded,
   and without a stop boundary); one oversized run instead of a split (against
   [ADR-022](ADR-022-discussion-first-entry.md)); a configurable time budget (against
-  [ADR-039](ADR-039-run-time-budget-stop.md), and one automatic continue is enough).
+  [ADR-039](ADR-039-run-time-budget-stop.md): the agent could lift its own stop).
 
 Evidence: [`claude/bin/b-state-commands.mjs`](../../claude/bin/b-state-commands.mjs),
 [`claude/bin/b-state-next.mjs`](../../claude/bin/b-state-next.mjs),

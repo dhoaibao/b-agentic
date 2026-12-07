@@ -79,7 +79,7 @@ export const MAX_ROUNDS = 3;
 
 // The run time budget (ADR-039): the first stop comes this many counted seconds after
 // approval, and every later one this many after the user's decision.
-export const BUDGET_WINDOW_S = 2700;
+export const BUDGET_WINDOW_S = 5400;
 
 // Reserved: `unblock continue` leaves only a block with this reason, and `advance blocked`
 // refuses it, so no other block can be passed off as a time stop.

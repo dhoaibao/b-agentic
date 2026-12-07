@@ -93,7 +93,7 @@ Added to phase 2 by the user. The design is proposed, not decided:
   waits included. This has not been checked.
 
 Today a phase duration includes waiting, and blocked time appears only in the run
-total. The 45-minute time stop
+total. The run time stop
 ([ADR-039](../decisions/ADR-039-run-time-budget-stop.md)) is not this feature.
 Pick this up if a run takes long and the cause is unclear.
 

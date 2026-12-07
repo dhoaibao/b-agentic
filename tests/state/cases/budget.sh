@@ -16,7 +16,7 @@ get() { jq -c "$2" "$(sfile "$1")"; } # REPO JQ-FILTER
 counted() { get "$1" '[.budget.phase_s[]] | add // 0'; }
 time_stopped() { # LABEL: the last command's own result is kept and the run is time-stopped
   [ "$rc" -eq 3 ] || fail "$1 must stop on the time budget: rc=$rc $out $(cat "$work/err")"
-  jq -e '.ok == false and .phase == "blocked" and .blocked.reason == "run time budget reached" and .time_stop.counted_s >= 2700' <<<"$out" >/dev/null \
+  jq -e '.ok == false and .phase == "blocked" and .blocked.reason == "run time budget reached" and .time_stop.counted_s >= 5400' <<<"$out" >/dev/null \
     || fail "$1 must report the time stop: $out"
 }
 no_stop() { # LABEL
@@ -51,7 +51,7 @@ write_artifacts "$repoB" 1
 [ "$(get "$repoB" .budget)" = null ] || fail "no budget before approval"
 ago "$repoB" 10800
 ok "$repoB" s1 approve --commit yes --branch-target current
-[ "$(get "$repoB" .budget)" = '{"phase_s":{},"stop_at_s":2700}' ] || fail "approval starts the budget and clarify is not counted: $(get "$repoB" .budget)"
+[ "$(get "$repoB" .budget)" = '{"phase_s":{},"stop_at_s":5400}' ] || fail "approval starts the budget and clarify is not counted: $(get "$repoB" .budget)"
 ok "$repoB" s1 advance implement
 printf 'changed\n' >"$repoB/a.txt"
 ago "$repoB" 100
@@ -63,7 +63,7 @@ before_total=$(counted "$repoB")
 ago "$repoB" 10800
 ok "$repoB" s1 unblock verify --reason "probe"
 [ "$(counted "$repoB")" = "$before_total" ] || fail "blocked time is not counted: $(get "$repoB" .budget)"
-[ "$(get "$repoB" .budget.stop_at_s)" = 2700 ] || fail "an unblock before the mark keeps the mark"
+[ "$(get "$repoB" .budget.stop_at_s)" = 5400 ] || fail "an unblock before the mark keeps the mark"
 
 # --- the stop: the call's own result is recorded, then the run is blocked with a report -----
 repoBs="$work/repoBs"
@@ -83,6 +83,8 @@ st "$repoBs" s1 check
 [ "$rc" -eq 3 ] || fail "a time-stopped run stays blocked: $out"
 jq -e '(.next | any(startswith("report to the user: ") and contains("without clarify and blocked time"))) and (.next | any(contains("b-state unblock continue --reason R (back to verify")))' <<<"$out" >/dev/null \
   || fail "check must give the report and the way on: $out"
+jq -e '.next | any(contains("the next stop is 90 counted minutes later"))' <<<"$out" >/dev/null \
+  || fail "check must name the next window in minutes: $out"
 
 # --- continue: back to the same phase with everything kept ---------------------------------
 kept='{candidate, review, qa, ac, steps, commits, prior_commits, attempts}'
@@ -92,7 +94,7 @@ total=$(counted "$repoBs")
 ok "$repoBs" s1 unblock continue --reason "more time"
 [ "$(get "$repoBs" "$kept")" = "$at_stop" ] || fail "continue must keep the evidence and the counters: $(get "$repoBs" "$kept")"
 [ "$(get "$repoBs" '[.phase, .blocked.reason]')" = '["verify",""]' ] || fail "continue returns to the stopped phase"
-[ "$(get "$repoBs" .budget.stop_at_s)" = "$((total + 2700))" ] || fail "the next stop is a full window later: $(get "$repoBs" .budget)"
+[ "$(get "$repoBs" .budget.stop_at_s)" = "$((total + 5400))" ] || fail "the next stop is a full window later: $(get "$repoBs" .budget)"
 ok "$repoBs" s1 check
 ok "$repoBs" s1 advance review --trigger "approval policy"
 expire "$repoBs"
@@ -170,7 +172,7 @@ time_stopped "check after the recovered run"
 # --- any other unblock past the mark also opens a new window, and counting adds up ----------
 total=$(counted "$repoBp")
 ok "$repoBp" s1 unblock verify --reason "probe"
-[ "$(get "$repoBp" .budget.stop_at_s)" = "$((total + 2700))" ] || fail "an unblock past the mark opens a window: $(get "$repoBp" .budget)"
+[ "$(get "$repoBp" .budget.stop_at_s)" = "$((total + 5400))" ] || fail "an unblock past the mark opens a window: $(get "$repoBp" .budget)"
 ok "$repoBp" s1 check
 ok "$repoBp" s1 advance blocked --reason "new plan" --needs "approval"
 ok "$repoBp" s1 unblock clarify --reason "new plan"
@@ -181,10 +183,10 @@ ok "$repoBp" s1 approve --commit yes --branch-target current
 # --- time with no write is counted live, on a check that changes nothing --------------------
 repoBl="$work/repoBl"
 started "$repoBl"
-ago "$repoBl" 2800
+ago "$repoBl" 5500
 st "$repoBl" s1 check
 time_stopped "a check after a long silence"
-jq -e '.budget.phase_s.implement >= 2800' "$(sfile "$repoBl")" >/dev/null || fail "the silent time is stored: $(get "$repoBl" .budget)"
+jq -e '.budget.phase_s.implement >= 5500' "$(sfile "$repoBl")" >/dev/null || fail "the silent time is stored: $(get "$repoBl" .budget)"
 # The stop is the only write since the step base, so the step is still recorded after continue.
 ok "$repoBl" s1 unblock continue --reason "more time"
 ok "$repoBl" s1 record step S-1

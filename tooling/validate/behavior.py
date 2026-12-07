@@ -1320,9 +1320,11 @@ def validate_cross_skill_contracts(errors: list[str]) -> None:
                 "never `approved`. Only the main session writes it, and it grants no approval",
                 "The Stop section holds in every program run.",
                 "a question with no single recommended option",
-                'Continue the first one of each run with `unblock continue --reason "auto: first time stop of this program run"`',
-                "When `show --history` already holds a time stop of this run, ask as ADR-039 says.",
+                "any time stop (ADR-039), the first one included.",
+                "At 90 counted minutes, the next `check`, `advance`, or `record` keeps its own result",
             ),
+            # A program run asks at every time stop: the first one is no longer continued alone.
+            "forbidden": ("auto: first time stop",),
         },
         "skills/b-pr/prompt.md": {
             "required": (
@@ -1460,6 +1462,9 @@ def validate_cross_skill_contracts(errors: list[str]) -> None:
         for clause in contract.get("required", ()):
             if clause not in text:
                 errors.append(f"cross-skill contract: {path} missing {clause!r}")
+        for clause in contract.get("forbidden", ()):
+            if clause in text:
+                errors.append(f"cross-skill contract: {path} must not contain {clause!r}")
     commit = (ROOT / "skills/b-commit/prompt.md").read_text()
     if (
         "`b-commit` does not rerun checks, self-authorize the candidate, or initiate changed-code review solely to commit"
