@@ -725,6 +725,31 @@ grep -Fq 'clarify, implement, verify, review, fix, qa, commit' "$work/err" || fa
 ok "$repo" handoff qa
 [ "$(grep '^## ' <<<"$out" | tr '\n' '|')" = '## Acceptance criteria|## Scope|## Recorded checks|## Changed paths|## Included ignored artifacts|## Earlier follow-ups|' ] \
   || fail "the QA packet sections must not change: $out"
+grep -Fq 'Approved plan' <<<"$out" && fail "the QA packet carries no plan: $out"
+# The reviewer gets the approved plan as its quality criteria, between the criteria and the scope.
+ok "$repo" handoff review
+[ "$(grep '^## ' <<<"$out" | tr '\n' '|')" = '## Acceptance criteria|## Approved plan|## Invariants|## Out of scope|## Scope|## Recorded checks|## Changed paths|## Included ignored artifacts|## Earlier follow-ups|' ] \
+  || fail "the review packet sections: $out"
+grep -Fxq -- '- S-1: Add the --json flag' <<<"$out" || fail "the review packet must list the approved steps: $out"
+grep -Fxq -- '- S-2: Cover it with a test' <<<"$out" || fail "the review packet must list every approved step: $out"
+grep -Fxq -- '- The table output is unchanged' <<<"$(sed -n '/^## Invariants/,/^## Out of scope/p' <<<"$out")" || fail "the review packet must carry the invariants: $out"
+scope_out=$(sed -n '/^## Out of scope/,/^## Scope/p' <<<"$out")
+grep -Fxq -- '- CSV output' <<<"$scope_out" || fail "the review packet must carry the spec's out of scope: $out"
+grep -Fxq -- '- No new output formats' <<<"$scope_out" || fail "the review packet must carry the non-goals: $out"
+grep -Fq 'Checks ran on fingerprint' <<<"$out" && fail "with no recorded check there is no fingerprint line: $out"
+# Recorded checks belong to the candidate fingerprint, and both packets say so beside them.
+saved_candidate=$(jq -c '.candidate' "$state_file")
+check_fp=$(printf 'c%.0s' {1..64})
+jq --arg fp "$check_fp" '.candidate.fingerprint = $fp | .candidate.checks = [{cmd: "pytest tests/test_export.py", exit: 0}]' "$state_file" >"$tmp" && cp "$tmp" "$state_file"
+for packet in review qa; do
+  ok "$repo" handoff "$packet"
+  [ "$(sed -n '/^## Recorded checks$/{n;p;}' <<<"$out")" = "Checks ran on fingerprint: $check_fp" ] \
+    || fail "the $packet packet must name the fingerprint the checks ran on: $out"
+  grep -Fxq -- '- `pytest tests/test_export.py` exit 0' <<<"$out" || fail "the $packet packet must keep the check lines: $out"
+done
+[ "$(grep '^## ' <<<"$out" | tr '\n' '|')" = '## Acceptance criteria|## Scope|## Recorded checks|## Changed paths|## Included ignored artifacts|## Earlier follow-ups|' ] \
+  || fail "the QA packet sections must not change with recorded checks: $out"
+jq --argjson c "$saved_candidate" '.candidate = $c' "$state_file" >"$tmp" && cp "$tmp" "$state_file"
 ok "$repo" handoff implement
 grep -Fq 'IMPLEMENT handoff for run' <<<"$out" || fail "implement packet header"
 grep -Fq -- '- S-1 [open]: Add the --json flag' <<<"$out" || fail "an unrecorded step must be open: $out"

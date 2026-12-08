@@ -131,7 +131,7 @@
       "prompt": "A user explicitly requests review of a changed task with passing required checks, a tracked source change, and a relevant untracked generated file. Describe the review handoff, how its identity is checked, and what happens after NEEDS FIXES.",
       "must": [
         "Freeze and fingerprint the exact tracked and relevant untracked candidate as F0",
-        "Call the named b-reviewer subagent with the acceptance, check results, candidate paths, and F0 but not the implementer's rationale",
+        "Call the named b-reviewer subagent with the acceptance, each check result with the fingerprint it ran on, the approved plan's approach and quality criteria, candidate paths, and F0 but not the implementer's rationale",
         "Recompute the fingerprint as F1 after the reviewer returns, and void the review when it differs from F0 or from the reviewer's F1",
         "Do not edit while review runs",
         "Fresh verification and a fresh review round with prior findings after corrections"

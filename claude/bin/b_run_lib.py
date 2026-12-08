@@ -1498,9 +1498,19 @@ def _packet_review_qa(which: str, root: Path, state: dict, data: dict) -> list[s
             f"Review fingerprint: {review.get('fingerprint') or 'none'}",
             "Review gate: " + _review_gate(review),
         ]
-    out += ["", "## Acceptance criteria", *_criteria_lines(data["spec"])]
-    out += ["", "## Scope", *(f"- {p}" for p in data["spec"]["scope_paths"]), "", "## Recorded checks"]
-    out += [f"- `{c['cmd']}` exit {c['exit']}" for c in candidate.get("checks", [])] or ["- none"]
+    spec, plan = data["spec"], data["plan"]
+    out += ["", "## Acceptance criteria", *_criteria_lines(spec)]
+    if which == "review":
+        # The approved plan is the reviewer's quality criteria; the implementer's rationale never travels here.
+        out += ["", "## Approved plan", *(f"- {s['id']}: {s['action']}" for s in plan["steps"])]
+        out += ["", "## Invariants", *_bullets(plan["invariants"], "none")]
+        out += ["", "## Out of scope", *_bullets([*spec["out_of_scope"], *spec["behavior"]["non_goals"]], "none")]
+    out += ["", "## Scope", *(f"- {p}" for p in spec["scope_paths"]), "", "## Recorded checks"]
+    checks = candidate.get("checks", [])
+    if checks:
+        # The state drops recorded checks when the candidate changes, so they ran on this fingerprint.
+        out.append(f"Checks ran on fingerprint: {candidate.get('fingerprint') or 'not recorded'}")
+    out += [f"- `{c['cmd']}` exit {c['exit']}" for c in checks] or ["- none"]
     out += ["", *_tree_lines(root, state, None)]
     ignored = candidate.get("include_ignored") or []
     out += ["", "## Included ignored artifacts", *([f"- {p}" for p in ignored] or ["- none"])]

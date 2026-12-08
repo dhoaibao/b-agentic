@@ -1,0 +1,82 @@
+# Audit follow-ups program
+
+Status: draft
+
+## Goal
+
+Fix the follow-ups of the 2026-12-08 `b-agentic-audit` (verdict READY WITH FOLLOW-UPS): the
+reviewer handoff, the audit's evidence of current tool versions, duplicated fix-loop guidance, the
+b-test lookup rule, the worker profile, and the Playwright exclusion for specialist agents.
+
+## Requirements
+
+### Runs
+
+| Run                            | Goal                                                            | State   |
+| ------------------------------ | --------------------------------------------------------------- | ------- |
+| audit-followups-review-handoff | M1 plan criteria for the reviewer; L6 check fingerprints        | running |
+| audit-parent-evidence          | M2 latest released tool versions as audit parent evidence       | planned |
+| dedupe-fix-loop-align-b-test   | L3 one home for the fix loop; L1 b-test routes to b-research    | planned |
+| worker-profile-playwright      | L4 worker profile gaps; L5 Playwright exclusion for specialists | planned |
+
+### Findings for the later runs
+
+- **M2 (audit-parent-evidence).** `skills/b-agentic-audit/prompt.md` (step 6) and
+  `skills/b-audit/prompt.md` ask for Context7 "or bounded primary upstream documentation/release
+  metadata", but `b-auditor` gets only Context7 for that, which serves docs, not the latest
+  released version. Chosen fix: the main session gathers the latest released versions of the
+  installed tools through `b-research` and passes them as parent-owned evidence in the
+  `b-agentic-audit` handoff (and `b-audit` where it applies); no new `b-auditor` tool grant.
+- **L3 (dedupe-fix-loop-align-b-test).** The `NEEDS FIXES` fix loop is restated in
+  `references/kernel.template.md`, `skills/b-review/prompt.md` (twice), `skills/b-implement/prompt.md`
+  (step 7 and Rules), and `skills/b-flow/prompt.md` (twice). Point b-implement's copies at
+  b-review's Rules and steps instead, keeping the kernel line; the kernel is at its 12,000-byte and
+  100-line limit, so any kernel edit must not grow it.
+- **L1 (dedupe-fix-loop-align-b-test).** `skills/b-test/prompt.md` allows one main-session Context7
+  lookup, while b-implement and b-frontend send every external fact to `b-research`. Chosen fix:
+  align b-test so external framework facts go to `b-research`.
+- **L4 (worker-profile-playwright).** `b-worker` has codegraph and Context7 only, while
+  `skills/b-frontend/prompt.md` names the `mcp__shadcn__*` lookup; the worker body's list of parts
+  that do not apply leaves out that lookup. The worker body also lacks the read-only profiles' line
+  "If a required tool is absent, tell the main session". Fix in the generator source for the worker
+  body.
+- **L5 (worker-profile-playwright).** `validate_agent_tools` in
+  `tooling/generate/registry_sync.py` accepts any `conditional-read` tool in a specialist's
+  `conditional_tools`, and the self-test bans only `browser_find`, though `browser_snapshot`,
+  `browser_console_messages`, `browser_network_requests`, and `browser_network_request` also take
+  a `filename` argument. ADR-001 accepts that risk only under b-browser's main-session prompt.
+  Exclude `mcp__playwright__*` from specialist lists in `tooling/validate/mcp_policy.py`, with a
+  self-test.
+
+### Standing approval
+
+- Date: 2026-12-08, by the user, for all four runs; later criteria are approved unread.
+- Consent: each run commits its QA-passed candidate on `main`; never push or open a PR.
+- Envelope: `skills/**`, `claude/bin/**`, `claude/agents/**`, `claude/configs/**`,
+  `references/**`, `tooling/**`, `tests/**`, `pi/**`, `scripts/**`, `README.md`, `REFERENCE.md`,
+  `AGENTS.md`, `docs/decisions/**`, `docs/runbooks/**`, `docs/specs/**`.
+- Hard stops: push or PR; a path outside the envelope; an unlisted run or a needed split; a change
+  to an approved criterion or an earlier run's behavior; a refused program approval; a question
+  without one recommended option; a dirty tree, or a branch behind or diverged from `origin`; any
+  time stop.
+
+## Acceptance criteria
+
+- AC-1: every run reaches `done` with its checks, review, and QA passing.
+- AC-2: each finding above is fixed as its chosen fix states, or reported as a stop.
+
+## Out of scope
+
+A new plan schema field for the approach, new `b-auditor` tool grants, push, and pull requests.
+
+## Decisions
+
+| Run                            | Phase   | Question                           | Chosen (recommended)                                       | Alternatives                                           | Basis       |
+| ------------------------------ | ------- | ---------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------ | ----------- |
+| audit-followups-review-handoff | clarify | How to split the seven follow-ups  | Program, four runs                                         | Separate runs asked each; one full run; M1 and L6 only | User answer |
+| audit-followups-review-handoff | clarify | M1: what the reviewer gets         | Approved plan steps, invariants, and non-goals as criteria | Reword step 3 to acceptance and conventions only       | User answer |
+| audit-followups-review-handoff | clarify | L1: which lookup rule wins         | b-test sends external facts to `b-research`                | Allow one lookup everywhere; keep b-test's exception   | User answer |
+| audit-followups-review-handoff | clarify | M2: how audits learn tool versions | Main session passes them as evidence through `b-research`  | Grant `b-auditor` a search tool; report as unverified  | User answer |
+| audit-followups-review-handoff | clarify | Approach source for M1             | Existing plan data, no schema change                       | New optional plan `approach` field                     | User answer |
+| audit-followups-review-handoff | clarify | Commit branch                      | `main`                                                     | New branch                                             | User answer |
+| audit-followups-review-handoff | clarify | Later runs' approval               | Standing approval with the envelope above                  | Narrower envelope; ask per run                         | User answer |

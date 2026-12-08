@@ -32,6 +32,16 @@ SCENARIOS = (
     ("commit identity", "kernel", "Commit only as the existing git config identity"),
     ("reviewer authority", "b-review", "is prohibited from editing"),
     (
+        "review plan criteria",
+        "b-review",
+        "the handed-off approach and quality criteria (the approved steps, invariants, and non-goals)",
+    ),
+    (
+        "review check fingerprint",
+        "b-review",
+        "A check result that does not name F0 as the fingerprint it ran on is a stale required check",
+    ),
+    (
         "recurring root cause",
         "b-review",
         "from round 2, before fixing a new blocker that shares a root cause with a blocker fixed in an earlier round, state your judgment, patch or change the design, with its reason; on a patch continue, and stop and ask the user before a design change",

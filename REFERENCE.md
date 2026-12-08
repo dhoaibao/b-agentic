@@ -397,9 +397,16 @@ substitutes. The sequence is:
 2. Handoff: main calls the `Agent` tool with `subagent_type: b-reviewer` and
    passes the baseline (branch, HEAD, ahead/behind, status), the review target
    (the working tree, or a base ref resolved to a commit id so it cannot move
-   during the run), the acceptance criteria, the fresh check results, the kernel
-   risk triggers that apply, the exact candidate paths, F0, and every relevant
-   ignored/derived path for `--include-ignored`. A re-review also carries prior
+   during the run), the acceptance criteria, each fresh check result with the
+   fingerprint of the tree it ran on, the approved plan's approach and quality
+   criteria (its steps, invariants, and non-goals) when a plan was approved, the
+   kernel risk triggers that apply, the exact candidate paths, F0, and every
+   relevant ignored/derived path for `--include-ignored`. The reviewer treats a
+   check result that does not name F0 as a stale required check. In a `b-flow`
+   run the `b-run handoff review` packet carries the plan as `## Approved plan`,
+   `## Invariants`, and `## Out of scope` (the spec's out-of-scope items and
+   non-goals), and the review and QA packets print `Checks ran on fingerprint:`
+   under `## Recorded checks`. A re-review also carries prior
    finding IDs, dispositions, correction paths, and the sibling-sweep scope and
    regression-check results. Main does not pass the implementer's rationale or a
    verdict to confirm, and does not edit while the review runs. The reviewer
