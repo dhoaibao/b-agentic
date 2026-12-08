@@ -1223,7 +1223,10 @@ def validate_cross_skill_contracts(errors: list[str]) -> None:
                 "if it reports `complete: false`, block rather than fall back to manual hashing",
                 "Missing or failed required checks, unexpected paths, and hand-edited generated outputs block completion even without review",
                 "before editing indexed code, get the target's callers, blast radius, and affected tests",
+                "follow the fix loop in **b-review**'s Rules and steps 6 and 8",
             ),
+            # The fix loop lives in b-review; a restated copy here would drift from it.
+            "forbidden": ("list and check the ways it can be broken",),
         },
         "skills/b-datagrip/prompt.md": {
             "required": (
@@ -1391,6 +1394,7 @@ def validate_cross_skill_contracts(errors: list[str]) -> None:
                 "HEAD, SHA-256 digests of staged and unstaged binary diffs, and sorted relevant untracked paths, types, and content digests",
                 "block when protected content's identity cannot safely be checked",
                 "Main fixes blockers as a batch, sweeping the whole defect class",
+                "in one minimal diff limited to the finding's paths",
                 "reports each follow-up as fixed, deferred, or rejected with a reason; deferred or rejected follow-ups need no new review",
                 "Be exhaustive for blockers in one pass: for each, sweep every location of the same defect class",
                 "For a re-review, the handoff carries prior finding IDs, dispositions, correction paths, and the main session's sibling-sweep scope and regression-check results",
@@ -1443,8 +1447,9 @@ def validate_cross_skill_contracts(errors: list[str]) -> None:
             "required": (
                 "ask an available CodeGraph index for changed-symbol/file impact and affected tests",
                 "Do not initialize an index.",
-                "one bounded lookup (resolve once, query once) inside this skill",
+                "Route material external framework/API facts that local tests and contracts do not settle to targeted **b-research**.",
             ),
+            "forbidden": ("Context7", "context7"),
         },
         "skills/b-debug/prompt.md": {
             "required": (

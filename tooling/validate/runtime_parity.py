@@ -128,9 +128,14 @@ SCENARIOS = (
         "Also check each fixed blocker's stated invariant and listed ways (in a `b-flow` packet, its `Reason` and `Sweep` lines) for a missing way, which blocks only as the Rules and this step allow",
     ),
     (
-        "implement fix ways",
+        "implement fix loop",
         "b-implement",
-        "name each blocker's violated invariant, list and check the ways it can be broken as **b-review**'s Rules say, fix its whole defect class",
+        "follow the fix loop in **b-review**'s Rules and steps 6 and 8, correcting only unambiguous in-scope blockers and stopping for ambiguity or scope drift",
+    ),
+    (
+        "test external facts",
+        "b-test",
+        "Route material external framework/API facts that local tests and contracts do not settle to targeted **b-research**.",
     ),
     ("review trigger", "kernel", "Require independent `b-review` review when requested by the user"),
     ("verification", "kernel", "run applicable required checks, and explain the observable result"),
