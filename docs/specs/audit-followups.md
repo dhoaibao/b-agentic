@@ -12,12 +12,12 @@ b-test lookup rule, the worker profile, and the Playwright exclusion for special
 
 ### Runs
 
-| Run                            | Goal                                                            | State   |
-| ------------------------------ | --------------------------------------------------------------- | ------- |
-| audit-followups-review-handoff | M1 plan criteria for the reviewer; L6 check fingerprints        | running |
-| audit-parent-evidence          | M2 latest released tool versions as audit parent evidence       | planned |
-| dedupe-fix-loop-align-b-test   | L3 one home for the fix loop; L1 b-test routes to b-research    | planned |
-| worker-profile-playwright      | L4 worker profile gaps; L5 Playwright exclusion for specialists | planned |
+| Run                            | Goal                                                            | State          |
+| ------------------------------ | --------------------------------------------------------------- | -------------- |
+| audit-followups-review-handoff | M1 plan criteria for the reviewer; L6 check fingerprints        | done (e76d45d) |
+| audit-parent-evidence          | M2 latest released tool versions as audit parent evidence       | running        |
+| dedupe-fix-loop-align-b-test   | L3 one home for the fix loop; L1 b-test routes to b-research    | planned        |
+| worker-profile-playwright      | L4 worker profile gaps; L5 Playwright exclusion for specialists | planned        |
 
 ### Findings for the later runs
 
@@ -48,6 +48,13 @@ b-test lookup rule, the worker profile, and the Playwright exclusion for special
   Exclude `mcp__playwright__*` from specialist lists in `tooling/validate/mcp_policy.py`, with a
   self-test.
 
+### Run 1 review follow-ups
+
+- R1-2: the b-review reviewer Tool guidance line omits the handed-off plan criteria, and
+  `REFERENCE.md` says the review and QA packets print `Checks ran on fingerprint:` though the line
+  prints only when a check is recorded. Fixed in `audit-parent-evidence`.
+- R1-3: keep the runs table current; each run's first step updates it.
+
 ### Standing approval
 
 - Date: 2026-12-08, by the user, for all four runs; later criteria are approved unread.
@@ -71,12 +78,16 @@ A new plan schema field for the approach, new `b-auditor` tool grants, push, and
 
 ## Decisions
 
-| Run                            | Phase   | Question                           | Chosen (recommended)                                       | Alternatives                                           | Basis       |
-| ------------------------------ | ------- | ---------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------ | ----------- |
-| audit-followups-review-handoff | clarify | How to split the seven follow-ups  | Program, four runs                                         | Separate runs asked each; one full run; M1 and L6 only | User answer |
-| audit-followups-review-handoff | clarify | M1: what the reviewer gets         | Approved plan steps, invariants, and non-goals as criteria | Reword step 3 to acceptance and conventions only       | User answer |
-| audit-followups-review-handoff | clarify | L1: which lookup rule wins         | b-test sends external facts to `b-research`                | Allow one lookup everywhere; keep b-test's exception   | User answer |
-| audit-followups-review-handoff | clarify | M2: how audits learn tool versions | Main session passes them as evidence through `b-research`  | Grant `b-auditor` a search tool; report as unverified  | User answer |
-| audit-followups-review-handoff | clarify | Approach source for M1             | Existing plan data, no schema change                       | New optional plan `approach` field                     | User answer |
-| audit-followups-review-handoff | clarify | Commit branch                      | `main`                                                     | New branch                                             | User answer |
-| audit-followups-review-handoff | clarify | Later runs' approval               | Standing approval with the envelope above                  | Narrower envelope; ask per run                         | User answer |
+| Run                            | Phase   | Question                                    | Chosen (recommended)                                          | Alternatives                                                      | Basis                        |
+| ------------------------------ | ------- | ------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------- |
+| audit-followups-review-handoff | clarify | How to split the seven follow-ups           | Program, four runs                                            | Separate runs asked each; one full run; M1 and L6 only            | User answer                  |
+| audit-followups-review-handoff | clarify | M1: what the reviewer gets                  | Approved plan steps, invariants, and non-goals as criteria    | Reword step 3 to acceptance and conventions only                  | User answer                  |
+| audit-followups-review-handoff | clarify | L1: which lookup rule wins                  | b-test sends external facts to `b-research`                   | Allow one lookup everywhere; keep b-test's exception              | User answer                  |
+| audit-followups-review-handoff | clarify | M2: how audits learn tool versions          | Main session passes them as evidence through `b-research`     | Grant `b-auditor` a search tool; report as unverified             | User answer                  |
+| audit-followups-review-handoff | clarify | Approach source for M1                      | Existing plan data, no schema change                          | New optional plan `approach` field                                | User answer                  |
+| audit-followups-review-handoff | clarify | Commit branch                               | `main`                                                        | New branch                                                        | User answer                  |
+| audit-followups-review-handoff | clarify | Later runs' approval                        | Standing approval with the envelope above                     | Narrower envelope; ask per run                                    | User answer                  |
+| audit-parent-evidence          | clarify | M2: b-audit gets the same `b-research` item | No; latest versions only from approved outdated-check output  | Same item bounded to flagged direct pins; leave b-audit unchanged | auto: planner recommendation |
+| audit-parent-evidence          | clarify | M2: which tools get latest-version evidence | Each installed tool the main session supplies, by public name | A fixed tool list in the prompt                                   | auto: planner recommendation |
+| audit-parent-evidence          | clarify | R1-2: this run or run 3                     | This run                                                      | Defer to `dedupe-fix-loop-align-b-test`                           | auto: planner recommendation |
+| audit-parent-evidence          | clarify | Worker steps                                | None                                                          | Hand a step to a worker                                           | auto: planner recommendation |

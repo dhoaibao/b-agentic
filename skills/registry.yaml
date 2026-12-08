@@ -417,7 +417,7 @@
       "name": "b-agentic-audit",
       "execution": {"mode": "subagent", "agent": "b-auditor"},
       "contract": {"role": "utility"},
-      "handoff": ["after approved origin fetch, branch/upstream and HEAD ahead/behind counts (both zero required)", "status and scripts/b-agentic-audit.sh output; installed versions when available", "after both counts are zero, the output of `python3 tooling/validate/mcp_probe.py --live`: running this audit authorizes that one run with no separate approval question (it only lists tools, giving each server its own environment values); if it cannot run, say why"],
+      "handoff": ["after approved origin fetch, branch/upstream and HEAD ahead/behind counts (both zero required)", "status and scripts/b-agentic-audit.sh output; installed versions when available", "after both counts are zero, the output of `python3 tooling/validate/mcp_probe.py --live`: running this audit authorizes that one run with no separate approval question (it only lists tools, giving each server its own environment values); if it cannot run, say why", "after both counts are zero, the latest released version of each installed tool supplied, with its source and as-of date, from one `b-research` request naming only public tool names; if not gathered, say why"],
       "phase": "Validate",
       "use": "Audit b-agentic repository conformance, health, skill/kernel quality, and currentness",
       "routing": {
@@ -438,7 +438,7 @@
       "name": "b-audit",
       "execution": {"mode": "subagent", "agent": "b-auditor"},
       "contract": {"role": "utility"},
-      "handoff": ["after approved origin fetch, branch/upstream and HEAD ahead/behind counts (both zero required)", "status, user-named scope and dimensions, paths of the repo's own instruction/decision docs (AGENTS.md, CLAUDE.md, README, ADRs), and output of its documented verification commands; manifest/lockfile names and installed versions when available; approved advisory-scan output when run; existing benchmark or profiler output when available"],
+      "handoff": ["after approved origin fetch, branch/upstream and HEAD ahead/behind counts (both zero required)", "status, user-named scope and dimensions, paths of the repo's own instruction/decision docs (AGENTS.md, CLAUDE.md, README, ADRs), and output of its documented verification commands; manifest/lockfile names and installed versions when available; approved advisory-scan or outdated-check output when run; existing benchmark or profiler output when available"],
       "phase": "Validate",
       "use": "Audit the current project for defects, dependency currentness, architecture drift, test gaps, docs drift, and performance risks",
       "argument_hint": "[scope or dimensions]",

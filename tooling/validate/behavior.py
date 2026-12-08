@@ -243,6 +243,8 @@ SUBAGENT_PROMPT_BOUNDARY_CONTRACTS = {
         "including any server the probe reports `unverified`",
         "A server the probe reports `skipped by design` does not block it",
         "login, or any other live check still needs the user's approval",
+        "Take latest released versions only from the main session's supplied `b-research` evidence.",
+        "report a tool without that evidence as unverified",
     ),
     "b-audit": (
         "supply its completed origin-freshness evidence:",
@@ -251,6 +253,7 @@ SUBAGENT_PROMPT_BOUNDARY_CONTRACTS = {
         "Never run benchmarks, profilers, or load tests",
         "BLOCKED: current branch is not up to date with origin; synchronize it and rerun the audit.",
         "Do not transmit repository or private data or credentials for currentness checks",
+        "it serves docs, not authoritative latest-release data, so latest released versions come only from approved outdated-check output the main session supplies",
     ),
     "b-review": (
         "Verify each blocker against the candidate with `Read` and `Grep` before acting; dispute one only through a fresh round",

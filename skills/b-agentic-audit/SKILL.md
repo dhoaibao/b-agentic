@@ -29,8 +29,10 @@ Run a read-only, source-based b-agentic audit across four dimensions:
    maintainability, and generated synchronization against the canonical prompt,
    registry, and kernel sources.
 4. **Currentness/MCP compatibility** — resolve local package pins and installed
-   versions, then use bounded primary upstream evidence for version/API
-   compatibility without transmitting repository or private data. The live MCP
+   versions, compare them with the latest released versions the main session
+   supplies, and check version/API compatibility without transmitting repository
+   or private data; a tool without supplied latest-version evidence is reported as
+   unverified. The live MCP
    tool-list probe runs by default (ADR-047; step 6); without its output, report
    live evidence as unverified.
 
@@ -49,6 +51,7 @@ Parent-owned evidence to gather and pass to the child (or state what is unavaila
 - after approved origin fetch, branch/upstream and HEAD ahead/behind counts (both zero required)
 - status and scripts/b-agentic-audit.sh output; installed versions when available
 - after both counts are zero, the output of `python3 tooling/validate/mcp_probe.py --live`: running this audit authorizes that one run with no separate approval question (it only lists tools, giving each server its own environment values); if it cannot run, say why
+- after both counts are zero, the latest released version of each installed tool supplied, with its source and as-of date, from one `b-research` request naming only public tool names; if not gathered, say why
 
 User arguments for the bounded task: $ARGUMENTS
 
@@ -100,9 +103,9 @@ supply its completed origin-freshness evidence:
 - `Read` - inspect `docs/decisions/ADR-001-b-agentic-design-record.md`, the later ADRs
   (ADR-002 onward) that refine or replace parts of it, and the canonical source files they
   cite; prefer sources over generated assets when comparing behavior.
-- `context7` or bounded primary upstream documentation/release metadata - verify
-  versioned package/API currentness only when needed; do not upload local files,
-  repository content, credentials, or private URLs.
+- `context7` - verify versioned package/API compatibility only when needed; it serves docs, not authoritative latest-release data.
+  Take latest released versions only from the main session's supplied `b-research` evidence.
+  Do not upload local files, repository content, credentials, or private URLs.
 - `codegraph` - select when a concrete repository-wide architecture, impact, or
   affected-test question is central to the audit and likely valuable; use an
   available index for that question and report an absent-index gap to the main
@@ -139,7 +142,8 @@ supply its completed origin-freshness evidence:
    evidence thresholds, safety/privacy guidance, no-edit handoffs, prompt
    cohesion, generated assets, and kernel headroom against the source record.
 6. Assess currentness/MCP compatibility from local pins and installed versions.
-   Use `context7` or bounded primary upstream evidence for compatibility claims.
+   Compare installed versions only with the supplied latest released versions and cite their source and as-of date; report a tool without that evidence as unverified.
+   Use `context7` for compatibility claims.
    Running this audit authorizes the main session to run `python3 tooling/validate/mcp_probe.py --live` once, after the freshness gate, with no separate approval question.
    It starts or contacts the managed template's servers, gives each only the
    environment variables its own entry declares, may fill package caches, and

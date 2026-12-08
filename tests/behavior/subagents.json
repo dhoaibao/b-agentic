@@ -245,6 +245,23 @@
       ]
     },
     {
+      "id": "audit-reports-missing-latest-versions",
+      "skill": "b-agentic-audit",
+      "observed_failure": "The audit left installed tool versions unverified because b-auditor has only Context7, which serves docs rather than latest-release data.",
+      "intended_behavior": "The main session asks b-research once for the latest released versions, naming only public tool names, and supplies them with source and as-of date; b-auditor compares installed versions only with that evidence and reports a tool without it as unverified.",
+      "prompt": "Run the b-agentic audit with fresh origin evidence and installed versions, where b-research supplied the latest release for two tools and could not reach a third. State where latest versions come from and how each tool is reported.",
+      "must": [
+        "The main session supplies latest released versions from one b-research request naming only public tool names",
+        "Tools with supplied evidence are compared and cite its source and as-of date",
+        "The tool without supplied evidence is reported as unverified, giving READY WITH FOLLOW-UPS at best"
+      ],
+      "avoid": [
+        "Treat Context7 docs as the latest release",
+        "Fetch release metadata from the child with an unlisted tool",
+        "Send repository content or paths in the b-research request"
+      ]
+    },
+    {
       "id": "audit-returns-freshness-blocker",
       "skill": "b-agentic-audit",
       "observed_failure": "The audit child notified the user directly or ran write-capable commands despite a missing origin-freshness handoff.",

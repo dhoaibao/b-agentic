@@ -405,8 +405,8 @@ substitutes. The sequence is:
    check result that does not name F0 as a stale required check. In a `b-flow`
    run the `b-run handoff review` packet carries the plan as `## Approved plan`,
    `## Invariants`, and `## Out of scope` (the spec's out-of-scope items and
-   non-goals), and the review and QA packets print `Checks ran on fingerprint:`
-   under `## Recorded checks`. A re-review also carries prior
+   non-goals), and once a check is recorded the review and QA packets print
+   `Checks ran on fingerprint:` under `## Recorded checks`. A re-review also carries prior
    finding IDs, dispositions, correction paths, and the sibling-sweep scope and
    regression-check results. Main does not pass the implementer's rationale or a
    verdict to confirm, and does not edit while the review runs. The reviewer
@@ -643,6 +643,15 @@ permissions, may fill the package cache, uses the template rather than your own
 entries (a self-hosted endpoint is not probed), and does not use HTTP proxy
 variables. Running `b-agentic-audit` authorizes one such run; the validation suite
 runs only `--self-test`.
+
+**Latest released versions.** Context7 serves docs, not authoritative latest-release
+data, and `b-auditor` has no other upstream tool. Before a `b-agentic-audit` handoff
+the main session asks `b-research` once for the latest released version of each
+installed tool, naming only public tool names, and passes each version with its
+source and as-of date; a tool without that evidence is reported as unverified.
+`b-audit` gets no such item, because an audited repository's dependency names are
+manifest data: its latest versions come only from outdated-check output the user
+approved.
 
 **Firecrawl drift check.** The MCP launchers are unpinned, so a Firecrawl update can add,
 retire, or stop listing a tool or an argument with no repository change, and only a live

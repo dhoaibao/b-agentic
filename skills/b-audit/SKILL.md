@@ -21,7 +21,7 @@ metadata:
 Run a read-only, source-based audit of the current repository across the dimensions the user names (all six by default):
 
 1. **Correctness and security defects** — concrete defects with a reachable path or explicit code evidence.
-2. **Dependency currentness** — local pins and installed versions against bounded primary upstream evidence.
+2. **Dependency currentness** — local pins and installed versions against approved outdated-check output the main session supplies.
 3. **Architecture and boundary drift** — the code against the repository's own documented boundaries (AGENTS.md, CLAUDE.md, README, ADRs).
 4. **Test and verification gaps** — untested critical paths and documented checks that are missing or failing.
 5. **Docs and instruction drift** — commands, paths, and claims in docs that no longer match the repository.
@@ -39,7 +39,7 @@ This audit supplements the repository's own checks; it does not mechanically pro
 Parent-owned evidence to gather and pass to the child (or state what is unavailable):
 
 - after approved origin fetch, branch/upstream and HEAD ahead/behind counts (both zero required)
-- status, user-named scope and dimensions, paths of the repo's own instruction/decision docs (AGENTS.md, CLAUDE.md, README, ADRs), and output of its documented verification commands; manifest/lockfile names and installed versions when available; approved advisory-scan output when run; existing benchmark or profiler output when available
+- status, user-named scope and dimensions, paths of the repo's own instruction/decision docs (AGENTS.md, CLAUDE.md, README, ADRs), and output of its documented verification commands; manifest/lockfile names and installed versions when available; approved advisory-scan or outdated-check output when run; existing benchmark or profiler output when available
 
 User arguments for the bounded task: $ARGUMENTS
 
@@ -71,7 +71,7 @@ Before any other audit step or repository read, require the main session to supp
 - Read-only shell commands (for example `git status`, `git diff`, `rg`) inspect repository evidence; run nothing that mutates. Use the main session's supplied status and documented-check output, and state an explicit evidence gap when a required check cannot be run read-only.
 - Native `Read` inspects the repository's own instruction and decision docs and the sources they cite; prefer sources over generated assets.
 - Never run registry-contacting commands (`npm audit`, `pip-audit`, `osv-scanner`, `npm outdated`, or similar): they send manifest data off the machine. Ask the main session to obtain the user's approval and supply the output; report dependency advisories as unverified without it.
-- `context7` or bounded primary upstream documentation and release metadata verify versioned currentness using public package names only; never upload repository content, credentials, or private URLs.
+- `context7` verifies versioned API compatibility using public package names only; it serves docs, not authoritative latest-release data, so latest released versions come only from approved outdated-check output the main session supplies. Never upload repository content, credentials, or private URLs.
 - Read nothing outside the project and no likely-secret file (`.env`, `*.pem`, `credentials.*`, `secrets.*`) without explicit approval.
 - `codegraph` - select when a concrete architecture, impact, or affected-test question is central and an index exists; report an absent index as a gap. Spanning files alone never justifies it.
 - Never run benchmarks, profilers, or load tests: use only existing measurements, either supplied by the main session or already committed in the audited repository; a finding that relies on a committed one cites its file and notes it may be stale. When a new one is needed, ask the main session to obtain the user's approval, run it, and supply the output.
@@ -83,7 +83,7 @@ Before any other audit step or repository read, require the main session to supp
 2. Fix the scope and dimensions from the request, and state exclusions.
 3. Read the repository's own instructions, decision records, and manifests as the yardstick. When they are missing, report dimensions 3 and 5 as unverifiable; never invent conventions.
 4. Defects: report a concrete defect with `path:line`, trigger, and impact. A security finding needs a reachable path or explicit code evidence.
-5. Currentness: resolve local pins and installed versions, then use bounded primary upstream evidence; report currentness as unverified when evidence is unavailable.
+5. Currentness: resolve local pins and installed versions, then compare them with approved outdated-check output when supplied; report currentness as unverified without it.
 6. Architecture: cite the documented boundary and the violating source.
 7. Tests and verification: use the supplied output of the documented commands and name untested critical paths; make no coverage claim without data.
 8. Docs: list commands, paths, and claims that do not match the repository.

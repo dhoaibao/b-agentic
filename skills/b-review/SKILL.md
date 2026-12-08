@@ -58,7 +58,7 @@ User arguments for the bounded task: $ARGUMENTS
 
 ## Tool guidance
 
-- Reviewer (`b-reviewer`): use the handoff's baseline, acceptance, check results, candidate paths, and F0. Verify the candidate yourself with native `Read` and `Grep` (or `rg` where `Grep` is absent) and read-only shell commands such as `git diff`, `git status`, and `git show`; never run a mutating command, generator, or fixer. Use `b-snapshot` for the candidate identity.
+- Reviewer (`b-reviewer`): use the handoff's baseline, acceptance, check results with their fingerprints, candidate paths, F0, and, when handed off, the approved plan steps, invariants, and non-goals. Verify the candidate yourself with native `Read` and `Grep` (or `rg` where `Grep` is absent) and read-only shell commands such as `git diff`, `git status`, and `git show`; never run a mutating command, generator, or fixer. Use `b-snapshot` for the candidate identity.
 - In an indexed project, use `codegraph_explore` (read-only) on changed symbols to find callers or tests the candidate did not update. Bounded read-only research may substantiate a specific finding only.
 - Main session: never replace the independent review with a self-review. The `b-reviewer` subagent runs the review; call it with the named `b-reviewer` subagent type, never a forked context, and pass only the evidence listed in the delegation boundary, never the implementer's rationale or a verdict to confirm. If `b-reviewer` is unavailable, fails, or returns no verdict, report the gap and ask the user.
 

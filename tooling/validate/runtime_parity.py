@@ -32,6 +32,16 @@ SCENARIOS = (
     ("commit identity", "kernel", "Commit only as the existing git config identity"),
     ("reviewer authority", "b-review", "is prohibited from editing"),
     (
+        "audit latest versions",
+        "b-agentic-audit",
+        "Take latest released versions only from the main session's supplied `b-research` evidence.",
+    ),
+    (
+        "project audit latest versions",
+        "b-audit",
+        "latest released versions come only from approved outdated-check output the main session supplies",
+    ),
+    (
         "review plan criteria",
         "b-review",
         "the handed-off approach and quality criteria (the approved steps, invariants, and non-goals)",
