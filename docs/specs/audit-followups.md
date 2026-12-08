@@ -1,6 +1,6 @@
 # Audit follow-ups program
 
-Status: draft
+Status: implemented
 
 ## Goal
 
@@ -12,12 +12,12 @@ b-test lookup rule, the worker profile, and the Playwright exclusion for special
 
 ### Runs
 
-| Run                            | Goal                                                            | State          |
-| ------------------------------ | --------------------------------------------------------------- | -------------- |
-| audit-followups-review-handoff | M1 plan criteria for the reviewer; L6 check fingerprints        | done (e76d45d) |
-| audit-parent-evidence          | M2 latest released tool versions as audit parent evidence       | done (84d7dd6) |
-| dedupe-fix-loop-align-b-test   | L3 one home for the fix loop; L1 b-test routes to b-research    | running        |
-| worker-profile-playwright      | L4 worker profile gaps; L5 Playwright exclusion for specialists | planned        |
+| Run                            | Goal                                                            | State              |
+| ------------------------------ | --------------------------------------------------------------- | ------------------ |
+| audit-followups-review-handoff | M1 plan criteria for the reviewer; L6 check fingerprints        | done (e76d45d)     |
+| audit-parent-evidence          | M2 latest released tool versions as audit parent evidence       | done (84d7dd6)     |
+| dedupe-fix-loop-align-b-test   | L3 one home for the fix loop; L1 b-test routes to b-research    | done (a7ba6c7)     |
+| worker-profile-playwright      | L4 worker profile gaps; L5 Playwright exclusion for specialists | done (this commit) |
 
 ### Findings for the later runs
 
@@ -62,6 +62,14 @@ b-test lookup rule, the worker profile, and the Playwright exclusion for special
   and no user approval, beside the new `REFERENCE.md` note that dependency names are manifest
   data. It predates this program; recorded as a known limit.
 
+### Run 3 review follow-ups
+
+- R3-1: no validator ties b-implement's pointer to b-review steps 6 and 8 by number. Deferred, an
+  accepted risk.
+- R3-2: a `b-worker` on a b-test step cannot take the route to `b-research`. Decided in
+  `worker-profile-playwright`: the worker body names that route as not applicable, so the worker
+  answers `NEEDS INPUT`; its Context7 grant stays.
+
 ### Standing approval
 
 - Date: 2026-12-08, by the user, for all four runs; later criteria are approved unread.
@@ -104,3 +112,11 @@ A new plan schema field for the approach, new `b-auditor` tool grants, push, and
 | dedupe-fix-loop-align-b-test   | clarify | L1: do b-test's registry or capability entries change | No                                                            | Add a `b-research` note to the registry entry                     | auto: planner recommendation |
 | dedupe-fix-loop-align-b-test   | clarify | R2-2: fix b-audit's Context7 line in this run         | No; recorded known limit                                      | Fix it now; leave it unrecorded                                   | auto: planner recommendation |
 | dedupe-fix-loop-align-b-test   | clarify | Worker steps                                          | None                                                          | Hand a step to a worker                                           | auto: planner recommendation |
+| worker-profile-playwright      | clarify | L4: shadcn lookup in a worker step                    | Not applicable in a child; `NEEDS INPUT`                      | Grant shadcn tools                                                | auto: planner recommendation |
+| worker-profile-playwright      | clarify | L4: missing-tool line                                 | Tell the main session with `NEEDS INPUT`                      | Copy the read-only profiles' line verbatim                        | auto: planner recommendation |
+| worker-profile-playwright      | clarify | R3-2: routes to `b-research` in a worker              | Not applicable; `NEEDS INPUT`; Context7 kept                  | Leave implicit; drop Context7                                     | auto: planner recommendation |
+| worker-profile-playwright      | clarify | L5: where to refuse Playwright                        | Registry check and `mcp_policy.py`, each with a regression    | Only one; reclassify                                              | auto: planner recommendation |
+| worker-profile-playwright      | clarify | L5: run CLI's worker-profile check                    | Unchanged                                                     | Also refuse read-only Playwright tools there                      | auto: planner recommendation |
+| worker-profile-playwright      | clarify | Decision record                                       | One Consequences bullet in ADR-023                            | New ADR; no note                                                  | auto: planner recommendation |
+| worker-profile-playwright      | clarify | This run's state                                      | `done (this commit)`                                          | `running`; a hash                                                 | auto: planner recommendation |
+| worker-profile-playwright      | clarify | Worker steps                                          | None                                                          | Hand a step to a worker                                           | auto: planner recommendation |

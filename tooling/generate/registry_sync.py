@@ -695,6 +695,14 @@ def validate_agent_tools(agents: dict[str, dict[str, Any]], policy: dict[str, An
         for tool in tools:
             if tool not in conditional:
                 errors.append(f"agents.{name}.conditional_tools: {tool!r} is not a conditional-read tool")
+        # Playwright reads can write a `filename`; ADR-001 accepts that only in b-browser's main session.
+        if isinstance(scoped, list):
+            tools = [*scoped, *tools]
+        errors.extend(
+            f"agents.{name}: {tool!r} is a Playwright tool, which no child may receive"
+            for tool in tools
+            if tool.startswith("mcp__playwright__")
+        )
     return errors
 
 
@@ -1369,9 +1377,9 @@ def render_worker_body(name: str, runtime: str = "claude") -> list[str]:
     return [
         f"You are the b-agentic `{name}` subagent: a writer child of a `/b-flow` run. The main session gives you exactly one approved plan step with its packet and waits; it edits nothing while you work. Do not route, ask the user, delegate, or launch a nested subagent.",
         "",
-        f"Read the phase skill the main session names from the installed `{config_dir}/skills/<name>/SKILL.md` and follow its editing guidance for this step only. These parts do not apply in a child: `b-implement` steps 1-3 and 6-7 and its Output format; `b-frontend`'s questions, its browser hand-off, and adding a component with the package runner; any `{prompt_tool}` in `b-refactor` or `b-test`; every review, commit, and spec-recording step.",
+        f"Read the phase skill the main session names from the installed `{config_dir}/skills/<name>/SKILL.md` and follow its editing guidance for this step only. These parts do not apply in a child: `b-implement` steps 1-3 and 6-7 and its Output format; `b-frontend`'s questions, its browser hand-off, its shadcn registry lookup, and adding a component with the package runner; any `{prompt_tool}` in `b-refactor` or `b-test`; any route to `b-research`; every review, commit, and spec-recording step.",
         "",
-        "Edit in place, only inside the approved scope and preferably only the step's own paths. Never touch `.b-agentic`, likely-secret files (`.env`, `*.pem`, `credentials.*`, `secrets.*`), or git history: no commit, stage, stash, reset, checkout, rebase, or push. Install nothing. Run no generator or fixer the step does not name, no `b-state.mjs` or `b_run.py` command (nor its `b-state` or `b-run` wrapper), and no external, upload, lifecycle, or authentication action. If you need a path outside the scope, a decision, or a dependency, stop and answer `NEEDS INPUT: <one question>`.",
+        "Edit in place, only inside the approved scope and preferably only the step's own paths. Never touch `.b-agentic`, likely-secret files (`.env`, `*.pem`, `credentials.*`, `secrets.*`), or git history: no commit, stage, stash, reset, checkout, rebase, or push. Install nothing. Run no generator or fixer the step does not name, no `b-state.mjs` or `b_run.py` command (nor its `b-state` or `b-run` wrapper), and no external, upload, lifecycle, or authentication action. If you need a path outside the scope, a decision, a dependency, or an external fact, or a required tool is absent, stop and answer `NEEDS INPUT: <one question>` rather than bypassing the allowlist.",
         "",
         "Work from the repository root: the packet's paths are relative to it, and the step's check runs there.",
         "",
@@ -1598,6 +1606,15 @@ def validate_worker_regressions(
     invalid_agent_tools["b-researcher"]["conditional_tools"].append("Edit")
     if not validate_agent_tools(invalid_agent_tools, policy):
         errors.append("agent regression: a read-only specialist given Edit must still fail")
+    for agent_name in agents:
+        for field, tool in (
+            ("conditional_tools", "mcp__playwright__browser_snapshot"),
+            ("mcp_tools", "mcp__playwright__browser_wait_for"),
+        ):
+            with_playwright = json.loads(json.dumps(agents))
+            with_playwright[agent_name].setdefault(field, []).append(tool)
+            if not any("Playwright" in e for e in validate_agent_tools(with_playwright, policy)):
+                errors.append(f"agent regression: {agent_name} given {tool} in {field} must fail")
     for name, worker in workers.items():
         rendered = render_worker_file(name, worker, agents, policy)
         head, _, _body = rendered.partition("\n---\n")
@@ -1627,6 +1644,16 @@ def validate_worker_regressions(
                 errors.append(f"worker regression: {name} profile must state {clause!r}")
         if name in MANAGED_SUBAGENT_NAMES:
             errors.append(f"worker regression: {name} must not be a read-only specialist")
+        for runtime in ("claude", "pi"):
+            body = "\n".join(render_worker_body(name, runtime))
+            for clause in (
+                "its shadcn registry lookup",
+                "any route to `b-research`",
+                "a required tool is absent",
+                "rather than bypassing the allowlist",
+            ):
+                if clause not in body:
+                    errors.append(f"worker regression: {name} {runtime} body must state {clause!r}")
     return errors
 
 

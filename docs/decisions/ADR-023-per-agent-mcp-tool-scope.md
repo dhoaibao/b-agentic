@@ -69,6 +69,12 @@ A read-only audit of the agent profiles found that this costs context on every s
 - Two of `b-researcher`'s `conditional-read` tools, search and scrape, accept browser
   actions and a profile; [ADR-046](ADR-046-firecrawl-browser-actions-accepted-risk.md)
   records that accepted risk.
+- No child profile, specialist or `b-worker`, receives a Playwright tool: several of its
+  auto-allowed reads take a `filename` that writes to disk, and
+  [ADR-001](ADR-001-b-agentic-design-record.md) accepts that risk only under b-browser's
+  main-session prompt. `tooling/generate/registry_sync.py` refuses one in an agent's
+  `mcp_tools` or `conditional_tools`, and `tooling/validate/mcp_policy.py` refuses one in a
+  generated profile; each has a regression.
 - Rejected: named tool groups (a schema layer for six consumers); dropping only the unused
   Playwright, draw.io, Excalidraw and shadcn tools (about 15% of the saving, and Brave and
   Firecrawl stay in every child); doing nothing until measured (the eager load was already

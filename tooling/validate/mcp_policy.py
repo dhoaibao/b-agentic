@@ -369,6 +369,13 @@ def pi_yolo_errors(config: dict) -> list[str]:
     return ["pi permission: config/permission.json must not emit retired yoloMode"] if "yoloMode" in config else []
 
 
+def playwright_child_errors(profile: str, tools: list[str]) -> list[str]:
+    """Playwright reads can write a `filename`; ADR-001 accepts that only in b-browser's main session."""
+    if any(tool.startswith("mcp__playwright__") for tool in tools):
+        return [f"{profile} must not receive Playwright tools"]
+    return []
+
+
 def bunx_latest_errors(servers: dict) -> list[str]:
     """A bare bunx package can run a stale global install, so every launch names @latest."""
     return [
@@ -706,6 +713,7 @@ def main() -> int:
             errors.append(f"{agent} must not receive private DataGrip database tools")
         if any(tool.startswith("mcp__tablepro__") for tool in tools):
             errors.append(f"{agent} must not receive private TablePro database tools")
+        errors.extend(playwright_child_errors(agent, tools))
         if any(tool in ask or tool in deny for tool in tools if tool.startswith("mcp__")):
             errors.append(f"{agent} must not list a tool that asks or is denied")
         if agent == "b-researcher":
@@ -730,6 +738,7 @@ def main() -> int:
         errors.append("b-worker must not receive a notebook, prompt, skill, or delegation tool")
     if any(tool.startswith(("mcp__notion__", "mcp__datagrip__", "mcp__tablepro__")) for tool in worker):
         errors.append("b-worker must not receive private Notion, DataGrip, or TablePro tools")
+    errors.extend(playwright_child_errors("b-worker", worker))
     if any(tool in ask or tool in deny for tool in worker_mcp):
         errors.append("b-worker must not list a tool that asks or is denied")
     if research_tools.intersection(worker):
@@ -765,6 +774,11 @@ def main() -> int:
     for bare in ("firecrawl-mcp", "@playwright/mcp", "firecrawl-mcp@3.24.0"):
         if not bunx_latest_errors({"probe": {"command": "bunx", "args": [bare]}}):
             errors.append(f"bunx regression: {bare} was not detected")
+    for probe_tool in ("mcp__playwright__browser_snapshot", "mcp__playwright__browser_wait_for"):
+        if not playwright_child_errors("probe", ["mcp__codegraph__codegraph_explore", probe_tool]):
+            errors.append(f"playwright regression: {probe_tool} on a child was not detected")
+    if playwright_child_errors("probe", ["mcp__codegraph__codegraph_explore"]):
+        errors.append("playwright regression: a child without Playwright tools was refused")
     errors.extend(pi_errors(policy))
     if errors:
         print("\n".join(errors), file=sys.stderr)
