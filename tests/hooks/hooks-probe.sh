@@ -1540,19 +1540,56 @@ late("path guard, split ordinary Read", pathguard, plain, 0, split=True)
 big = dict(secret, content="x" * (6 * 1024 * 1024))
 late("path guard, split large secret Write", pathguard, big, 2, b"likely-secret path", tool="Write", split=True)
 
-# Never written, with the write end held open; they run together.
+def chunked_slow(label, script, tool_input, code, reason=b"", tool="Write", chunks=4, pause=1.5):
+    data = json.dumps({"tool_name": tool, "cwd": "/repo", "tool_input": tool_input}).encode()
+    step = len(data) // chunks
+    parts = [data[i * step : (i + 1) * step] for i in range(chunks - 1)] + [data[(chunks - 1) * step :]]
+    before = cpu()
+    hook, write_end = start(script)
+    delivered = True
+    try:
+        for part in parts:
+            time.sleep(pause)
+            view = memoryview(part)
+            while view:
+                view = view[os.write(write_end, view) :]
+    except BrokenPipeError:
+        delivered = False
+    os.close(write_end)
+    got, _, err = finish(hook)
+    spent = cpu() - before
+    if not delivered or got != code or reason not in err or spent >= 0.8:
+        failures.append(f"{label}: delivered {delivered}, exit {got}, cpu {spent:.2f}s, stderr {err[:300]!r}")
+
+chunked_slow("path guard, slow multi-chunk secret Write (>5s total)", pathguard, secret, 2, b"likely-secret path")
+
+# Never written or stalled mid-stream, with the write end held open; they run together.
 before = cpu()
 began = time.monotonic()
 waiting = [
     ("path guard", start(pathguard), 2, b"could not be read"),
     ("run context", start(runctx), 0, b""),
 ]
+partial_hook, partial_w = start(pathguard)
+partial_delivered = True
+time.sleep(2.0)
+try:
+    os.write(partial_w, b'{"tool_name":"Write","tool_input":{"file_path":')
+except BrokenPipeError:
+    partial_delivered = False
 for label, (hook, write_end), code, reason in waiting:
     got, out, err = finish(hook)
     waited = time.monotonic() - began
     os.close(write_end)
     if got != code or reason not in err or out or not 4 <= waited < 12:
         failures.append(f"{label}, never written: exit {got}, after {waited:.1f}s, stdout {out!r}, stderr {err[:300]!r}")
+got, out, err = finish(partial_hook)
+waited = time.monotonic() - began
+os.close(partial_w)
+if not partial_delivered or got != 2 or b"could not be read" not in err or out or not 6 <= waited < 12:
+    failures.append(
+        f"path guard, mid-stream stall: delivered {partial_delivered}, exit {got}, after {waited:.1f}s, stdout {out!r}, stderr {err[:300]!r}"
+    )
 spent = cpu() - before
 if spent >= 1.5:
     failures.append(f"never-written waits must be idle: cpu {spent:.2f}s")

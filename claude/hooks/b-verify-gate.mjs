@@ -383,15 +383,17 @@ export function handle(event) {
   return { code: 0 };
 }
 
-// Stdin may be non-blocking with no data yet (EAGAIN), so the read retries,
-// sleeping, until a deadline; any other read error or the deadline throws. The
-// probe keeps this reader identical across the hooks and the status line.
+// Stdin may be non-blocking with no data yet (EAGAIN), so the read retries with
+// backoff up to an idle deadline reset on each chunk; any other read error or
+// the deadline throws. The probe keeps this reader identical across the hooks
+// and the status line.
 const STDIN_DEADLINE_MS = 5000;
 function readStdin() {
   const chunks = [];
   const buffer = Buffer.alloc(65536);
   const pause = new Int32Array(new SharedArrayBuffer(4));
-  const deadline = performance.now() + STDIN_DEADLINE_MS;
+  let deadline = performance.now() + STDIN_DEADLINE_MS;
+  let waitMs = 1;
   for (;;) {
     let length;
     try {
@@ -401,11 +403,14 @@ function readStdin() {
       if (error?.code !== "EAGAIN" || performance.now() >= deadline) {
         throw error;
       }
-      Atomics.wait(pause, 0, 0, 10);
+      Atomics.wait(pause, 0, 0, waitMs);
+      waitMs = Math.min(waitMs * 2, 10);
       continue;
     }
     if (length === 0) break;
     chunks.push(Buffer.from(buffer.subarray(0, length)));
+    deadline = performance.now() + STDIN_DEADLINE_MS;
+    waitMs = 1;
   }
   return Buffer.concat(chunks).toString("utf8");
 }
