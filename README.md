@@ -17,18 +17,15 @@ Changed-code review runs in the read-only `b-reviewer` subagent.
 ## Install
 
 ```bash
-git clone https://github.com/dhoaibao/b-agentic.git
-cd b-agentic
-./install.sh            # Claude Code (default)
-./install.sh --runtime=pi   # Pi 1.6.0+
-./install.sh --runtime=all  # both, preflighted before writing either
+curl -fsSL https://raw.githubusercontent.com/dhoaibao/b-agentic/main/install.sh | bash
 ```
 
-Requires [Bun](https://bun.sh) for Claude Code (hooks, status line, helper scripts). The installer copies skills,
-agents, hooks, and CLIs under `~/.claude`, adds the kernel to `~/.claude/CLAUDE.md` as a marked block, and merges
-permissions, hooks, and MCP servers into `settings.json` and `~/.claude.json`, preserving everything else. Pi syncs
-only under `~/.pi/agent`. Restart the agent afterwards. Piped installs
-(`curl -fsSL https://raw.githubusercontent.com/dhoaibao/b-agentic/main/install.sh | bash`) clone to `~/.b-agentic-claude`.
+Piped installs clone the source to `~/.b-agentic-claude` automatically and update it on re-runs; pass flags with
+`bash -s --` (for example `| bash -s -- --with=excalidraw,drawio`). Requires [Bun](https://bun.sh) for Claude Code
+(hooks, status line, helper scripts). The installer copies skills, agents, hooks, and CLIs under `~/.claude`, adds the
+kernel to `~/.claude/CLAUDE.md` as a marked block, and merges permissions, hooks, and MCP servers into `settings.json`
+and `~/.claude.json`, preserving everything else. Restart the agent afterwards. For Pi (`--runtime=pi`) or both
+runtimes (`--runtime=all`), run `./install.sh` from a local checkout (see [pi/README.md](pi/README.md)).
 
 - **Vendor tools.** On an interactive terminal, post-sync `[y/N]` prompts offer missing `claude`/`pi`, `rtk`,
   `codegraph`, the Herdr desktop app, and `herdr-mods` through their own `curl` installers. Nothing runs without an
