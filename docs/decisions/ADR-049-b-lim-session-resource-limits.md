@@ -1,10 +1,13 @@
 # ADR-049: `b-lim` runs an agent session under a shared resource cap
 
-- Status: Accepted
+- Status: Superseded
 - Date: 2026-12-03
 - Supersedes: none; refines [ADR-028](ADR-028-short-helper-wrappers.md) (a wrapper
   that is a whole script) and [ADR-045](ADR-045-helpers-on-agent-path.md) (one more
   name on the helper `PATH`, meant for the user's own terminal)
+- Superseded by: [ADR-053](ADR-053-b-lim-removed.md) (`b-lim` was removed). The launcher
+  this record describes was last present at commit `60e59579`; paths it cites that no
+  longer exist are written as plain text.
 
 ## Context
 
@@ -62,10 +65,10 @@ by default but left them alone with `--expand-environment=no`. Two concurrent `b
 sessions, each with eight busy loops, used about 4.7 CPUs together under the 480%
 slice quota, and `nproc` inside them still printed 8.
 
-Evidence: [`claude/bin/b-lim`](../../claude/bin/b-lim),
+Evidence: claude/bin/b-lim,
 [`tooling/install/claude_install.py`](../../tooling/install/claude_install.py),
 [`tooling/install/pi_install.py`](../../tooling/install/pi_install.py),
-[`tests/blim/blim-probe.sh`](../../tests/blim/blim-probe.sh) (refusal, the calls made,
+tests/blim/blim-probe.sh (refusal, the calls made,
 overrides, and each fallback, with fake systemd tools), and the install probes
 [`tests/install/claude-install-probe.sh`](../../tests/install/claude-install-probe.sh)
 and [`tests/install/pi-install-probe.sh`](../../tests/install/pi-install-probe.sh).

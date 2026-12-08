@@ -91,11 +91,6 @@ for module in "$root"/claude/bin/b-state-*.mjs; do
   [ -f "$claude/b-agentic/bin/$(basename "$module")" ] || fail "missing b-agentic/bin/$(basename "$module")"
 done
 cmp -s "$root/skills/b-plan/SKILL.md" "$claude/skills/b-plan/SKILL.md" || fail "skill content differs from source"
-# The resource-cap launcher (ADR-049): installed byte for byte, owner-executable, and recorded as ours.
-cmp -s "$root/claude/bin/b-lim" "$claude/b-agentic/bin/b-lim" || fail "the installed b-lim differs from the source"
-[ "$(python3 -c 'import os, sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777)[2:])' "$claude/b-agentic/bin/b-lim")" = 700 ] || fail "b-lim must be owner-executable"
-[ "$(jq -r '.files["b-agentic/bin/b-lim"] // ""' "$claude/b-agentic/install.json")" = "$(sha256sum "$claude/b-agentic/bin/b-lim" | cut -d' ' -f1)" ] \
-  || fail "install.json must record b-lim"
 # The run CLI's bytecode (ADR-040): installed for this Python, recorded as ours, and what the installed CLI loads.
 cli_pyc="b-agentic/bin/__pycache__/b_run_lib.$(python3 -I -c 'import sys; print(sys.implementation.cache_tag)').pyc"
 [ -f "$claude/$cli_pyc" ] || fail "missing $cli_pyc"
@@ -199,7 +194,7 @@ expect_ok "path hint install"
 claude_line='export PATH="$PATH:$HOME/.claude/b-agentic/bin"'
 [ "$(path_hints)" = 1 ] || fail "the PATH line must print once: $out"
 grep -Fq "$claude_line" <<<"$out" || fail "the PATH line must name the Claude Code helper folder: $out"
-grep -Fq 'To type b-lim, b-run, b-state, and b-snapshot' <<<"$out" || fail "the PATH step must name the helpers: $out"
+grep -Fq 'To type b-run, b-state, and b-snapshot' <<<"$out" || fail "the PATH step must name the helpers: $out"
 for startup in .bashrc .zshrc .profile .bash_profile; do
   [ ! -e "$home/$startup" ] || fail "install wrote $startup"
 done
@@ -2645,7 +2640,6 @@ runpath "$home" "$nobun_path" -y --uninstall
 expect_ok "uninstall without bun"
 [ "$(jq -c . "$claude/settings.json")" = '{}' ] || fail "an uninstall without bun must still remove the managed entries: $(cat "$claude/settings.json")"
 [ ! -e "$claude/b-agentic/bin/b-state" ] || fail "an uninstall must remove the short wrappers"
-[ ! -e "$claude/b-agentic/bin/b-lim" ] || fail "an uninstall must remove b-lim"
 
 # Earlier installs recorded node commands (plain, or the ADR-017 bun-or-node form). Installing again swaps exactly
 # those recorded entries to the bun form and leaves the user's own hooks alone.

@@ -101,7 +101,7 @@ expected="$work/expected.txt"
   printf '%s\n' AGENTS.md settings.json mcp.json extensions/pi-permission-system/config.json \
     extensions/pi-permission-classifier/config.json extensions/subagent/config.json themes/dracula.json \
     extensions/b-agentic/index.ts extensions/b-agentic/guard.mjs \
-    b-agentic/install.json b-agentic/bin/b-lim b-agentic/bin/b-run b-agentic/bin/b-snapshot b-agentic/bin/b-state \
+    b-agentic/install.json b-agentic/bin/b-run b-agentic/bin/b-snapshot b-agentic/bin/b-state \
     b-agentic/hooks/b-path-guard.mjs b-agentic/hooks/b-verify-gate.mjs b-agentic/hooks/b-spec-context.mjs \
     b-agentic/hooks/b-run-context.mjs b-agentic/hooks/b-alexandria-guard.mjs b-agentic/hooks/b-codegraph-session.mjs \
     b-agentic/references/capabilities.yaml b-agentic/references/mcp_operations.yaml b-agentic/references/artifacts.yaml
@@ -125,14 +125,10 @@ expect_ok "fresh install"
 pi_path_line='export PATH="$PATH:$HOME/.pi/agent/b-agentic/bin"'
 [ "$(grep -c 'export PATH=' <<<"$out")" = 1 ] || fail "the next steps must give one helper PATH line: $out"
 grep -Fq "$pi_path_line" <<<"$out" || fail "the PATH line must name the Pi helper folder: $out"
-for wrapper in b-lim b-run b-snapshot b-state; do
+for wrapper in b-run b-snapshot b-state; do
   mode=$(python3 -c 'import os, sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777)[2:])' "$agent/b-agentic/bin/$wrapper")
   [ "$mode" = 700 ] || fail "$wrapper must be owner-executable (got $mode)"
 done
-# The resource-cap launcher is the same file on both runtimes (ADR-049).
-cmp -s "$root/claude/bin/b-lim" "$agent/b-agentic/bin/b-lim" || fail "the installed b-lim differs from claude/bin/b-lim"
-[ "$(jq -r '.files["b-agentic/bin/b-lim"] // ""' "$agent/b-agentic/install.json")" = "$(sha256sum "$agent/b-agentic/bin/b-lim" | cut -d' ' -f1)" ] \
-  || fail "install.json must record b-lim"
 [ -f "$agent/agents/b-worker.md" ] || fail "Pi must install b-worker.md"
 cli_pyc="b-agentic/bin/__pycache__/b_run_lib.$(python3 -I -c 'import sys; print(sys.implementation.cache_tag)').pyc"
 [ "$(jq -r --arg f "$cli_pyc" '.files[$f] // ""' "$agent/b-agentic/install.json")" = "$(sha256sum "$agent/$cli_pyc" | cut -d' ' -f1)" ] \
@@ -173,6 +169,20 @@ jq -e '[.mcpServers[].exposure] | all(. == "direct")' "$agent/mcp.json" >/dev/nu
 [ "$(grep -c . "$calls")" -ge 1 ] || fail "the installer never ran pi --version"
 ! grep -v '^pi --version offline=1$' "$calls" | grep -q . || fail "only 'pi --version' may run, with PI_OFFLINE=1: $(cat "$calls")"
 [ -z "$err" ] || fail "a clean install with Pi 1.6.0 must print no warning: $err"
+
+# --- an upgrade retires the removed b-lim launcher (ADR-053) that an earlier install recorded ------
+home=$(fresh_home blim-retire)
+agent="$home/.pi/agent"
+run "$home" -y
+expect_ok "install before the b-lim removal"
+printf 'previous release b-lim\n' >"$agent/b-agentic/bin/b-lim"
+digest=$(sha256sum "$agent/b-agentic/bin/b-lim" | cut -d' ' -f1)
+jq --arg d "$digest" '.files["b-agentic/bin/b-lim"] = $d' "$agent/b-agentic/install.json" >"$work/m.json" \
+  && mv "$work/m.json" "$agent/b-agentic/install.json"
+run "$home" -y
+expect_ok "upgrade that removes b-lim"
+[ ! -e "$agent/b-agentic/bin/b-lim" ] || fail "the upgrade left b-agentic/bin/b-lim"
+[ "$(jq -r '.files["b-agentic/bin/b-lim"] == null' "$agent/b-agentic/install.json")" = true ] || fail "the manifest still records b-lim"
 
 # --- the other runtime's helper folder on PATH is enough: both hold the same names ----------------
 home=$(fresh_home path-hint)

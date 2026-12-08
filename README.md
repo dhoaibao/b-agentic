@@ -36,7 +36,6 @@ only under `~/.pi/agent`. Restart the agent afterwards. Piped installs
 - **Optional components** (never installed without a choice): DataGrip, TablePro, Excalidraw, draw.io, Notion.
   Pass `--with=excalidraw,drawio` to add and `--without=drawio` to remove.
 - **Status line only:** `./install.sh --statusline-only`; a later plain `./install.sh` upgrades to the full setup.
-- **CPU/memory cap:** `b-lim claude` or `b-lim pi` runs the agent under a shared systemd user-scope limit on Linux.
 - **CodeGraph:** with an existing `.codegraph` index, session hooks run a background incremental `codegraph sync`;
   they never run `init`.
 

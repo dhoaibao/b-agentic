@@ -128,19 +128,6 @@ def main() -> int:
         lines = wrapper.read_text().splitlines()
         if not lines or lines[0] != "#!/bin/sh" or line not in lines:
             errors.append(f"claude/bin/{name}: wrapper must start with #!/bin/sh and carry the line: {line}")
-    # b-lim is no short wrapper: it is a whole script, installed as it is (ADR-049).
-    launcher = ROOT / "claude" / "bin" / "b-lim"
-    if not launcher.is_file():
-        errors.append("claude/bin/b-lim: missing launcher")
-    else:
-        if not os.access(launcher, os.X_OK):
-            errors.append("claude/bin/b-lim: launcher is not executable")
-        body = launcher.read_text()
-        if not body.startswith("#!/bin/sh\n"):
-            errors.append("claude/bin/b-lim: launcher must start with #!/bin/sh")
-        for marker in ("claude | pi) agent=$1 ;;", "slice=blim.slice\n", "systemctl --user set-property --runtime"):
-            if marker not in body:
-                errors.append(f"claude/bin/b-lim: missing {marker.strip()!r}")
     if not (ROOT / "claude" / "bin" / "b-statusline.mjs").is_file():
         errors.append("claude/bin/b-statusline.mjs: missing CLI")
     status_line = json.loads((ROOT / "claude" / "configs" / "settings.template.json").read_text()).get("statusLine", {})

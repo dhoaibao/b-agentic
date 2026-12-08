@@ -65,11 +65,10 @@ BUN_FLAGS = ("--no-env-file", "--config=/dev/null")
 BUN_COMMAND = " ".join(("bun", *BUN_FLAGS))
 # Short entry points that skills and the kernel name instead of the long runtime commands (ADR-028). A source
 # wrapper carries the bare `bun` like the generated hook commands; the installer swaps in the absolute path it found
-# and installs it owner-executable, because the default new-file mode is not executable. b-lim, the launcher the user
-# types to start an agent under a resource cap (ADR-049), is installed the same way.
-WRAPPERS = ("b-lim", "b-run", "b-snapshot", "b-state")
+# and installs it owner-executable, because the default new-file mode is not executable.
+WRAPPERS = ("b-run", "b-snapshot", "b-state")
 # The wrappers that name no bun and are installed byte for byte.
-VERBATIM_WRAPPERS = ("b-lim", "b-run")
+VERBATIM_WRAPPERS = ("b-run",)
 WRAPPER_MODE = 0o700
 
 
@@ -197,7 +196,6 @@ KIT_PATHS: dict[str, dict[str, tuple[str, ...]]] = {
             ":(glob)skills/*/prompt.md",
             ":(glob)claude/bin/b-state*.mjs",
             "claude/bin/b-candidate-snapshot.mjs",
-            "claude/bin/b-lim",
             "claude/bin/b-protected.mjs",
             "claude/bin/b_run.py",
             "claude/bin/b_run_lib.py",
@@ -215,7 +213,8 @@ KIT_PATHS: dict[str, dict[str, tuple[str, ...]]] = {
             "tooling/generate/registry_sync.py",
             "tooling/install/pi_install.py",
         ),
-        "retired": (),
+        # The b-lim launcher, removed by ADR-053.
+        "retired": ("claude/bin/b-lim",),
     },
 }
 KIT_EXCLUDE = ":(exclude,glob)**/README.md"
@@ -317,7 +316,7 @@ def helper_bin_on_path() -> bool:
 def helper_path_hint(number: int, folder: str) -> list[str]:
     """The next step that puts the helpers on the PATH of the user's own terminal; no install writes it (ADR-045)."""
     return [
-        f"  {number}. To type b-lim, b-run, b-state, and b-snapshot in your own terminal, add this line to ~/.bashrc "
+        f"  {number}. To type b-run, b-state, and b-snapshot in your own terminal, add this line to ~/.bashrc "
         "or ~/.zshrc and open a new shell:",
         f'       export PATH="$PATH:{folder}"',
     ]

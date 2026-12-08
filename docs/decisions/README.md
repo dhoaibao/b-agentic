@@ -55,14 +55,15 @@ auto-allowed Firecrawl scrape and search, refining ADR-001 and ADR-023, and
 tool-list probe in `b-agentic-audit`, refining ADR-001 and ADR-046, and
 [ADR-048](ADR-048-b-flow-program-mode.md) for one approval covering a program of runs, refining ADR-009, ADR-022, and
 ADR-039, and
-[ADR-049](ADR-049-b-lim-session-resource-limits.md) for `b-lim` running an agent session under a shared resource cap,
-refining ADR-028 and ADR-045, and
+[ADR-049](ADR-049-b-lim-session-resource-limits.md) for the superseded `b-lim` running an agent session under a
+shared resource cap, and
 [ADR-050](ADR-050-commit-identity-guard.md) for a kernel rule and ask prompts against setting a commit identity by
 override, refining ADR-001, and
 [ADR-051](ADR-051-herdr-install-prompts.md) for Herdr desktop-app and herdr-mods install prompts, refining
 ADR-033 and ADR-034, and
 [ADR-052](ADR-052-session-start-shell-and-codegraph-hooks.md) for the shell-context and CodeGraph session hooks with a
-bounded detached sync, superseding ADR-001 in part.
+bounded detached sync, superseding ADR-001 in part, and
+[ADR-053](ADR-053-b-lim-removed.md) for removing `b-lim`, superseding ADR-049.
 
 ## Naming
 
