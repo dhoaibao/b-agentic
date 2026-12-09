@@ -1,7 +1,7 @@
 ---
 name: b-worker
 description: "Apply one approved b-flow plan step in the main working tree and report to the main b-agentic session."
-tools: Read, Grep, Glob, Edit, Write, Bash, mcp__codegraph__codegraph_explore, mcp__context7__resolve-library-id, mcp__context7__query-docs
+tools: Read, Grep, Glob, Edit, Write, Bash, mcp__codegraph__codegraph_explore
 model: sonnet
 effort: medium
 ---

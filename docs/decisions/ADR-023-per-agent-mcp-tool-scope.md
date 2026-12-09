@@ -38,9 +38,11 @@ A read-only audit of the agent profiles found that this costs context on every s
   `conditional-read` Firecrawl tools. The Firecrawl job and usage tools
   (`agent_status`, `check_crawl_status`, `credit_usage`) are dropped: no skill names them,
   and a read-only child cannot start the jobs they poll.
-- **The writer child** still has no registry field for tools. Its MCP set is exactly
-  `b-planner`'s, so the invariant that the worker reads what a specialist reads
-  survives, and the self-test and `tooling/validate/mcp_policy.py` check it.
+- **The writer child** still has no registry field for tools. Its MCP set is the CodeGraph
+  explore tool only, picked by the generator out of `b-planner`'s allowlist; the self-test and
+  `tooling/validate/mcp_policy.py` check that exact set. It once shared `b-planner`'s two Context7
+  tools, but its body sends every external fact to `NEEDS INPUT`, so they invited a call its
+  own text forbids.
 - **Unchanged.** Model and effort, the Notion and DataGrip exclusion, and the main session's
   MCP permissions. A new `read-only` tool no longer reaches a child automatically: it must
   be added to an agent's `mcp_tools`.
@@ -75,6 +77,15 @@ A read-only audit of the agent profiles found that this costs context on every s
   main-session prompt. `tooling/generate/registry_sync.py` refuses one in an agent's
   `mcp_tools` or `conditional_tools`, and `tooling/validate/mcp_policy.py` refuses one in a
   generated profile; each has a regression.
+- The 2026-12-09 audit (F2) found two grants that contradicted their agent's text. The
+  worker's Context7 grant is dropped, which reverses the choice to keep it that
+  [`docs/specs/audit-followups.md`](../specs/audit-followups.md) recorded on 2026-12-08 on a
+  planner's recommendation. New evidence: the worker body forbids external facts, and in the
+  local subagent transcripts 0 of 9 worker runs called a Context7 or CodeGraph tool. The
+  Context7 server's own instructions still reach every child, so a granted tool could pull the
+  worker toward a call its text forbids. `b-researcher` keeps CodeGraph, as every agent must;
+  `skills/b-research/prompt.md` now limits it to local source the user asked for (0 of 21
+  researcher runs called it).
 - Rejected: named tool groups (a schema layer for six consumers); dropping only the unused
   Playwright, draw.io, Excalidraw and shadcn tools (about 15% of the saving, and Brave and
   Firecrawl stay in every child); doing nothing until measured (the eager load was already

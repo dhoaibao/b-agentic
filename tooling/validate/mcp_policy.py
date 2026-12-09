@@ -722,14 +722,14 @@ def main() -> int:
         elif research_tools.intersection(tools):
             errors.append(f"{agent} must not inherit researcher-only Firecrawl tools")
 
-    # The writer child (ADR-015) is Claude Code only and the one profile with Edit and Write: its
-    # reads are the specialists' reads, and it gets no prompt, delegation, or mutating MCP class.
+    # The writer child (ADR-015) is the one profile with Edit and Write: its MCP reads are the
+    # CodeGraph tool alone (ADR-023), and it gets no prompt, delegation, or mutating MCP class.
     worker = agent_tools("b-worker")
     if worker[: len(WORKER_BASE_TOOLS)] != list(WORKER_BASE_TOOLS):
         errors.append(f"b-worker must start with exactly {', '.join(WORKER_BASE_TOOLS)}")
     worker_mcp = [tool for tool in worker if tool.startswith("mcp__")]
-    if worker_mcp != [tool for tool in agent_tools("b-planner") if tool.startswith("mcp__")]:
-        errors.append("b-worker MCP tools must be exactly b-planner's MCP tools")
+    if worker_mcp != ["mcp__codegraph__codegraph_explore"]:
+        errors.append("b-worker MCP tools must be exactly the CodeGraph explore tool")
     if any(classified.get(tool) != "read-only" for tool in worker_mcp):
         errors.append("b-worker MCP tools must all be classed read-only")
     if "mcp__codegraph__codegraph_explore" not in worker:

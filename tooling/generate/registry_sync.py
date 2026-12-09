@@ -1365,9 +1365,14 @@ WORKER_TURN_BUDGET_NOTICE = (
 )
 
 
+def worker_mcp_tools(agents: dict[str, dict[str, Any]], policy: dict[str, Any]) -> list[str]:
+    """CodeGraph only: the worker's text sends every external fact to NEEDS INPUT, so Context7 would invite a forbidden call."""
+    return [tool for tool in agent_mcp_tools(agents["b-planner"], policy) if tool == CODEGRAPH_TOOL]
+
+
 def worker_tool_list(agents: dict[str, dict[str, Any]], policy: dict[str, Any]) -> list[str]:
-    """Edit and Write on top of the planner's reads; never a mutating MCP class, a prompt, or a child."""
-    return [*WORKER_TOOLS, *agent_mcp_tools(agents["b-planner"], policy)]
+    """Edit and Write on top of the reads, plus CodeGraph; never a mutating MCP class, a prompt, or a child."""
+    return [*WORKER_TOOLS, *worker_mcp_tools(agents, policy)]
 
 
 def render_worker_body(name: str, runtime: str = "claude") -> list[str]:
@@ -1620,10 +1625,10 @@ def validate_worker_regressions(
         head, _, _body = rendered.partition("\n---\n")
         frontmatter = dict(line.split(": ", 1) for line in head.removeprefix("---\n").splitlines() if ": " in line)
         tools = [tool.strip() for tool in frontmatter.get("tools", "").split(",")]
-        if tools[: len(WORKER_TOOLS)] != list(WORKER_TOOLS) or tools[len(WORKER_TOOLS) :] != agent_mcp_tools(
-            agents["b-planner"], policy
-        ):
-            errors.append(f"worker regression: {name} tools must be the worker set plus b-planner's MCP tools")
+        if tools[: len(WORKER_TOOLS)] != list(WORKER_TOOLS) or tools[len(WORKER_TOOLS) :] != [CODEGRAPH_TOOL]:
+            errors.append(
+                f"worker regression: {name} tools must be the worker set plus only the CodeGraph explore tool"
+            )
         if WORKER_FORBIDDEN_TOOLS & set(tools) or any(tool.startswith("mcp__notion__") for tool in tools):
             errors.append(f"worker regression: {name} must not receive a prompt, delegation, notebook, or Notion tool")
         if set(frontmatter) - {"name", "description", "tools", "model", "effort", "maxTurns"}:
@@ -1744,9 +1749,9 @@ def render_pi_agent_file(name: str, agent: dict[str, Any], skills: list[dict[str
 
 
 def pi_worker_tool_list(agents: dict[str, dict[str, Any]], policy: dict[str, Any]) -> list[str]:
-    """Pi's worker tools (read + edit/write + bash) plus b-planner's read-only MCP allowlist."""
+    """Pi's worker tools (read + edit/write + bash) plus the CodeGraph explore tool only."""
     ids = pi_mcp_tool_ids(policy)
-    return [*RUNTIMES["pi"]["worker_tools"], *(ids[name] for name in agent_mcp_tools(agents["b-planner"], policy))]
+    return [*RUNTIMES["pi"]["worker_tools"], *(ids[name] for name in worker_mcp_tools(agents, policy))]
 
 
 def render_pi_worker_file(
@@ -1911,6 +1916,8 @@ def pi_output_errors(outputs: dict[str, str], hits: set[str]) -> list[str]:
                 excluded = pi["worker_excluded_tools"]
                 if not listed or listed_set & set(excluded) or not set(pi["worker_tools"]) <= listed_set:
                     errors.append(f"pi output {path}: worker must list {pi['worker_tools']} and none of {excluded}")
+                if [item for item in listed if item.startswith("mcp:")] != ["mcp:codegraph/codegraph_explore"]:
+                    errors.append(f"pi output {path}: worker must list only the mcp:codegraph/codegraph_explore tool")
                 if frontmatter.get("excludeTools") != ", ".join(excluded):
                     errors.append(f"pi output {path}: worker must exclude {', '.join(excluded)}")
                 cfg = pi.get("workers", {}).get(agent_name)
@@ -2072,6 +2079,12 @@ def validate_pi_regressions(
                 {"agents/b-worker.md": o["agents/b-worker.md"].replace("tools: ", "tools: subagent, ")}
             ),
             "a Pi worker given subagent",
+        ),
+        (
+            lambda o, h: o.update(
+                {"agents/b-worker.md": o["agents/b-worker.md"].replace("tools: ", "tools: mcp:context7/query-docs, ")}
+            ),
+            "a Pi worker given a Context7 tool",
         ),
         (
             lambda o, h: o.update(

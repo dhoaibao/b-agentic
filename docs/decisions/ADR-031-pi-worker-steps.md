@@ -20,7 +20,7 @@ main session with `--by main`. Meanwhile `pi-subagents` 0.89.2 natively supports
 
 - Render `agents/b-worker.md` on Pi from `skills/registry.yaml` (`workers`) and `references/runtimes.yaml`
   (`runtimes.pi.workers`, `worker_tools`, `worker_excluded_tools`), granting `read`, `grep`, `find`, `ls`, `bash`,
-  `edit`, `write`, and `b-planner`'s read-only `mcp:` tools while keeping `excludeTools: subagent, ask_user_question`
+  `edit`, `write`, and the `mcp:codegraph/codegraph_explore` tool only while keeping `excludeTools: subagent, ask_user_question`
   and `allowNestedSubagents: false`.
 - Keep the shared worker body in `tooling/generate/registry_sync.py` and share the `b-plan` / `b-flow` worker text
   across runtimes via two Pi glossary entries in `references/runtimes.yaml` (reducing canonical runtime marker lines
