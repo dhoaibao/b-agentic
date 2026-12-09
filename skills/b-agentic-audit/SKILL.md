@@ -99,7 +99,9 @@ supply its completed origin-freshness evidence:
   available for inspecting repository evidence; do not run mutating commands.
   Inspect the main session's supplied freshness, status, audit-script, and
   narrow-check evidence; state an explicit evidence gap when a required check
-  cannot be run read-only.
+  cannot be run read-only. If `rtk` elides output you need, recover it with
+  `rtk recall <hash> --full` or run `rtk bypass <read-only command>`; never infer from a
+  truncated view.
 - `Read` - inspect `docs/decisions/ADR-001-b-agentic-design-record.md`, the later ADRs
   (ADR-002 onward) that refine or replace parts of it, and the canonical source files they
   cite; prefer sources over generated assets when comparing behavior.

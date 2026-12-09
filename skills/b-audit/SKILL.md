@@ -68,7 +68,7 @@ Before any other audit step or repository read, require the main session to supp
 
 ## Tool guidance
 
-- Read-only shell commands (for example `git status`, `git diff`, `rg`) inspect repository evidence; run nothing that mutates. Use the main session's supplied status and documented-check output, and state an explicit evidence gap when a required check cannot be run read-only.
+- Read-only shell commands (for example `git status`, `git diff`, `rg`) inspect repository evidence; run nothing that mutates. Use the main session's supplied status and documented-check output, and state an explicit evidence gap when a required check cannot be run read-only. If `rtk` elides output you need, recover it with `rtk recall <hash> --full` or run `rtk bypass <read-only command>`; never infer from a truncated view.
 - Native `Read` inspects the repository's own instruction and decision docs and the sources they cite; prefer sources over generated assets.
 - Never run registry-contacting commands (`npm audit`, `pip-audit`, `osv-scanner`, `npm outdated`, or similar): they send manifest data off the machine. Ask the main session to obtain the user's approval and supply the output; report dependency advisories as unverified without it.
 - `context7` verifies versioned API compatibility using public package names only; it serves docs, not authoritative latest-release data, so latest released versions come only from approved outdated-check output the main session supplies. Never upload repository content, credentials, or private URLs.
