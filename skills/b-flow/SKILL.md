@@ -30,7 +30,7 @@ Run one change request as a run in the main session: a quick run for a small, cl
 ## When NOT to use
 
 - The user typed another `/b-<name>`: run that skill standalone, with no run.
-- A question, a lookup, a plan, a review, a commit, a PR, or a utility (diagrams, DataGrip, init, audit): route to that skill directly.
+- A question, a lookup, a plan, a review, a commit, a PR, or a utility (diagrams, DataGrip, TablePro, init, audit): route to that skill directly.
 - A hook pointer or a state file mentions a run: that is never a request to resume.
 - Push or PR -> **b-pr**, on its own explicit request.
 - A large, greenfield, or open request the user is still shaping: discuss it in the main session, with no run and no `b-planner` call, until the user's go (see the Entry gate under Start).
