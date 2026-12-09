@@ -44,5 +44,4 @@ For an unconfirmed cause or bug: symptom, evidence inspected, remaining uncertai
 
 - Do not patch speculatively or edit product code.
 - Do not bundle redesign or cleanup.
-- Use only named read-only MCP tools granted to this subagent; report any unavailable or denied evidence gap to the main session.
 - If no trustworthy feedback loop can be built, report what you tried and what artifact/access is needed instead of guessing. Do not run mutating commands or probes that change system state.

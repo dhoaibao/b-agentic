@@ -31,7 +31,7 @@ The main session runs the `b-reviewer` subagent. The subagent is a fresh, read-o
 
 ## Steps
 
-Main session, before the handoff: confirm the baseline, acceptance, exact candidate paths, and fresh passing required checks. Freeze the candidate with the snapshot CLI and record its `fingerprint` as F0; pass each check result with the fingerprint of the tree it ran on, and a check run before the last change is not fresh. The CLI omits git-ignored files unless they are named: pass every relevant ignored/derived artifact with `--include-ignored <path>` at every checkpoint, and block the handoff, reporting the uncovered paths, when one cannot be named. Treat `complete: false` (exit 3) as blocking, and block when protected content's identity cannot safely be checked. If the CLI is unavailable, no review can run: block it (no verdict) and report the gap. Do not claim requirements coverage without a baseline.
+Main session, before the handoff: confirm the baseline, acceptance, exact candidate paths, and fresh passing required checks. Freeze the candidate with the snapshot CLI and record its `fingerprint` as F0; pass each check result with the fingerprint of the tree it ran on, and a check run before the last change is not fresh. Pass every relevant ignored/derived artifact with `--include-ignored <path>` at every checkpoint. Step 1's snapshot blocks (an ignored artifact that cannot be named, `complete: false`, uncheckable protected content, a missing CLI) apply to this freeze too: block the handoff with no verdict and report the gap. Do not claim requirements coverage without a baseline.
 
 Reviewer steps (`b-reviewer` child):
 
