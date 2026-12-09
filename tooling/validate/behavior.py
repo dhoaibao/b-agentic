@@ -938,8 +938,8 @@ def validate_codegraph_usage_regression(errors: list[str]) -> None:
                 )
 
 
-# ADR-045: the helpers are called by name from the agent's PATH. b-flow also maps the source file names to them in its
-# own text; any other skill or the kernel naming one fails with exit 127 when typed literally.
+# ADR-045: the helpers are called by name from the agent's PATH across the kernel, skills, registry, and runtimes;
+# naming a source file fails with exit 127 when typed literally.
 SHORT_HELPER_NAME = re.compile(r"(?<![\w./-])(?:b_run\.py|b-state\.mjs|b-candidate-snapshot\.mjs)(?![\w-])")
 LONG_HELPER_FORM = re.compile(r"python3 -I -B|bun --no-env-file")
 WRAPPER_PATH = re.compile(
@@ -982,23 +982,28 @@ def validate_helper_name_regression(errors: list[str]) -> None:
         sys.path.pop(0)
     wrappers = set(WRAPPER_LINES)
     kernel = ROOT / "references" / "kernel.template.md"
-    b_flow = ROOT / "skills" / "b-flow" / "prompt.md"
-    for path in [kernel, *sorted((ROOT / "skills").glob("*/prompt.md"))]:
-        # b-flow maps the source file names to the wrappers itself, so only its paths are checked.
-        check = wrapper_path_errors if path == b_flow else helper_name_errors
-        errors.extend(check(str(path.relative_to(ROOT)), path.read_text(), wrappers))
-    registry = ROOT / "skills" / "registry.yaml"
-    errors.extend(wrapper_path_errors(str(registry.relative_to(ROOT)), registry.read_text(), wrappers))
+    targets = [
+        kernel,
+        ROOT / "references" / "runtimes.yaml",
+        ROOT / "skills" / "registry.yaml",
+        *sorted((ROOT / "skills").glob("*/prompt.md")),
+        *sorted((ROOT / "skills").glob("*/SKILL.md")),
+    ]
+    for path in targets:
+        errors.extend(helper_name_errors(str(path.relative_to(ROOT)), path.read_text(), wrappers))
     kernel_text = kernel.read_text()
     errors.extend(
         f"helper name regression: the kernel lacks {clause!r} (ADR-045)"
         for clause in HELPER_PATH_CLAUSES
         if clause not in kernel_text
     )
-    # The check proves itself: a full path under either runtime folder must be reported.
+    # The check proves itself: full wrapper paths and legacy helper script names must be reported.
     for sample in ("~/.claude/b-agentic/bin/b-run runs", "$HOME/.pi/agent/b-agentic/bin/b-state check"):
         if not wrapper_path_errors("sample", sample, wrappers):
             errors.append(f"helper name regression: the check misses the wrapper path in {sample!r}")
+    for sample in ("b-state.mjs check", "b_run.py handoff clarify"):
+        if not helper_name_errors("sample", sample, wrappers):
+            errors.append(f"helper name regression: the check misses the legacy helper name in {sample!r}")
 
 
 def validate_requires_markers(errors: list[str]) -> None:
@@ -1305,7 +1310,7 @@ def validate_cross_skill_contracts(errors: list[str]) -> None:
         },
         "skills/b-flow/prompt.md": {
             "required": (
-                "run no `b-state.mjs init`, and call no `b-planner` unless the user asks for a plan or comparison",
+                "run no `b-state init`, and call no `b-planner` unless the user asks for a plan or comparison",
                 "Only an explicit go passes the gate",
                 'A question, a new idea, or "sounds good" is not a go.',
                 "A small, clear request passes at once.",
@@ -1321,7 +1326,7 @@ def validate_cross_skill_contracts(errors: list[str]) -> None:
                 "with the one option the planner or the skill marks as recommended",
                 "`auto: <chosen> (recommended by <source>); rejected: <others>`",
                 "a `## Decisions` table: Run | Phase | Question | Chosen (recommended) | Alternatives | Basis",
-                "`b-state.mjs approve --program-from <previous run> --commit yes --branch-target current`",
+                "`b-state approve --program-from <previous run> --commit yes --branch-target current`",
                 "a refusal is a stop, and an ordinary approval is never its substitute without a new approval round",
                 "never `approved`. Only the main session writes it, and it grants no approval",
                 "The Stop section holds in every program run.",
@@ -1330,7 +1335,7 @@ def validate_cross_skill_contracts(errors: list[str]) -> None:
                 "At 90 counted minutes, the next `check`, `advance`, or `record` keeps its own result",
             ),
             # A program run asks at every time stop: the first one is no longer continued alone.
-            "forbidden": ("auto: first time stop",),
+            "forbidden": ("auto: first time stop", "in its `next` lines"),
         },
         "skills/b-pr/prompt.md": {
             "required": (

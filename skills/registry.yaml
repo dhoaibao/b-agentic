@@ -70,7 +70,7 @@
     {
       "name": "b-plan",
       "execution": {"mode": "subagent", "agent": "b-planner"},
-      "contract": {"role": "phase", "phases": ["clarify"], "evidence": "the spec and plan JSON, which the main session writes with `b_run.py write spec` and `write plan`", "parallel_safe": true},
+      "contract": {"role": "phase", "phases": ["clarify"], "evidence": "the spec and plan JSON, which the main session writes with `b-run write spec` and `write plan`", "parallel_safe": true},
       "handoff": ["goal, constraints, non-goals, known decisions and prior findings; branch, HEAD, ahead/behind, and git status baseline; state gaps rather than asking the child to guess history"],
       "phase": "Decide",
       "use": "Figure out what to do when scope or approach is fuzzy, then produce an execution-ready plan",
@@ -149,7 +149,7 @@
     {
       "name": "b-frontend",
       "execution": {"mode": "main"},
-      "contract": {"role": "phase", "phases": ["implement", "fix"], "evidence": "the changed tree for a plan step (`b-state.mjs record step S-n`); in fix, dispositions in `followups.md`", "parallel_safe": false},
+      "contract": {"role": "phase", "phases": ["implement", "fix"], "evidence": "the changed tree for a plan step (`b-state record step S-n`); in fix, dispositions in `followups.md`", "parallel_safe": false},
       "phase": "Build",
       "use": "Implement contextual frontend/UI code, styling, responsive behavior, interactions, visual refreshes, and landing pages",
       "argument_hint": "[UI change]",
@@ -227,7 +227,7 @@
     {
       "name": "b-implement",
       "execution": {"mode": "main"},
-      "contract": {"role": "phase", "phases": ["implement", "fix"], "evidence": "the changed tree for a plan step (`b-state.mjs record step S-n`); in fix, dispositions in `followups.md`", "parallel_safe": false},
+      "contract": {"role": "phase", "phases": ["implement", "fix"], "evidence": "the changed tree for a plan step (`b-state record step S-n`); in fix, dispositions in `followups.md`", "parallel_safe": false},
       "phase": "Build",
       "use": "Make the scoped non-UI change from an approved plan or a small direct request",
       "argument_hint": "[approved plan or change]",
@@ -313,7 +313,7 @@
     {
       "name": "b-refactor",
       "execution": {"mode": "main"},
-      "contract": {"role": "phase", "phases": ["implement", "fix"], "evidence": "the changed tree for a plan step (`b-state.mjs record step S-n`); in fix, dispositions in `followups.md`", "parallel_safe": false},
+      "contract": {"role": "phase", "phases": ["implement", "fix"], "evidence": "the changed tree for a plan step (`b-state record step S-n`); in fix, dispositions in `followups.md`", "parallel_safe": false},
       "phase": "Build",
       "use": "Rename, extract, move, inline, simplify, or delete behavior-preserving code",
       "argument_hint": "<transform and target>",
@@ -364,7 +364,7 @@
     {
       "name": "b-test",
       "execution": {"mode": "main"},
-      "contract": {"role": "phase", "phases": ["implement", "fix"], "evidence": "the changed tree for a plan step (`b-state.mjs record step S-n`); in fix, dispositions in `followups.md`", "parallel_safe": false},
+      "contract": {"role": "phase", "phases": ["implement", "fix"], "evidence": "the changed tree for a plan step (`b-state record step S-n`); in fix, dispositions in `followups.md`", "parallel_safe": false},
       "phase": "Validate",
       "use": "Write or fix unit, integration, contract, and simulated-DOM tests",
       "argument_hint": "[test target or failure]",
@@ -459,7 +459,7 @@
     {
       "name": "b-review",
       "execution": {"mode": "subagent", "agent": "b-reviewer"},
-      "contract": {"role": "phase", "phases": ["review"], "evidence": "the report verbatim (`b_run.py write review`) and the round's findings in `followups.md`, then the verdict and gate (`b-state.mjs record review --gate`)", "parallel_safe": true},
+      "contract": {"role": "phase", "phases": ["review"], "evidence": "the report verbatim (`b-run write review`) and the round's findings in `followups.md`, then the verdict and gate (`b-state record review --gate`)", "parallel_safe": true},
       "handoff": [
         "baseline (branch, HEAD, ahead/behind, git status) and the review target: the working tree, or a base ref the main session resolved to a commit id",
         "the review round number (1 for a first review; it prefixes finding IDs), acceptance criteria, each fresh required-check result with the `b-snapshot` fingerprint of the tree it ran on, the kernel risk triggers that apply, and the exact candidate paths",
@@ -490,7 +490,7 @@
     {
       "name": "b-qa",
       "execution": {"mode": "main"},
-      "contract": {"role": "phase", "phases": ["qa"], "evidence": "the `qa.md` matrix, then each criterion and the verdict (`b-state.mjs record ac`, `record qa`)", "parallel_safe": true},
+      "contract": {"role": "phase", "phases": ["qa"], "evidence": "the `qa.md` matrix, then each criterion and the verdict (`b-state record ac`, `record qa`)", "parallel_safe": true},
       "phase": "Validate",
       "use": "Check a reviewed candidate against its acceptance criteria with fresh evidence and a QA verdict",
       "argument_hint": "[acceptance criteria or candidate]",
@@ -528,7 +528,7 @@
     {
       "name": "b-commit",
       "execution": {"mode": "main"},
-      "contract": {"role": "phase", "phases": ["commit"], "evidence": "the commits of the approved candidate (`b-state.mjs record commit`)", "parallel_safe": false},
+      "contract": {"role": "phase", "phases": ["commit"], "evidence": "the commits of the approved candidate (`b-state record commit`)", "parallel_safe": false},
       "phase": "Ship",
       "use": "Split working-tree changes into cohesive commits from an explicit user request",
       "argument_hint": "[commit instructions]",

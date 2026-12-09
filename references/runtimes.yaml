@@ -79,8 +79,8 @@
         {"from": "`Grep`", "to": "`grep`"},
         {"from": "`Glob`", "to": "`find`"},
         {
-          "from": "First `check` is ok and `b_run.py worker-profile` reports ok;",
-          "to": "First `check` is ok and `b_run.py worker-profile --step S-n` reports ok;"
+          "from": "First `check` is ok and `b-run worker-profile` reports ok;",
+          "to": "First `check` is ok and `b-run worker-profile --step S-n` reports ok;"
         },
         {
           "from": "Make one `Agent` call with `subagent_type` `b-worker`, passing that packet and the name of the step's phase skill, reply with one status line, and end the turn: the harness starts the worker in the background, and that is the wait the kernel requires, not background work you continue beside.",

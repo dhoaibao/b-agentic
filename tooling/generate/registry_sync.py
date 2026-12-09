@@ -984,7 +984,7 @@ def render_phase_contracts(skills: list[dict[str, Any]]) -> str:
     for phase in packet_phases():
         lines.append(
             f"| {phase} | {names(phase, 'phase') or 'main session'} | {names(phase, 'provider') or 'none'}"
-            f" | `b_run.py handoff {phase}` |"
+            f" | `b-run handoff {phase}` |"
         )
     # Skills that return the same evidence share one line.
     returned: dict[str, list[str]] = {}
