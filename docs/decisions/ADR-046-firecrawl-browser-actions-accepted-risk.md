@@ -43,6 +43,12 @@ backend, or an endpoint set in its place, carries these actions out was not test
 - The 2026-12-06 audit's live probe of firecrawl-mcp 3.42.0, the version this record was checked against, also listed
   `storeInCache` and `lockdown` on `firecrawl_scrape`. The reopen condition has not fired (same version, no other
   grant). What either argument does upstream was not verified, so this record claims no behavior for them.
+- The 2026-12-09 audit's live probe of firecrawl-mcp 3.43.0 listed `domainTools` and `toolDetail` on both
+  `firecrawl_scrape` and `firecrawl_search`, and `zeroDataRetention`, `redactPII`, and `parsers` on
+  `firecrawl_scrape`; `actions` and `profile` remain. The tools' own descriptions present `domainTools` and
+  `toolDetail` as discovery of matching Alexandria providers, not page interaction, so the reopen condition is judged
+  not fired (an inference). What any of these arguments does upstream was not verified, and no behavior is claimed
+  for them.
 - Rejected: a guard that asks whenever `actions` or `profile` is present (harmless waits and scrolls would prompt too);
   a guard that asks only for interactive action types (a new upstream type would pass); classing both tools to ask
   (every search and scrape would prompt); removing both tools from `b-researcher` (it needs them to find and read
