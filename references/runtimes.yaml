@@ -29,14 +29,14 @@
       "hook_dir": "$HOME/.pi/agent/b-agentic/hooks",
       "agent_models": [],
       "agents": {
-        "b-planner": {"model": "openai/gpt-6.2-sol", "thinking": "high"},
-        "b-researcher": {"model": "hdwebsoft/deepseek-v4.1-flash", "thinking": "high"},
-        "b-debugger": {"model": "openai/gpt-6.2-sol", "thinking": "high"},
-        "b-auditor": {"model": "openai/gpt-6.2-sol", "thinking": "high"},
-        "b-reviewer": {"model": "openai/gpt-6.2-sol", "thinking": "high"}
+        "b-planner": {"model": "antigravity/gemini-4-neon", "thinking": "high"},
+        "b-researcher": {"model": "antigravity/gemini-4-hydrogen", "thinking": "high"},
+        "b-debugger": {"model": "antigravity/gemini-4-neon", "thinking": "high"},
+        "b-auditor": {"model": "antigravity/gemini-4-neon", "thinking": "high"},
+        "b-reviewer": {"model": "antigravity/gemini-4-neon", "thinking": "high"}
       },
       "workers": {
-        "b-worker": {"model": "hdwebsoft/deepseek-v4.1-flash", "thinking": "high"}
+        "b-worker": {"model": "openai/gpt-6.2-sol", "thinking": "high"}
       },
       "editing_tools": ["edit", "write"],
       "read_only_tools": ["read", "grep", "find", "ls", "bash"],

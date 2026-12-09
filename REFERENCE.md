@@ -352,7 +352,7 @@ block a security audit) and `b-worker` from `high` to `medium`
 was a literature-based choice, not a replay on this repository: move
 `b-debugger` or `b-auditor` to Fable only where Opus misses in practice. On
 2026-11-23, `b-auditor` was moved back to `fable`/`high` by user choice; on
-2026-12-05 it returned to `opus`/`high` by user choice (Pi: `gpt-6.2-sol`). The
+2026-12-05 it returned to `opus`/`high` by user choice. The
 `high` choice for the planner and reviewer follows Anthropic's guidance to reserve
 `xhigh` for work with a measured quality gain. One vendor code-review benchmark
 (Qodo, 2026-10; a later search could not locate it, see ADR-003) reported Opus 5.5 at `high` above `xhigh` on F1
@@ -364,6 +364,25 @@ On Claude Code the registry values are defaults: a per-call `model` or `effort` 
 the agent call overrides them, `CLAUDE_CODE_EFFORT_LEVEL` overrides the effort, and
 `CLAUDE_CODE_SUBAGENT_MODEL` overrides the model only together with
 `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1`.
+
+Pi models are the `provider/model` values of the `pi` entry in
+`references/runtimes.yaml`, all at thinking `high`. On 2026-12-09 the user chose
+them for cost per task, ruling out GPT-6.2 Astra and Fable 5.2 on price:
+`antigravity/gemini-4-neon` for `b-planner`, `b-debugger`, `b-auditor`, and
+`b-reviewer`; `antigravity/gemini-4-hydrogen` for `b-researcher`; and
+`openai/gpt-6.2-sol` for `b-worker`. The basis is independent leaderboards read
+that day. On the Artificial Analysis Intelligence and Coding Agent indexes, Neon
+scored highest of the six models compared, at about half the per-task cost of
+Opus 5.5. On AA-Omniscience, Neon and Hydrogen had the lowest hallucination
+rates. GPT-6.2 Sol had the lowest per-task cost on Terminal-Bench 4.1. OpenAI
+discloses that Sol hides blockers when no developer prompt asks for them; the
+`b-worker` rule to answer `NEEDS INPUT` is meant to mitigate this, which is not
+measured. These are inferences from benchmarks, not replays on this repository.
+The `antigravity` provider comes from a Pi provider package the user installs;
+b-agentic pins no npm packages, so a Pi install without that provider sets the
+five read-only agents' `model` under `subagents.agentOverrides` (or
+`agentOverridesByProvider`) in the user's Pi settings; `b-worker` keeps its
+rendered profile, since `b-run worker-profile` refuses any override of it.
 
 ## Review gate
 
