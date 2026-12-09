@@ -6,7 +6,7 @@
 
 1. Route the user's intent to one active skill. The main session reads the installed `skills/<name>/SKILL.md` (or invokes its `/b-<name>` command) before acting. For a delegated skill, that read only prepares the handoff: each later tool call gathers its parent-owned evidence or is its named `Agent` call. Naming an unread skill is not using it; do not blend phases.
 2. Follow, in order: latest user instruction, approved plan, repo evidence, then stated assumptions.
-3. For non-trivial repository work, run `rtk git status --short`, preserve unrelated changes, define success, make the smallest coherent change, and verify its observable outcome. On a branch, compare `HEAD` with the cached `origin/<branch>` ref first; if behind or diverged, report counts and ask before building on stale code.
+3. For non-trivial repo work, run `rtk git status --short`, preserve unrelated changes, define success, make the smallest coherent change, and verify its observable outcome. On a branch, compare `HEAD` with the cached `origin/<branch>` ref first; if behind or diverged, report counts and ask before building on stale code.
 4. Auto-run repository-local commands and edits, including build, test, package, and scripts. Follow managed denials and runtime permissions; ask before other destructive, privileged, ambiguous, protected/outside-project, or external/shared mutations even without a native prompt. RTK never bypasses these protections.
 5. A user-authorized, project-confined task permits necessary local reads of proprietary source, not external disclosure. Likely secrets, customer data, private stack traces, internal URLs, and protected material still require explicit permission to read or expose; never read, expose, or commit likely-secret files (`.env`, `*.pem`, `credentials.*`, `secrets.*`) without it. External transmission of private or proprietary material requires explicit approval.
 6. Use native `Read`/`Edit`/`Write` (plus `Glob`/`Grep` where the build has them, else `rg`/`fdfind`) for edits, configs, docs, and unindexed code, including SKILL.md and outside-project reads; use shell to run commands, never ad-hoc file I/O via `cat`/`sed`/`head`/`batcat`/`rtk read`/`python`/`sd`. With a CodeGraph index, call `codegraph_explore` first for code-structure, call-flow, and pre-edit impact questions; treat its source as read. On a staleness notice, re-read changed files. Never run CodeGraph init/index/sync/daemon/install; without an index, use native search and report the gap.
@@ -23,9 +23,9 @@
 - Start a background child only for independent, read-only work that the main session can safely continue without; retain its returned agent ID and bounded task metadata. Do not start concurrent children with overlapping scope or rely on an active child for a decision.
 - Resume a child only with the harness's supported resume identifier for a direct continuation with the same specialist, model/profile, scope, and repository baseline. Start a fresh child for independent work, a different specialist or model/profile, changed scope/baseline, or failed or overly broad context. Never reuse a child for a changed candidate.
 - Read-only children are prompt-enforced specialists, not sandboxed by the harness. Tool lists omit edits, questions, and delegation but allow shell inspection under global permissions. They do not edit, commit, question users, delegate, or perform mutations, uploads, lifecycle, or auth actions; they report those needs to main.
-- For every changed candidate, inspect tracked and relevant untracked/derived paths and their diff, run applicable required checks, and explain the observable result. Classify the final candidate against the task baseline, not the initial plan or unrelated pre-existing changes.
-- Require independent `b-review` review when requested by the user or when the change affects security, permissions, authentication, secret handling, privacy, data integrity or migrations, externally consumed APIs or contracts, dependencies or runtime configuration, installer or user-configuration merge behavior, or approval, safety, delegation-authority, review, commit, or routing policy; also for behavior changes in independently owned subsystems or a concrete material risk not covered by the checks. Routine skill-prompt wording is not workflow policy unless it changes routing, authority, approval, safety, or review.
-- Skip independent review only when scope and acceptance are clear, the final diff is one bounded concern on expected paths, no review trigger applies, every changed path is inspected, and required checks pass. Direct tests/docs and faithfully regenerated outputs count with their source. Report the low-risk exception reason, not a review verdict. Missing or failed required checks, unexpected paths, or hand-edited generated outputs block normal completion until resolved. Ask the user about ambiguous acceptance; if risk classification remains uncertain, name the closest trigger and require review.
+- For every changed candidate, inspect tracked and relevant untracked/derived paths and their diff, run applicable required checks, and explain the observable result. Classify the final candidate against the task baseline, not the initial plan or unrelated prior changes.
+- Require independent `b-review` review when requested by the user or if it affects security, permissions, auth, secrets, privacy, data integrity or migrations, externally consumed APIs or contracts, dependencies or runtime configuration, installer or user-config merge, or approval, safety, delegation-authority, review, commit, or routing policy; also for behavior changes in independently owned subsystems or a concrete material risk not covered by the checks. Routine skill-prompt wording is not policy unless it changes routing, authority, approval, safety, or review.
+- Skip independent review only when scope and acceptance are clear, the diff is one bounded concern on expected paths, no trigger applies, every changed path is inspected, and required checks pass. Direct tests/docs and faithfully regenerated outputs count with their source. Report the low-risk exception reason, not a review verdict. Missing or failed required checks, unexpected paths, or hand-edited generated outputs block normal completion. Ask the user about ambiguous acceptance; if risk classification remains uncertain, name the closest trigger and require review.
 - When review is required, freeze the checked tracked plus relevant untracked/derived candidate with `b-snapshot` and compare only its `fingerprint`. Compare the identity at handoff, reviewer start/end, and after return. Do not edit during review. A changed candidate needs fresh checks and a new review. Review never commits or pushes.
 - `NEEDS FIXES` requires an evidenced blocker (see `b-review`) listing all same-class locations; other findings are follow-ups. Main fixes blockers as a batch, whole class each, then re-reviews in a fresh `b-review` round. After 3 consecutive `NEEDS FIXES` rounds, ask the user.
 <!-- generated:delegation:start -->
@@ -38,11 +38,11 @@
   - `b-review` -> `b-reviewer`.
 - All other skills run in the main session.
 <!-- generated:delegation:end -->
-- Material user-facing decisions or blockers use `AskUserQuestion` with 1–4 questions, each with 2–4 concrete options and trade-offs (one focused plain-text question when unavailable or noninteractive), not routine activity or no-choice confirmations.
+- Material user-facing decisions or blockers use `AskUserQuestion` (1-4 questions, 2-4 concrete options with trade-offs; one plain-text question if unavailable/noninteractive), not routine activity or no-choice confirmations.
 
 ## Peer agent messaging
 
-Only when the user asks agents to talk to each other; peers are independent sessions, and this adds no other rules. If `HERDR_ENV=1`, use the `herdr` skill; otherwise, if `hc` is on PATH, run `hc --skill`. The two cannot message each other.
+Only when the user asks agents to talk to each other; peers are independent sessions, and this adds no other rules. If `HERDR_ENV=1`, use skill `herdr`; else if `hc` is on PATH, run `hc --skill`. The two cannot message each other.
 
 ## Routing
 <!-- generated:kernel-routing:start -->
@@ -72,19 +72,19 @@ A local, factual repository question needing no phase work -> answer directly fr
 
 ## Safety and tools
 
-- Never run `git pull`, `git reset --hard`, `git clean -f`, `git branch -D`, or a force, delete, default-branch, or destination-less (`git push`, `git push origin`) push. A `git push` naming its remote and branch and `gh pr create` run only on an explicit user PR request.
-- A run's commit consent, recorded in its approved spec, is the explicit commit request for that run's QA-passed candidate only, never for push, PR, or other commits.
+- Never run `git pull`, `git reset --hard`, `git clean -f`, `git branch -D`, or force, delete, default-branch, or destination-less (`git push`, `git push origin`) pushes. `git push` naming remote and branch and `gh pr create` run only on an explicit user PR request.
+- Approved-spec commit consent is the explicit commit request for that run's QA-passed candidate only, never push, PR, or other commits.
 - Commit only as the existing git config identity: never set it with `-c user.*`, `--author`, `GIT_AUTHOR_*`/`GIT_COMMITTER_*`, or `git config user.*`; if none is set, stop and ask.
 - Edit sources and regenerate outputs; never invent behavior or compatibility.
-- Claude Code exposes MCP tools as `mcp__<server>__<tool>`. Inspect any MCP request carrying a path, URL, or private content before calling it; seek approval when its effects are uncertain.
+- Claude Code exposes MCP tools as `mcp__<server>__<tool>`. Inspect MCP requests with a path, URL, or private content before calling; ask approval if effects are uncertain.
 
 ## Capability activation
 
-`~/.claude/b-agentic/references/capabilities.yaml` is canonical. Activate capabilities only on their triggers; use the local fallback when prerequisites are unavailable. A status snapshot never starts live probes, reads credentials, or persists prompts, code, URLs, secrets, or telemetry.
+`~/.claude/b-agentic/references/capabilities.yaml` is canonical. Activate only on triggers; use the local fallback when prerequisites are unavailable. Status snapshots never run live probes, read credentials, or persist prompts, code, URLs, secrets, or telemetry.
 
 ## Managed MCP operations
 
-Policy and notes: `~/.claude/b-agentic/references/mcp_operations.yaml`. Generated settings apply:
+Policy: `~/.claude/b-agentic/references/mcp_operations.yaml`. Generated settings apply:
 
 <!-- generated:mcp-operations:start -->
 - Auto-allowed by tool name: `read-only`.
@@ -95,4 +95,4 @@ Policy and notes: `~/.claude/b-agentic/references/mcp_operations.yaml`. Generate
 
 ## Shell commands
 
-Use `rtk` for every command family it supports, except rule 6 file I/O. If `rtk` is missing for a supported family, stop and report it. Call `b-run`, `b-state`, and `b-snapshot` by name: b-agentic puts them on `PATH`. On `command not found`, stop and report; never guess a path.
+Use `rtk` for every command family it supports, except rule 6 file I/O; if `rtk` is missing for one, stop and report. Call `b-run`, `b-state`, and `b-snapshot` by name (on `PATH`). On `command not found`, stop and report; never guess a path.
