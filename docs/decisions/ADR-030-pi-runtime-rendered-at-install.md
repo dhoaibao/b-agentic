@@ -198,6 +198,11 @@ Results recorded:
 - **2026-11-23** (user-confirmed practical Pi use without issues): accepted on the user's confirmation that the Pi
   runtime has been used in practice with no issues. Standalone `pi-permission-classifier` verdicts for check 2 were not
   recorded or itemized separately from general practical use (tracked as a known limit under Classifier above).
+- **2026-12-10** (maintenance gate, [ADR-032](ADR-032-equal-runtimes-three-tier-support.md)): `tests/pi/spike.sh` passed
+  its model-free checks (the guard probe with every case required, and the installed layout under a temporary HOME) on Pi
+  1.9.0 with `pi-subagents` 0.90.0, `@gotgenes/pi-permission-system` 47.0.0, `pi-permission-classifier` 0.7.2 and
+  `@juicesharp/rpiv-ask-user-question` 2.16.0. The opt-in classifier check was not run, and no live `/b-flow` run was
+  repeated.
 
 Optional (still unverified, not required for acceptance): settle the billing and terms of a Claude Pro or Max login in
 Pi through `b-research` (listed under Consequences above).
