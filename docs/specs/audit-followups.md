@@ -68,7 +68,8 @@ b-test lookup rule, the worker profile, and the Playwright exclusion for special
   accepted risk.
 - R3-2: a `b-worker` on a b-test step cannot take the route to `b-research`. Decided in
   `worker-profile-playwright`: the worker body names that route as not applicable, so the worker
-  answers `NEEDS INPUT`; its Context7 grant stays.
+  answers `NEEDS INPUT`; its Context7 grant stays. That grant was dropped later, on 2026-12-09 in
+  38327092; see [ADR-023](../decisions/ADR-023-per-agent-mcp-tool-scope.md).
 
 ### Standing approval
 
