@@ -83,6 +83,7 @@ commands, and what they expose.
 | `b-agentic-audit` | Validate | Audit b-agentic repository conformance, health, skill/kernel quality, and currentness |
 | `b-audit` | Validate | Audit the current project for defects, dependency currentness, architecture drift, test gaps, docs drift, and performance risks |
 | `b-review` | Validate | Review changed code |
+| `b-peer-review` | Validate | Peer review another author's open pull request |
 | `b-qa` | Validate | Check a reviewed candidate against its acceptance criteria with fresh evidence and a QA verdict |
 | `b-flow` | Build | Run a change as a quick or full run with file-backed state, artifacts, and evidence |
 | `b-commit` | Ship | Split working-tree changes into cohesive commits from an explicit user request |

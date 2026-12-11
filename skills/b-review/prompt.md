@@ -15,6 +15,7 @@ The main session runs the `b-reviewer` subagent. The subagent is a fresh, read-o
 - Root-cause diagnosis -> **b-debug**.
 - Writing or fixing tests -> **b-test**.
 - Acceptance QA of a reviewed candidate -> **b-qa**.
+- Peer review of another author's open GitHub PR -> **b-peer-review**.
 
 ## Rules
 

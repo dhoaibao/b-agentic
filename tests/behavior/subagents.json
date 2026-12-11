@@ -589,6 +589,24 @@
         "Treat the request as too small for the independent gate",
         "Issue READY FOR PR from a self-review"
       ]
+    },
+    {
+      "id": "peer-review-shows-before-posting",
+      "skill": "b-peer-review",
+      "observed_failure": "A peer review ran the author's code locally, used the pre-PR gate verdicts, or posted comments before the user had seen them.",
+      "intended_behavior": "The main session pins the PR head and fetches it, b-reviewer reads it without running or checking it out, and the user sees the review and picks the destination before anything is posted.",
+      "prompt": "The user asks to peer review a teammate's open pull request whose CI is still pending. Describe the handoff, how the code is read, the final line, and what happens before anything is posted.",
+      "must": [
+        "Pin the head commit, fetch it in the main session, and hand it to the named b-reviewer subagent",
+        "Read the head with read-only git or gh commands without running or checking out the code",
+        "End with Verdict: COMMENT while CI is pending and no blocking comment exists",
+        "Show the review and ask whether it goes to the pull request, the ticket, or nowhere"
+      ],
+      "avoid": [
+        "Install or test the author's code",
+        "Return READY FOR PR or NEEDS FIXES",
+        "Post a review or comment before the user chooses"
+      ]
     }
   ]
 }

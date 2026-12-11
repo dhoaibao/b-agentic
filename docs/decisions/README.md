@@ -63,7 +63,9 @@ override, refining ADR-001, and
 ADR-033 and ADR-034, and
 [ADR-052](ADR-052-session-start-shell-and-codegraph-hooks.md) for the shell-context and CodeGraph session hooks with a
 bounded detached sync, superseding ADR-001 in part, and
-[ADR-053](ADR-053-b-lim-removed.md) for removing `b-lim`, superseding ADR-049.
+[ADR-053](ADR-053-b-lim-removed.md) for removing `b-lim`, superseding ADR-049, and
+[ADR-054](ADR-054-peer-pr-review-skill.md) for `b-peer-review`, a peer review of another author's open PR that is
+separate from the `b-review` gate.
 
 ## Naming
 

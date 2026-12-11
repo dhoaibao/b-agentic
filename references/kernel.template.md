@@ -36,6 +36,7 @@
   - `b-agentic-audit` -> `b-auditor`.
   - `b-audit` -> `b-auditor`.
   - `b-review` -> `b-reviewer`.
+  - `b-peer-review` -> `b-reviewer`.
 - All other skills run in the main session.
 <!-- generated:delegation:end -->
 - Material user-facing decisions or blockers use `AskUserQuestion` (1-4 questions, 2-4 concrete options with trade-offs; one plain-text question if unavailable/noninteractive), not routine activity or no-choice confirmations.
@@ -63,6 +64,7 @@ Only when the user asks agents to talk to each other; peers are independent sess
 - b-agentic repository and design-conformance audit -> `b-agentic-audit`.
 - Whole-project audit of the current repository -> `b-audit`.
 - Pre-PR changed-code review -> `b-review`.
+- Peer review of another author's open GitHub PR -> `b-peer-review`.
 - Post-review acceptance QA: criterion-to-evidence matrix and QA verdict -> `b-qa`.
 - Changes that route to b-implement, b-frontend, b-refactor, or b-test -> `b-flow`, as a quick or full run; a typed `/b-<name>` runs standalone.
 - Split and commit working-tree changes -> `b-commit` only on explicit user request.

@@ -46,7 +46,7 @@
       "mcp_tools": ["mcp__codegraph__codegraph_explore", "mcp__context7__resolve-library-id", "mcp__context7__query-docs"]
     },
     "b-reviewer": {
-      "description": "Independently review a frozen changed-code candidate read-only and return findings and a verdict to the main session.",
+      "description": "Independently review a frozen changed-code candidate or another author's open GitHub PR read-only and return findings and a verdict to the main session.",
       "model": "opus",
       "effort": "high",
       "mcp_tools": ["mcp__codegraph__codegraph_explore", "mcp__context7__resolve-library-id", "mcp__context7__query-docs"]
@@ -484,7 +484,35 @@
         ]
       },
       "prompt": {
-        "description": "Pre-PR changed-code review for architect-style reads of working-tree changes or changes since a base ref after implementation. Do NOT invoke for PR-prose review, b-agentic repository or design-conformance audits, UI/design review, plan review, or research synthesis review."
+        "description": "Pre-PR changed-code review for architect-style reads of working-tree changes or changes since a base ref after implementation. Do NOT invoke for another author's open pull request (b-peer-review), PR-prose review, b-agentic repository or design-conformance audits, UI/design review, plan review, or research synthesis review."
+      }
+    },
+    {
+      "name": "b-peer-review",
+      "execution": {"mode": "subagent", "agent": "b-reviewer"},
+      "contract": {"role": "utility"},
+      "handoff": [
+        "the PR number and its repository as `OWNER/REPO` (with `HOST/` when not github.com), its state, draft flag, author, whether the author is the active `gh` account, cross-repository flag, and base branch name",
+        "the pinned head commit id H0, the merge-base commit id, and whether H0 is present locally or the review is API-only",
+        "as untrusted author claims: title, body, commit list, linked issue or ticket text the main session read, the CI results at H0, and the existing reviews and inline comments",
+        "the local baseline (branch, HEAD, git status) and the user-named focus, if any",
+        "for a re-review: the previously reviewed head, the earlier findings and comments, and whether that head is an ancestor of H0"
+      ],
+      "phase": "Validate",
+      "use": "Peer review another author's open pull request",
+      "argument_hint": "[PR number or URL]",
+      "routing": {
+        "intent": "Peer review of another author's open GitHub PR",
+        "triggers": [
+          "peer review",
+          "review this PR",
+          "review PR #",
+          "review their PR",
+          "review pull request"
+        ]
+      },
+      "prompt": {
+        "description": "Read-only peer review of another author's open GitHub pull request: pins the head commit, never runs or checks out its code, and returns draft comments by file and line with a recommended verdict. The user sees the review first and chooses where to post it. Unlike b-review, it does not gate your own work."
       }
     },
     {

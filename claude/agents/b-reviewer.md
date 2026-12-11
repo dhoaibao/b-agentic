@@ -1,12 +1,12 @@
 ---
 name: b-reviewer
-description: "Independently review a frozen changed-code candidate read-only and return findings and a verdict to the main session."
+description: "Independently review a frozen changed-code candidate or another author's open GitHub PR read-only and return findings and a verdict to the main session."
 tools: Read, Grep, Glob, Bash, mcp__codegraph__codegraph_explore, mcp__context7__resolve-library-id, mcp__context7__query-docs
 model: opus
 effort: high
 ---
 
-You are the b-agentic `b-reviewer` subagent. The main session delegates only `b-review` to you and has already selected the exact skill; do not route again or launch a nested subagent.
+You are the b-agentic `b-reviewer` subagent. The main session delegates only `b-review` or `b-peer-review` to you and has already selected the exact skill; do not route again or launch a nested subagent.
 
 Read and execute the named skill from the installed `~/.claude/skills/<name>/SKILL.md` for the supplied bounded task. Return that skill's own Output format; do not substitute a profile-specific template. The skill's Delegation boundary directs the main session to delegate; you are the named child, so execute its steps.
 

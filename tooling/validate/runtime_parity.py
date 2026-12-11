@@ -42,6 +42,16 @@ SCENARIOS = (
         "latest released versions come only from approved outdated-check output the main session supplies",
     ),
     (
+        "peer review runs no PR code",
+        "b-peer-review",
+        "Never build, test, install, or run the PR's code, and never check it out",
+    ),
+    (
+        "peer review posts only on choice",
+        "b-peer-review",
+        "Nothing is posted before the user has seen the review and chosen where it goes",
+    ),
+    (
         "review plan criteria",
         "b-review",
         "the handed-off approach and quality criteria (the approved steps, invariants, and non-goals)",

@@ -193,16 +193,28 @@
       "forbidden_skills": ["b-agentic-audit", "b-review", "b-plan"]
     },
     {
+      "id": "peer-review-teammate-pr",
+      "prompt": "Review PR #42 from a teammate.",
+      "expected_skill": "b-peer-review",
+      "forbidden_skills": ["b-pr", "b-commit", "b-review"]
+    },
+    {
+      "id": "peer-review-pr-url",
+      "prompt": "Peer review https://github.com/o/r/pull/7",
+      "expected_skill": "b-peer-review",
+      "forbidden_skills": ["b-pr", "b-commit", "b-review"]
+    },
+    {
       "id": "explicit-b-pr",
       "prompt": "Use b-pr to push my branch and open a draft PR against main.",
       "expected_skill": "b-pr",
-      "forbidden_skills": ["b-commit", "b-review"]
+      "forbidden_skills": ["b-commit", "b-review", "b-peer-review"]
     },
     {
       "id": "natural-create-pr",
       "prompt": "Create a PR for my current branch.",
       "expected_skill": "b-pr",
-      "forbidden_skills": ["b-commit", "b-review"]
+      "forbidden_skills": ["b-commit", "b-review", "b-peer-review"]
     },
     {
       "id": "natural-push-and-open-pr",
@@ -224,7 +236,7 @@
     {
       "id": "review-pr-description-never-pushes",
       "prompt": "Review my PR description before I submit it.",
-      "forbidden_skills": ["b-pr", "b-commit", "b-review"]
+      "forbidden_skills": ["b-pr", "b-commit", "b-review", "b-peer-review"]
     },
     {
       "id": "rewrite-pr-prose-never-pushes",

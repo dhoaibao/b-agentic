@@ -148,6 +148,8 @@ ASKED_GH_COMMANDS = (
     "gh pr create",
     "gh pr close",
     "gh pr edit",
+    "gh pr review",
+    "gh pr comment",
     "gh auth switch",
     "gh release create",
     "gh release upload",

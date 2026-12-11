@@ -311,7 +311,9 @@ user request and stay model-invocable. `b-flow` is the routing entry
 (`routing.entry`): changes that route to an implement-phase skill run inside it.
 
 The five specialists are `b-planner`, `b-researcher`, `b-debugger`, `b-auditor`
-(serving both `b-agentic-audit` and `b-audit`), and `b-reviewer`. A sixth profile, `b-worker`, is the one writer child of a `b-flow`
+(serving both `b-agentic-audit` and `b-audit`), and `b-reviewer` (serving both
+`b-review` and `b-peer-review`, the read-only peer review of another author's open GitHub PR,
+[ADR-054](docs/decisions/ADR-054-peer-pr-review-skill.md)). A sixth profile, `b-worker`, is the one writer child of a `b-flow`
 run ([ADR-015](docs/decisions/ADR-015-step-writer-worker.md); also rendered on Pi per [ADR-031](docs/decisions/ADR-031-pi-worker-steps.md)),
 generated from the registry's separate `workers` map, with edit, write, and bash
 on top of the specialists' reads, no prompt, delegation, or notebook tool, and the
@@ -482,7 +484,7 @@ Trade-offs of the subagent review:
 `references/mcp_operations.yaml`. It allows repository-local tools and named
 read-only, conditional-read, and trusted-mutation MCP tools, asks before private-data reads, other classified mutations, uploads, lifecycle, and
 auth tools, asks before a `git push` that names its remote and branch and before `gh` commands that change reversible
-GitHub state (`gh pr create`/`close`/`edit`, `gh auth switch`, `gh release create`/`upload`/`edit`,
+GitHub state (`gh pr create`/`close`/`edit`/`review`/`comment`, `gh auth switch`, `gh release create`/`upload`/`edit`,
 `gh repo create`/`fork`, `gh issue close`/`edit`, `gh workflow run`, and `gh api` with a body or method
 flag such as `-f` or `-X`), asks before a command that sets the commit author or committer, best effort and not an exhaustive list (`git -c` or
 `git config` with a `user.`, `author.`, `committer.`, `include.`, or `includeIf.` key, `--config-env`,
