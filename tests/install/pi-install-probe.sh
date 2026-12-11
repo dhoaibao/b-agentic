@@ -832,6 +832,19 @@ expect_ok "deselect tablepro"
 [ "$(jq -r '.mcpServers | has("tablepro")' "$agent/mcp.json")" = false ] || fail "deselecting must remove the managed tablepro entry"
 [ "$(tablepro_allow)" = '[]' ] || fail "a deselected tablepro must have no allow rules"
 [ ! -e "$agent/skills/b-tablepro" ] || fail "deselecting must remove the b-tablepro skill"
+run "$home" -y --with=playwright-ext
+expect_ok "select playwright-ext"
+[ "$(jq -cS '.mcpServers.playwright_ext' "$agent/mcp.json")" = "$(jq -cS '.mcpServers.playwright_ext + {exposure: "direct"}' "$root/claude/configs/mcp.base.json")" ] \
+  || fail "the Pi playwright_ext entry must be the template entry with direct exposure"
+[ "$(jq -r '.permission.mcp.mcp__playwright_ext__browser_start_video' "$perm")" = allow ] || fail "the Pi video tools must be allowed when selected"
+for tool in browser_run_code_unsafe browser_file_upload browser_drop browser_start_tracing; do
+  [ "$(jq -r --arg t "mcp__playwright_ext__$tool" '.permission.mcp[$t]' "$perm")" = ask ] || fail "playwright_ext $tool must ask"
+done
+run "$home" -y --without=playwright-ext
+expect_ok "deselect playwright-ext"
+[ "$(jq -r '.mcpServers | has("playwright_ext")' "$agent/mcp.json")" = false ] || fail "deselecting must remove the managed playwright_ext entry"
+[ "$(jq -r '.mcpServers | has("playwright")' "$agent/mcp.json")" = true ] || fail "deselecting playwright-ext must keep playwright"
+[ "$(jq -r '.permission.mcp.mcp__playwright_ext__browser_start_video // "absent"' "$perm")" != allow ] || fail "a deselected playwright_ext must have no allow rules"
 
 # --- servers outside the shipped template get no automatic approvals ------------------------------------------------------
 home=$(fresh_home datagrip)

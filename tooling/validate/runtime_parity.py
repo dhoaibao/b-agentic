@@ -228,6 +228,13 @@ SCENARIOS = (
         "b-tablepro",
         "do not retry it, reword the statement to get around it, or switch tools to reach the same effect",
     ),
+    (
+        "video only on request",
+        "b-browser",
+        "Record a video only when the user asks for video or screen-recording evidence",
+    ),
+    ("video records no secrets", "b-browser", "Never record a password, token, other secret, or customer data"),
+    ("video is never uploaded", "b-browser", "b-agentic never uploads or shares the video"),
 )
 
 

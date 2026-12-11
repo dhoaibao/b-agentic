@@ -64,7 +64,8 @@
     "tablepro": {"label": "TablePro (b-tablepro + tablepro MCP)", "skills": ["b-tablepro"], "mcp_servers": ["tablepro"]},
     "excalidraw": {"label": "Excalidraw (b-excalidraw + excalidraw MCP)", "skills": ["b-excalidraw"], "mcp_servers": ["excalidraw"]},
     "drawio": {"label": "draw.io (b-drawio + drawio MCP)", "skills": ["b-drawio"], "mcp_servers": ["drawio"]},
-    "notion": {"label": "Notion (notion MCP; no b-agentic skill uses it)", "skills": [], "mcp_servers": ["notion"]}
+    "notion": {"label": "Notion (notion MCP; no b-agentic skill uses it)", "skills": [], "mcp_servers": ["notion"]},
+    "playwright-ext": {"label": "Playwright extension (playwright_ext MCP: your running Chrome or Edge, with video for b-browser)", "skills": [], "mcp_servers": ["playwright_ext"]}
   },
   "skills": [
     {
@@ -401,6 +402,8 @@
           "visual verification",
           "visual check",
           "screenshot evidence",
+          "video evidence",
+          "screen recording",
           "browser session",
           "live UI",
           "Playwright",
@@ -410,7 +413,7 @@
         ]
       },
       "prompt": {
-        "description": "Browser automation and evidence operator for Playwright, Cypress e2e, Puppeteer, WebDriver, visual, screenshot, browser-session, live UI, and e2e checks. Unlike b-test, b-browser owns real-browser UI evidence, not simulated-DOM unit, integration, or contract tests."
+        "description": "Browser automation and evidence operator for Playwright, Cypress e2e, Puppeteer, WebDriver, visual, screenshot, video, browser-session, live UI, and e2e checks. Unlike b-test, b-browser owns real-browser UI evidence, not simulated-DOM unit, integration, or contract tests."
       }
     },
     {

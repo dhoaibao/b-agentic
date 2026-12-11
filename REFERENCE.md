@@ -46,7 +46,7 @@ installers write their own binaries (outside `~/.claude`), and `rtk init -g
   cloned or updated the source checkout by then, because the summary needs it.
 - The kernel's "Peer agent messaging" section applies only when the user asks agents to talk to each other and adds no other rules: `herdr` skill under `HERDR_ENV=1`, otherwise `hc --skill` if `hc` is on `PATH`.
 - Optional components (`optional_components` in `skills/registry.yaml`: `datagrip`,
-  `tablepro`, `excalidraw`, `drawio`, `notion`) are installed only after a choice. Each is its skill, its kernel routing
+  `tablepro`, `excalidraw`, `drawio`, `notion`, `playwright-ext`) are installed only after a choice. Each is its skill, its kernel routing
   line, its `mcp__<server>__*` permission rules, and its MCP server
   entry (DataGrip's entry stays IDE-managed, so `datagrip` covers only the skill, routing line, and
   rules; `notion` has no skill because no b-agentic skill uses it, so it covers only the server entry
@@ -557,24 +557,34 @@ external/shared actions.
 ## MCP and readiness
 
 `claude/configs/mcp.base.json` configures CodeGraph, Context7, Brave Search,
-Firecrawl, Playwright, shadcn, and the optional Notion, TablePro, Excalidraw, and
-draw.io entries (installed only when selected, see the install options). Tools are addressed as
+Firecrawl, Playwright, shadcn, and the optional Playwright extension, Notion, TablePro,
+Excalidraw, and draw.io entries (installed only when selected, see the install options). Tools are addressed as
 `mcp__<server>__<tool>`. Credentials are `${VAR}` references; the installer
 collects none.
 
-| MCP          | Local prerequisite                                                   |
-| ------------ | -------------------------------------------------------------------- |
-| CodeGraph    | `codegraph` and an index for graph questions                         |
-| Context7     | `CONTEXT7_API_KEY`                                                   |
-| Brave Search | `bunx`, `BRAVE_API_KEY`                                              |
-| Firecrawl    | `bunx`, `FIRECRAWL_API_KEY`                                          |
-| Playwright   | `bunx` (isolated/headless testing)                                   |
-| Notion       | approved OAuth when Notion content is requested                      |
-| Excalidraw   | approved `create_view` calls, MCP UI viewer                          |
-| draw.io      | `bunx`, approved `open_drawio_*` calls, default browser (optional)   |
-| shadcn       | `bunx`, project `components.json`                                    |
-| DataGrip     | IDE-managed: DataGrip with MCP Server enabled; no b-agentic template |
-| TablePro     | TablePro running with MCP enabled; `TABLEPRO_MCP_TOKEN`              |
+| MCP                  | Local prerequisite                                                   |
+| -------------------- | -------------------------------------------------------------------- |
+| CodeGraph            | `codegraph` and an index for graph questions                         |
+| Context7             | `CONTEXT7_API_KEY`                                                   |
+| Brave Search         | `bunx`, `BRAVE_API_KEY`                                              |
+| Firecrawl            | `bunx`, `FIRECRAWL_API_KEY`                                          |
+| Playwright           | `bunx` (isolated/headless testing)                                   |
+| Playwright extension | `bunx`, Chrome or Edge with Playwright MCP Bridge, test profile      |
+| Notion               | approved OAuth when Notion content is requested                      |
+| Excalidraw           | approved `create_view` calls, MCP UI viewer                          |
+| draw.io              | `bunx`, approved `open_drawio_*` calls, default browser (optional)   |
+| shadcn               | `bunx`, project `components.json`                                    |
+| DataGrip             | IDE-managed: DataGrip with MCP Server enabled; no b-agentic template |
+| TablePro             | TablePro running with MCP enabled; `TABLEPRO_MCP_TOKEN`              |
+
+The optional `playwright_ext` server (`--with=playwright-ext`) connects to your running
+Chrome or Edge through the
+[Playwright MCP Bridge](https://github.com/microsoft/playwright-mcp) extension, so you can
+watch the run and `b-browser` can record video evidence when you ask. Its actions are
+auto-allowed in that browser's signed-in sessions: install the extension only in a dedicated
+profile with test accounts. Each connection needs your approval in the extension. If the
+server reports a missing ffmpeg, run `bunx @playwright/mcp@latest install-browser ffmpeg`
+([ADR-055](docs/decisions/ADR-055-playwright-extension-video-evidence.md)).
 
 Notion is the official hosted server and reaches the user's whole private
 workspace, so workspace reads are `conditional-read` (allowed in the main session,

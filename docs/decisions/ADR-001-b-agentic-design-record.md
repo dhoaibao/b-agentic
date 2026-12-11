@@ -312,6 +312,9 @@ Unrestricted navigation also reaches localhost and intranet services, and a
 prompt-injected page could steer the auto-allowed click, type, and evaluate
 tools there; the isolated headless profile limits stored-credential exposure,
 and this is accepted as the user's decision.
+The optional `playwright_ext` server runs in the user's own browser profile, so that
+limit does not apply to it; [ADR-055](ADR-055-playwright-extension-video-evidence.md)
+records its risks.
 
 MCP tools fall into nine classes in `references/mcp_operations.yaml`: `read-only`
 and `conditional-read` (allowed), `trusted-mutation` (allowed by the user's

@@ -19,6 +19,7 @@ SERVERS = (
     "brave_search",
     "firecrawl",
     "playwright",
+    "playwright_ext",
     "notion",
     "excalidraw",
     "drawio",

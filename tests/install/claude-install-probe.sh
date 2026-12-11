@@ -131,10 +131,10 @@ jq -e '[.hooks.SessionStart[].hooks[].command | select(test("^/[^ ]*bun --no-env
 [ "$(jq -r '.statusLine.command | contains("b-agentic/bin/b-statusline.mjs")' "$claude/settings.json")" = true ] || fail "status line missing"
 [ "$(jq -r '[.hooks.PreToolUse[] | select(.matcher == "mcp__firecrawl__firecrawl_scrape") | .hooks[] | select(.command | contains("b-alexandria-guard.mjs")) | select(.onFailure == "block")] | length' "$claude/settings.json")" = 1 ] || fail "the scrape alexandria guard must run exactly once and fail closed"
 [ "$(jq -r '.mcpServers | keys | length' "$home/.claude.json")" = 6 ] || fail "base MCP servers: $(jq -c '.mcpServers | keys' "$home/.claude.json")"
-for server in excalidraw drawio datagrip tablepro notion; do
+for server in excalidraw drawio datagrip tablepro notion playwright_ext; do
   [ "$(jq -r --arg s "$server" '.mcpServers | has($s)' "$home/.claude.json")" = false ] || fail "optional MCP server $server must not be installed by default"
 done
-if jq -e '[.permissions.allow[]] | map(select(test("^mcp__(datagrip|tablepro|excalidraw|drawio|notion)__"))) | length > 0' "$claude/settings.json" >/dev/null; then fail "optional component allow rules must not be installed by default"; fi
+if jq -e '[.permissions.allow[]] | map(select(test("^mcp__(datagrip|tablepro|excalidraw|drawio|notion|playwright_ext)__"))) | length > 0' "$claude/settings.json" >/dev/null; then fail "optional component allow rules must not be installed by default"; fi
 [ "$(jq -r '.permissions.ask | index("mcp__datagrip__execute_sql_query") != null' "$claude/settings.json")" = true ] || fail "ask rules of optional servers must stay so a configured server still prompts"
 for tool in connect browse_table count_rows export_data execute_query; do
   [ "$(jq -r --arg r "mcp__tablepro__$tool" '.permissions.ask | index($r) != null' "$claude/settings.json")" = true ] || fail "the tablepro $tool ask rule must ship without the component"
@@ -144,7 +144,7 @@ for skill in b-datagrip b-tablepro b-excalidraw b-drawio; do
   [ ! -e "$claude/skills/$skill" ] || fail "optional skill $skill must not be installed by default"
   if grep -Fq "\`$skill\`" "$claude/CLAUDE.md"; then fail "the kernel must not route to the uninstalled $skill"; fi
 done
-[ "$(jq -c .optional_components "$claude/b-agentic/install.json")" = '{"datagrip":false,"tablepro":false,"excalidraw":false,"drawio":false,"notion":false}' ] || fail "default selection must be recorded as all off"
+[ "$(jq -c .optional_components "$claude/b-agentic/install.json")" = '{"datagrip":false,"tablepro":false,"excalidraw":false,"drawio":false,"notion":false,"playwright-ext":false}' ] || fail "default selection must be recorded as all off"
 [ "$(jq -r '.mcpServers | has("clickup")' "$home/.claude.json")" = false ] || fail "ClickUp must not be installed"
 [ "$(jq -r .target "$claude/b-agentic/install.json")" = claude ] || fail "manifest target"
 if grep -Fiq 'codex' <<<"$out"; then fail "the next steps must not name Codex: $out"; fi
@@ -1458,7 +1458,7 @@ opt_absent() {
 home=$(fresh_home optional)
 run "$home" -y
 expect_ok "default install"
-for id in datagrip tablepro excalidraw drawio notion; do opt_absent "$home" "$id" || fail "$id must be absent by default"; done
+for id in datagrip tablepro excalidraw drawio notion playwright-ext; do opt_absent "$home" "$id" || fail "$id must be absent by default"; done
 run "$home" -y --with=excalidraw,drawio
 expect_ok "select two components"
 { opt_present "$home" excalidraw && opt_present "$home" drawio; } || fail "selected components must be installed"
@@ -1470,7 +1470,7 @@ expect_ok "select one component"
 run "$home" -y
 expect_ok "plain re-run keeps the recorded choice"
 { opt_present "$home" excalidraw && opt_present "$home" drawio; } || fail "a plain re-run must not drop components"
-[ "$(opt_state "$home")" = '{"datagrip":false,"tablepro":false,"excalidraw":true,"drawio":true,"notion":false}' ] || fail "selection not persisted"
+[ "$(opt_state "$home")" = '{"datagrip":false,"tablepro":false,"excalidraw":true,"drawio":true,"notion":false,"playwright-ext":false}' ] || fail "selection not persisted"
 before=$(tree "$home")
 run "$home" -y
 expect_ok "idempotent re-run"
@@ -1510,7 +1510,7 @@ run "$home" -y
 expect_ok "upgrade a manifest without a recorded choice"
 for id in datagrip excalidraw drawio; do opt_present "$home" "$id" || fail "$id must be kept for an existing install"; done
 opt_absent "$home" notion || fail "a component the manifest never owned must stay absent"
-[ "$(opt_state "$home")" = '{"datagrip":true,"tablepro":false,"excalidraw":true,"drawio":true,"notion":false}' ] || fail "inferred selection must be recorded"
+[ "$(opt_state "$home")" = '{"datagrip":true,"tablepro":false,"excalidraw":true,"drawio":true,"notion":false,"playwright-ext":false}' ] || fail "inferred selection must be recorded"
 # Notion shipped in every install before it became optional, so an install that owns it keeps it when
 # its recorded choice has no notion key, and only an explicit --without removes it.
 home=$(fresh_home optional-notion-upgrade)
@@ -1544,6 +1544,22 @@ cp "$work/notion-user.json" "$home/.claude.json"
 run "$home" -y
 expect_ok "re-run with a user-owned notion entry"
 [ "$(jq -c '.mcpServers.notion' "$home/.claude.json")" = '{"type":"http","url":"https://example.invalid/notion"}' ] || fail "a user-owned notion entry must be left untouched"
+# The Playwright extension server is a second entry beside playwright; its unsafe and DevTools tools keep asking.
+home=$(fresh_home optional-playwright-ext)
+run "$home" -y --with=playwright-ext
+expect_ok "select playwright-ext"
+opt_present "$home" playwright-ext || fail "--with=playwright-ext must install the server and its allow rules"
+[ "$(jq -c '.mcpServers.playwright_ext' "$home/.claude.json")" = "$(jq -c '.mcpServers.playwright_ext' "$root/claude/configs/mcp.base.json")" ] || fail "the playwright_ext entry must equal the managed entry"
+ext_rule() { jq -r --arg l "$1" --arg r "mcp__playwright_ext__$2" '.permissions[$l] | index($r) != null' "$home/.claude/settings.json"; }
+[ "$(ext_rule allow browser_start_video)" = true ] || fail "the video tools must be allowed when selected"
+for tool in browser_run_code_unsafe browser_file_upload browser_drop browser_start_tracing; do
+  [ "$(ext_rule ask "$tool")" = true ] || fail "playwright_ext $tool must ask"
+done
+run "$home" -y --without=playwright-ext
+expect_ok "deselect playwright-ext"
+opt_absent "$home" playwright-ext || fail "--without=playwright-ext must remove the entry and its allow rules"
+[ "$(jq -r '.mcpServers | has("playwright")' "$home/.claude.json")" = true ] || fail "deselecting playwright-ext must keep playwright"
+[ "$(ext_rule ask browser_run_code_unsafe)" = true ] || fail "playwright_ext ask rules must stay after deselecting"
 # The doctor accepts a selection that leaves components out, and flags a missing selected one.
 home=$(fresh_home optional-doctor)
 run "$home" -y --with=drawio
@@ -1594,6 +1610,7 @@ expect_ok "doctor install"
 mcp=$(python3 "$root/tooling/validate/mcp_doctor.py" --home "$home" --allow-degraded)
 grep -Fq 'excalidraw: not installed: optional' <<<"$mcp" || fail "an unselected server must be optional: $mcp"
 grep -Fq 'notion: not installed: optional' <<<"$mcp" || fail "an unselected notion must be optional: $mcp"
+grep -Fq 'playwright_ext: not installed: optional' <<<"$mcp" || fail "an unselected playwright_ext must be optional: $mcp"
 jq 'del(.mcpServers.drawio)' "$home/.claude.json" >"$work/no-drawio.json"
 cp "$work/no-drawio.json" "$home/.claude.json"
 mcp=$(python3 "$root/tooling/validate/mcp_doctor.py" --home "$home" --allow-degraded)

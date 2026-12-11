@@ -41,6 +41,15 @@
         "--caps=testing"
       ]
     },
+    "playwright_ext": {
+      "type": "stdio",
+      "command": "bunx",
+      "args": [
+        "@playwright/mcp@latest",
+        "--extension",
+        "--caps=testing,devtools"
+      ]
+    },
     "notion": {
       "type": "http",
       "url": "https://mcp.notion.com/mcp"

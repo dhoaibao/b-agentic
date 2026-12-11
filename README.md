@@ -30,7 +30,8 @@ runtimes (`--runtime=all`), run `./install.sh` from a local checkout (see [pi/RE
 - **Vendor tools.** On an interactive terminal, post-sync `[y/N]` prompts offer missing `claude`/`pi`, `rtk`,
   `codegraph`, the Herdr desktop app, and `herdr-mods` through their own `curl` installers. Nothing runs without an
   explicit `y`, and never under `-y`, `--dry-run`, `--uninstall`, or `--statusline-only`.
-- **Optional components** (never installed without a choice): DataGrip, TablePro, Excalidraw, draw.io, Notion.
+- **Optional components** (never installed without a choice): DataGrip, TablePro, Excalidraw, draw.io, Notion,
+  Playwright extension (`playwright-ext`: test in your own Chrome or Edge and record video evidence).
   Pass `--with=excalidraw,drawio` to add and `--without=drawio` to remove.
 - **Status line only:** `./install.sh --statusline-only`; a later plain `./install.sh` upgrades to the full setup.
 - **CodeGraph:** with an existing `.codegraph` index, session hooks run a background incremental `codegraph sync`;

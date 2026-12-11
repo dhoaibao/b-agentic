@@ -17,6 +17,7 @@ EXPECTED_SERVERS = {
     "brave_search",
     "firecrawl",
     "playwright",
+    "playwright_ext",
     "notion",
     "excalidraw",
     "drawio",
@@ -378,7 +379,9 @@ def pi_yolo_errors(config: dict) -> list[str]:
 
 def playwright_child_errors(profile: str, tools: list[str]) -> list[str]:
     """Playwright reads can write a `filename`; ADR-001 accepts that only in b-browser's main session."""
-    if any(tool.startswith("mcp__playwright__") for tool in tools):
+    from tooling.generate.registry_sync import is_playwright_tool
+
+    if any(is_playwright_tool(tool) for tool in tools):
         return [f"{profile} must not receive Playwright tools"]
     return []
 
@@ -545,6 +548,17 @@ def main() -> int:
         "mcp__playwright__browser_file_upload",
         "mcp__playwright__browser_drop",
         "mcp__playwright__browser_run_code_unsafe",
+        "mcp__playwright_ext__browser_file_upload",
+        "mcp__playwright_ext__browser_drop",
+        "mcp__playwright_ext__browser_run_code_unsafe",
+        "mcp__playwright_ext__browser_start_tracing",
+        "mcp__playwright_ext__browser_stop_tracing",
+        "mcp__playwright_ext__browser_annotate",
+        "mcp__playwright_ext__browser_highlight",
+        "mcp__playwright_ext__browser_hide_highlight",
+        "mcp__playwright_ext__browser_resume",
+        "mcp__playwright_ext__browser_start_recording",
+        "mcp__playwright_ext__browser_stop_recording",
         "mcp__notion__notion-create-pages",
         "mcp__notion__notion-update-page",
         "mcp__notion__notion-create-file-upload",
@@ -562,6 +576,13 @@ def main() -> int:
     ):
         if name not in ask:
             errors.append(f"{name} must ask before mutation")
+    for tool in ("start_video", "stop_video", "video_chapter", "video_show_actions", "video_hide_actions"):
+        if f"mcp__playwright_ext__browser_{tool}" not in allow:
+            errors.append(f"video tool must be allowed: mcp__playwright_ext__browser_{tool}")
+    extension = servers.get("playwright_ext", {}).get("tools", {})
+    for tool, classification in servers.get("playwright", {}).get("tools", {}).items():
+        if extension.get(tool) != classification:
+            errors.append(f"playwright_ext:{tool} must be classed as on playwright")
     for name in (
         "mcp__notion__notion-calendar-list-events",
         "mcp__notion__notion-calendar-list-calendars",
@@ -786,7 +807,12 @@ def main() -> int:
     for bare in ("firecrawl-mcp", "@playwright/mcp", "firecrawl-mcp@3.24.0"):
         if not bunx_latest_errors({"probe": {"command": "bunx", "args": [bare]}}):
             errors.append(f"bunx regression: {bare} was not detected")
-    for probe_tool in ("mcp__playwright__browser_snapshot", "mcp__playwright__browser_wait_for"):
+    for probe_tool in (
+        "mcp__playwright__browser_snapshot",
+        "mcp__playwright__browser_wait_for",
+        "mcp__playwright_ext__browser_snapshot",
+        "mcp__playwright_ext__browser_start_video",
+    ):
         if not playwright_child_errors("probe", ["mcp__codegraph__codegraph_explore", probe_tool]):
             errors.append(f"playwright regression: {probe_tool} on a child was not detected")
     if playwright_child_errors("probe", ["mcp__codegraph__codegraph_explore"]):

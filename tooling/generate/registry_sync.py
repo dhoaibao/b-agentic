@@ -421,6 +421,14 @@ def mcp_tool_name(server: str, tool: str) -> str:
     return CLAUDE_RUNTIME["mcp_tool_format"].format(server=server, tool=tool)
 
 
+# Every shipped Playwright server: none of their tools may reach a child.
+PLAYWRIGHT_SERVERS = ("playwright", "playwright_ext")
+
+
+def is_playwright_tool(name: str) -> bool:
+    return name.startswith(tuple(mcp_tool_name(server, "") for server in PLAYWRIGHT_SERVERS))
+
+
 def apply_markers(text: str, runtime: str) -> str:
     """Keep each runtime-marked line or block only for its runtime, with the markers removed.
 
@@ -671,7 +679,11 @@ def validate_agent_tools(agents: dict[str, dict[str, Any]], policy: dict[str, An
         if classification == "conditional-read"
     }
     read_only = set(read_only_mcp_tools(policy))
-    errors: list[str] = []
+    errors: list[str] = [
+        f"PLAYWRIGHT_SERVERS must list the policy server {server!r}"
+        for server in policy["servers"]
+        if server.startswith("playwright") and server not in PLAYWRIGHT_SERVERS
+    ]
     for name, agent in agents.items():
         scoped = agent.get("mcp_tools")
         if (
@@ -703,7 +715,7 @@ def validate_agent_tools(agents: dict[str, dict[str, Any]], policy: dict[str, An
         errors.extend(
             f"agents.{name}: {tool!r} is a Playwright tool, which no child may receive"
             for tool in tools
-            if tool.startswith("mcp__playwright__")
+            if is_playwright_tool(tool)
         )
     return errors
 
@@ -1617,6 +1629,8 @@ def validate_worker_regressions(
         for field, tool in (
             ("conditional_tools", "mcp__playwright__browser_snapshot"),
             ("mcp_tools", "mcp__playwright__browser_wait_for"),
+            ("conditional_tools", "mcp__playwright_ext__browser_snapshot"),
+            ("mcp_tools", "mcp__playwright_ext__browser_start_video"),
         ):
             with_playwright = json.loads(json.dumps(agents))
             with_playwright[agent_name].setdefault(field, []).append(tool)
@@ -2643,11 +2657,12 @@ def validate_regressions(
                 errors.append(f"blocker class regression: {why} must fail")
     # Playwright's browser_find accepts a `filename` that writes results to disk, so it must
     # never be classed read-only (which makes it eligible for any specialist's mcp_tools allowlist).
-    if policy["servers"]["playwright"]["tools"]["browser_find"] == "read-only":
-        errors.append("MCP policy regression: file-writing browser_find must not be read-only")
-    for agent_name, agent in agents.items():
-        if "mcp__playwright__browser_find" in agent.get("conditional_tools", []):
-            errors.append(f"agents.{agent_name}: file-writing browser_find must not be a specialist tool")
+    for server in PLAYWRIGHT_SERVERS:
+        if policy["servers"][server]["tools"]["browser_find"] == "read-only":
+            errors.append(f"MCP policy regression: file-writing {server} browser_find must not be read-only")
+        for agent_name, agent in agents.items():
+            if mcp_tool_name(server, "browser_find") in agent.get("conditional_tools", []):
+                errors.append(f"agents.{agent_name}: file-writing browser_find must not be a specialist tool")
     invalid_policy = json.loads(json.dumps(policy))
     first_server = next(iter(invalid_policy["servers"].values()))
     first_server["tools"]["bad"] = "missing"

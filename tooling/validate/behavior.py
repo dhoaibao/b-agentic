@@ -576,6 +576,12 @@ FIXTURES = [
         not_expected=("b-test", "b-debug", "b-qa"),
     ),
     Fixture(
+        name="video evidence stays in browser",
+        prompt="Record video evidence of the live UI for my change so I can send it to others.",
+        expected="b-browser",
+        not_expected=("b-test", "b-debug", "b-qa"),
+    ),
+    Fixture(
         name="pre-pr changed code review stays in review",
         prompt="Review the changed code in my working tree before I open a PR.",
         expected="b-review",
@@ -1436,6 +1442,16 @@ def validate_cross_skill_contracts(errors: list[str]) -> None:
         },
         "skills/b-refactor/prompt.md": {
             "required": ("Map the target's callers and dependents with CodeGraph when an index is available",),
+        },
+        "skills/b-browser/prompt.md": {
+            "required": (
+                "Record a video only when the user asks for video or screen-recording evidence",
+                "pass their `filename` only under the approved `<approved-dir>/browser/<run-id>/` root",
+                "confirm with the user that it is a dedicated profile with test accounts only",
+                "Add one `browser_video_chapter` per criterion",
+                "Never record a password, token, other secret, or customer data",
+                "b-agentic never uploads or shares the video",
+            ),
         },
         "skills/b-qa/prompt.md": {
             "required": (

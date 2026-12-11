@@ -65,7 +65,9 @@ ADR-033 and ADR-034, and
 bounded detached sync, superseding ADR-001 in part, and
 [ADR-053](ADR-053-b-lim-removed.md) for removing `b-lim`, superseding ADR-049, and
 [ADR-054](ADR-054-peer-pr-review-skill.md) for `b-peer-review`, a peer review of another author's open PR that is
-separate from the `b-review` gate.
+separate from the `b-review` gate, and
+[ADR-055](ADR-055-playwright-extension-video-evidence.md) for the optional Playwright extension server and video QA
+evidence in `b-browser`, refining ADR-001.
 
 ## Naming
 
