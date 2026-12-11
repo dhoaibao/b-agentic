@@ -207,6 +207,21 @@ finished runs in 4 repositories):
   It would cut the two already-failing cases to one question each, at the cost
   of a second source for an approval boundary and a new ADR. Revisit if
   test-only scope blocks still come about twice per 70 runs.
+
+  Read on 2026-12-11: at least two more test-only scope blocks, both on kits that
+  held that guidance (`0ba8a4b6`), among 33 finished runs dated 2026-12-08 or
+  later, so the mark was passed. Chosen instead of the amendment: `lint spec` and
+  `write spec` warn about a test beside a literal scope file that the scope
+  leaves out (`af5a2f7b`). The amendment stays deferred.
+
+  The warning sees only tests in the same folder as a literally named file. It
+  misses `__tests__` folders, separate test trees, glob scope entries, and tests
+  of unchanged files. That it would have caught those two blocks is inferred from
+  their block reasons; their specs were not read. To judge it, compare test-only
+  scope blocks in runs on a kit at or after `af5a2f7b` with the two in 33 above.
+  A stats line only counts blocks, so this needs the block reasons; ask the user
+  before reading another repository's.
+
 - `record review` refuses a re-review's `READY WITH FOLLOW-UPS` when the round
   has no new finding, though an earlier deferred one is still open. It happened
   on 2026-11-27 and 2026-12-07; both times a labelled carry-over entry was
