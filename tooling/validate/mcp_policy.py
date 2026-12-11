@@ -525,6 +525,10 @@ def main() -> int:
         "mcp__firecrawl__alexandria_library_read",
         "mcp__firecrawl__people_company_search",
         "mcp__firecrawl__people_company_enrich",
+        "mcp__firecrawl__shopping_search",
+        "mcp__firecrawl__firecrawl_job_create",
+        "mcp__firecrawl__firecrawl_job_run",
+        "mcp__firecrawl__firecrawl_job_export",
         "mcp__notion__notion-create-meeting-note",
         "mcp__notion__notion-update-sidebar-tabs",
         "mcp__notion__notion-complete-mcp-setup",
@@ -557,6 +561,7 @@ def main() -> int:
         "mcp__notion__notion-calendar-list-coworkers-events",
         "mcp__notion__notion-calendar-list-calendar-resources",
         "mcp__notion__notion-calendar-list-contacts",
+        "mcp__firecrawl__firecrawl_job_status",
     ):
         if name in allow:
             errors.append(f"{name} is private-read and must not be auto-allowed")

@@ -49,6 +49,19 @@ backend, or an endpoint set in its place, carries these actions out was not test
   `toolDetail` as discovery of matching Alexandria providers, not page interaction, so the reopen condition is judged
   not fired (an inference). What any of these arguments does upstream was not verified, and no behavior is claimed
   for them.
+- The 2026-12-11 audit's live probe of firecrawl-mcp 3.43.1 listed five tools the policy did not class. They now ask:
+  `firecrawl_job_create`, `firecrawl_job_run`, `firecrawl_job_export`, and `shopping_search` as `external-mutation`,
+  and `firecrawl_job_status` as `private-read`, because without `jobId` it lists the team's recent jobs, which can
+  include other sessions' (an inference). By a reading of the published package, `firecrawl_job_create` makes a
+  persistent team job that can run up to 500 operations at once, `firecrawl_job_run` adds operations that run on the
+  server, `firecrawl_job_export` makes an export there and may return a signed download URL without writing a local
+  file, `firecrawl_job_status` is a read-only request, and `shopping_search` is a product search through an Alexandria
+  provider at 5 credits per call. How jobs are billed or retained is unconfirmed. The same probe listed `enrichment`,
+  `enterprise`, `highlights`, and `filter` on `firecrawl_search`; whether they are new in 3.43.1 is unknown. The
+  server's own description, not independently verified, says `enrichment` includes supplemental structured results at
+  standard search pricing and `highlights` returns query-relevant excerpts, gives `enterprise` the values `default`,
+  `anon`, and `zdr`, and does not describe `filter`. None is presented as page interaction or an added charge, so the
+  reopen condition is judged not fired (an inference).
 - Rejected: a guard that asks whenever `actions` or `profile` is present (harmless waits and scrolls would prompt too);
   a guard that asks only for interactive action types (a new upstream type would pass); classing both tools to ask
   (every search and scrape would prompt); removing both tools from `b-researcher` (it needs them to find and read
