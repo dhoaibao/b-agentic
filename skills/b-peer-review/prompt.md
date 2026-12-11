@@ -47,8 +47,9 @@ Reviewer steps (`b-reviewer` child):
 
 1. Confirm branch, HEAD, and `git status --short` match the baseline, and that the PR head still equals H0. A moved head makes the review stale: say so, post nothing, and offer a re-review.
 2. Show the user the full review, then ask where it goes: the pull request, the ticket, or nowhere. Post only what the user approved, to the place the user chose.
-3. Pull request: ask whether it is a plain comment (`gh pr comment`) or a formal review with inline comments (`gh api --hostname HOST --method POST repos/OWNER/REPO/pulls/<N>/reviews --input <file>` with `commit_id` set to H0 and the approved `event`). Write the payload outside the repository. Check the head again immediately before posting.
-4. Ticket: post one summary comment through the tracker's tool, giving each finding its `path:line` link at H0 and stating the reviewed commit.
+3. Every post, whether a formal review's `body`, a plain comment, or a ticket comment, opens by telling the author where they stand: `Approved`, `Changes requested`, or `Not approved yet`; the reviewed commit; what is required before approval; and what is optional. Claim `Approved` or `Changes requested` only when this post's `event` or the user's standing review says so, because a comment changes no review state. Propose `blocking` comments, open questions, and missing CI results as required, and suggestions and nits as optional; the user may move any of them. The reviewer's own coverage gaps are not the author's tasks. Show this opening with the draft, before the user approves the post.
+4. Pull request: ask whether it is a plain comment (`gh pr comment`) or a formal review with inline comments (`gh api --hostname HOST --method POST repos/OWNER/REPO/pulls/<N>/reviews --input <file>` with `commit_id` set to H0 and the approved `event`). Write the payload outside the repository. Check the head again immediately before posting.
+5. Ticket: post one summary comment through the tracker's tool, giving each finding its `path:line` link at H0.
 
 ## Output format
 
