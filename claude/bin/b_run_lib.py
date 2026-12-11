@@ -13,6 +13,9 @@ Commands (JSON results on stdout, one-line errors on stderr):
   schema [KIND]            print the schema, rules, enums, text_rules and an example
   lint KIND                validate stdin without writing (cross rules when a run is active)
   write KIND               validate stdin, render, and write the artifact (main session only)
+                           lint spec and write spec also list under warnings, never refusing, each test beside
+                           a literal scope file that scope_paths leaves out: NAME.test or NAME.spec (JS, TS),
+                           test_NAME or NAME_test (Python), NAME_test (Go)
   write review             keep one reviewer report from stdin byte for byte as review-N.md, in phase
                            review before the verdict (ADR-044)
   validate [--json]        re-render every artifact and compare bytes and hashes
@@ -986,10 +989,56 @@ def cmd_schema(schema: dict, kind: str | None) -> dict:
     }
 
 
+JS_SUFFIXES = ("ts", "tsx", "js", "jsx", "mts", "cts", "mjs", "cjs")
+
+
+def _test_names(name: str) -> list[str]:
+    """The names a test of file `name` takes beside it; none when `name` is itself a test."""
+    stem, _dot, suffix = name.rpartition(".")
+    if not stem:
+        return []
+    if suffix in JS_SUFFIXES and not stem.endswith((".test", ".spec")):
+        return [f"{stem}.{kind}.{other}" for kind in ("test", "spec") for other in JS_SUFFIXES]
+    if suffix == "py" and not (stem.startswith("test_") or stem.endswith("_test")):
+        return [f"test_{stem}.py", f"{stem}_test.py"]
+    if suffix == "go" and not stem.endswith("_test"):
+        return [f"{stem}_test.go"]
+    return []
+
+
+def uncovered_tests(root: Path, scope: list[str]) -> list[str]:
+    """One warning per test beside a literal scope file that the scope leaves out; it never refuses."""
+    found: dict[str, str] = {}
+    for entry in scope:
+        if "*" in entry or "?" in entry:
+            continue
+        folder, slash, name = entry.rpartition("/")
+        try:
+            if not (root / entry).is_file():
+                continue
+            for test in _test_names(name):
+                path = folder + slash + test
+                if not in_scope(path, scope) and not is_protected(path) and (root / path).is_file():
+                    found.setdefault(path, entry)
+        except (OSError, ValueError):  # a name the filesystem cannot take is no reason to fail a lint
+            continue
+    return [f"co-located test not in scope_paths: {path} (beside {source})" for path, source in found.items()]
+
+
+def _with_warnings(result: dict, kind: str, root: Path | None, value: object) -> dict:
+    # The key is absent when there is nothing to say, so other output stays as it was.
+    if kind == "spec" and root is not None:
+        warnings = uncovered_tests(root, cast(dict, value)["scope_paths"])
+        if warnings:
+            result["warnings"] = warnings
+    return result
+
+
 def cmd_lint(schema: dict, kind: str, args: dict) -> dict:
     value = read_input(schema)
     ctx: dict = {}
     previous = None
+    root = None
     try:
         root = repo_root()
         _run, directory = resolve_run(root, args.get("run"))
@@ -1000,7 +1049,7 @@ def cmd_lint(schema: dict, kind: str, args: dict) -> dict:
     except (Refused, Invalid):
         pass
     crossed = validate_input(kind, value, ctx, schema, previous)
-    return {"ok": True, "kind": kind, "cross_checked": crossed}
+    return _with_warnings({"ok": True, "kind": kind, "cross_checked": crossed}, kind, root, value)
 
 
 def cmd_write(schema: dict, kind: str, args: dict) -> dict:
@@ -1046,7 +1095,7 @@ def cmd_write(schema: dict, kind: str, args: dict) -> dict:
         revision = int((recorded["artifacts"].get(kind) or {}).get("rev", 0)) + 1
         recorded["artifacts"][kind] = {"sha256": sha(body), "data": value, "rev": revision}
         write_atomic(directory / "artifacts.json", json.dumps(recorded, indent=2, sort_keys=True) + "\n")
-    return {
+    result = {
         "ok": True,
         "run": run_id,
         "kind": kind,
@@ -1054,6 +1103,7 @@ def cmd_write(schema: dict, kind: str, args: dict) -> dict:
         "sha256": sha(body),
         "dropped": dropped,
     }
+    return _with_warnings(result, kind, root, value)
 
 
 def _report_final(text: str) -> str:

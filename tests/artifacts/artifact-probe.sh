@@ -344,6 +344,46 @@ br "$repo" lint spec < <(printf 'not json')
 [ "$rc" -eq 2 ] || fail "non-JSON input must be invalid"
 [ -z "$(ls -A "$repo/.b-agentic" 2>/dev/null)" ] || fail "lint must not create run files"
 
+# --- lint and write warn about a co-located test the scope leaves out ------------------------
+colo="$work/colo"
+make_repo "$colo"
+mkdir -p "$colo/src/dir.spec.ts"
+touch "$colo/src/a.ts" "$colo/src/a.spec.tsx" "$colo/src/a.test.js" "$colo/src/lone.ts" "$colo/src/dir.ts" \
+  "$colo/b.py" "$colo/test_b.py" "$colo/b_test.py" "$colo/src/c.go" "$colo/src/c_test.go"
+scoped() { example spec | jq -c --args '.scope_paths = $ARGS.positional' -- "$@"; }
+colo_warns() { # EXPECTED-JSON-OF-TEST-PATHS SCOPE-ENTRY...
+  local want=$1
+  shift
+  br "$colo" lint spec < <(scoped "$@")
+  [ "$rc" -eq 0 ] || fail "a missing test must not refuse ($*): $(cat "$work/err")"
+  jq -e --argjson want "$want" \
+    '[(.warnings // [])[] | capture("scope_paths: (?<p>\\S+) ").p] | sort == $want' <<<"$out" >/dev/null \
+    || fail "wrong warnings for $*: $out"
+}
+colo_silent() {
+  br "$colo" lint spec < <(scoped "$@")
+  [ "$rc" -eq 0 ] || fail "lint must succeed ($*): $(cat "$work/err")"
+  jq -e 'has("warnings") | not' <<<"$out" >/dev/null || fail "no warnings key expected for $*: $out"
+}
+colo_warns '["src/a.spec.tsx","src/a.test.js"]' src/a.ts
+colo_warns '["b_test.py","test_b.py"]' b.py
+colo_warns '["src/c_test.go"]' src/c.go
+colo_warns '["src/a.test.js"]' src/a.ts src/a.spec.tsx
+colo_silent src/a.ts src/a.spec.tsx src/a.test.js
+colo_silent src/a.ts 'src/**'
+colo_silent src/a.ts 'src/a.*'
+colo_silent 'src/*.ts'
+colo_silent src/a.spec.tsx test_b.py src/c_test.go
+colo_silent src/lone.ts src/gone.ts src a.txt src/dir.ts "src/$(printf 'x%.0s' {1..280}).ts"
+[ ! -e "$colo/.b-agentic" ] || fail "a warning lint must not create run files"
+newrun "$colo"
+ok "$colo" write spec < <(scoped b.py)
+jq -e '.ok and (.warnings | length == 2)' <<<"$out" >/dev/null || fail "write spec must warn: $out"
+grep -Fq 'b.py' "$(rundir "$colo")/spec.md" || fail "a warned spec must still be written"
+grep -Fq 'test_b.py' "$(rundir "$colo")/spec.md" && fail "a warning must not enter spec.md"
+ok "$colo" write spec < <(scoped b.py test_b.py b_test.py)
+jq -e 'has("warnings") | not' <<<"$out" >/dev/null || fail "a covered write must not warn: $out"
+
 # --- write: single writer, phases, locks, cross-artifact rules ---------------------------
 newrun "$repo"
 invalid "$repo" write nope < <(printf '{}') # an unknown kind is invalid input, not a refusal
