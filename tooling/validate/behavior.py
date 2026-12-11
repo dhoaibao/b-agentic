@@ -1318,6 +1318,7 @@ def validate_cross_skill_contracts(errors: list[str]) -> None:
                 "lists each later run as a `behavior.non_goals` line `Later run: FEATURE`",
                 "if the draft exceeds 9 steps, 9 criteria, or 15 scope paths, do not write it",
                 "write the draft as is when the user chose one full run",
+                "add each named test to `scope_paths` or name it in the approval round",
                 "as the shared vision with `Status: draft`",
                 # Program mode (ADR-048): the trigger, the automatic answers, their record, and the stops.
                 "`/b-flow auto <goal>`",
