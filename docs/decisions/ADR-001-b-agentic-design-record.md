@@ -270,10 +270,10 @@ the ClickUp guard (removed by [ADR-006](ADR-006-retire-clickup-integration.md)),
 The ClickUp integration and related safety-hook decision in this section were
 superseded by [ADR-006](ADR-006-retire-clickup-integration.md).
 
-Ten base servers are configured in Claude Code's standard `mcpServers` shape:
-six are always installed, and the optional draw.io, Excalidraw, Notion, and
-TablePro servers are added only after install opt-in. `references/mcp_operations.yaml`
-classifies every known tool, and each class maps to an allow or ask rule on
+Eleven base servers are configured in Claude Code's standard `mcpServers` shape:
+six are always installed, and the optional draw.io, Excalidraw, Notion,
+`playwright_ext`, and TablePro servers are added only after install opt-in.
+`references/mcp_operations.yaml` classifies every known tool, and each class maps to an allow or ask rule on
 `mcp__<server>__<tool>`; unclassified tools keep Claude Code's approval prompt.
 The retired adapter's lazy and search-exposed modes are gone. The design does not
 rely on Claude Code's tool search deferring large tool sets, because a child
@@ -333,7 +333,7 @@ unusual spelling can escape it, and it fails open on malformed input. That a hoo
 prompt rule against unapproved image references remains the second layer.
 
 Optional components: `b-datagrip`, `b-tablepro`, `b-excalidraw`, `b-drawio`, and the
-skill-less `notion` MCP server, with their MCP servers, routing lines, and `allow`
+skill-less `notion` and `playwright-ext` MCP servers, with their MCP servers, routing lines, and `allow`
 permission rules, are declared under `optional_components` in `skills/registry.yaml`. Generated assets stay complete;
 the installers filter them after an explicit choice (checkbox, `--with`/`--without`),
 drop skill lines marked `<!-- requires: b-x -->` whose skill is not installed,
