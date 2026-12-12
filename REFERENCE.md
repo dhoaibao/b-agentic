@@ -567,7 +567,7 @@ collects none.
 | CodeGraph            | `codegraph` and an index for graph questions                         |
 | Context7             | `CONTEXT7_API_KEY`                                                   |
 | Brave Search         | `bunx`, `BRAVE_API_KEY`                                              |
-| Firecrawl            | `bunx`, `FIRECRAWL_API_KEY`                                          |
+| Firecrawl            | `bunx`, `FIRECRAWL_API_KEY`, `FIRECRAWL_API_URL`                     |
 | Playwright           | `bunx` (isolated/headless testing)                                   |
 | Playwright extension | `bunx`, Chrome or Edge with Playwright MCP Bridge, test profile      |
 | Notion               | approved OAuth when Notion content is requested                      |
@@ -601,6 +601,13 @@ review, and the package and its dependencies run unsandboxed with your permissio
 A reinstall updates an entry the installer still records as its own; an edited or
 unrecorded entry is kept with a warning, so add `@latest` to it by hand
 ([ADR-047](docs/decisions/ADR-047-bunx-latest-and-audit-mcp-probe.md)).
+The Firecrawl entry requires `FIRECRAWL_API_URL` and has no default: set it to
+`https://api.firecrawl.dev` for the cloud service or to your own instance, which then
+receives your API key. When it is unset, Pi fails the server and Claude Code passes the
+literal `${FIRECRAWL_API_URL}` text to it. An edited or unrecorded entry that is kept
+needs the variable added by hand. In firecrawl-mcp 3.43.1 any set URL, the cloud one
+included, also makes a `formats: ["file"]` scrape ask the API for raw HTML instead of
+the file bytes, so it normally fails rather than returning the file.
 `list_pages` and `get_page` are `private-read` and always ask: they read any
 `.drawio` or `.xml` path with no directory confinement.
 
@@ -660,7 +667,8 @@ only its own headers; one with an unset variable is not contacted, stored logins
 are never read, and only one same-origin `307` or `308` redirect is followed. It
 runs `bunx` packages, optional servers included, with your real keys and your
 permissions, may fill the package cache, uses the template rather than your own
-entries (a self-hosted endpoint is not probed), and does not use HTTP proxy
+entries (an endpoint written only into your entry is not probed; Firecrawl gets the
+`FIRECRAWL_API_URL` you set), and does not use HTTP proxy
 variables. Running `b-agentic-audit` authorizes one such run; the validation suite
 runs only `--self-test`.
 
@@ -677,8 +685,8 @@ approved.
 retire, or stop listing a tool or an argument with no repository change, and only a live
 check detects it. After an update, or when a research child reports a missing tool:
 
-1. Run the live probe (it needs `FIRECRAWL_API_KEY`), or in a new session list the
-   `mcp__firecrawl__` tools the client exposes and compare their names with
+1. Run the live probe (it needs `FIRECRAWL_API_KEY` and `FIRECRAWL_API_URL`), or in a new
+   session list the `mcp__firecrawl__` tools the client exposes and compare their names with
    `servers.firecrawl.tools` in `references/mcp_operations.yaml`.
 2. Classify each new tool there. Until then it is unclassified and needs approval. A retired
    tool may keep its classification.

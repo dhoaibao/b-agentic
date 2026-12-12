@@ -130,9 +130,11 @@ Which tool each MCP needs is listed in [REFERENCE.md](../../REFERENCE.md).
 
 9. Set the API keys in your shell environment for the MCP servers you use:
    `CONTEXT7_API_KEY`, `BRAVE_API_KEY`, `FIRECRAWL_API_KEY`, and, for the optional
-   TablePro component, `TABLEPRO_MCP_TOKEN`. The DataGrip server also needs its app
-   running with MCP enabled; TablePro needs its app running with MCP enabled and
-   each connection you want to reach allowed for External Clients.
+   TablePro component, `TABLEPRO_MCP_TOKEN`. Firecrawl also requires
+   `FIRECRAWL_API_URL`, which has no default: use `https://api.firecrawl.dev` for the
+   cloud service. The DataGrip server also needs its app running with MCP enabled;
+   TablePro needs its app running with MCP enabled and each connection you want to
+   reach allowed for External Clients.
 
 ## Verify
 

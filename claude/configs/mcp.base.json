@@ -28,7 +28,8 @@
       "command": "bunx",
       "args": ["firecrawl-mcp@latest"],
       "env": {
-        "FIRECRAWL_API_KEY": "${FIRECRAWL_API_KEY}"
+        "FIRECRAWL_API_KEY": "${FIRECRAWL_API_KEY}",
+        "FIRECRAWL_API_URL": "${FIRECRAWL_API_URL}"
       }
     },
     "playwright": {
