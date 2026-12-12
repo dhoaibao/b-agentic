@@ -1126,7 +1126,7 @@ grep -Fq '┌' <<<"$tui_out" || fail "TUI header missing: $tui_out"
 if grep -Fq '█' <<<"$tui_out"; then fail "the block-letter logo must not be drawn: $tui_out"; fi
 grep -Fq 'Proceed with installation?' <<<"$tui_out" || fail "TUI confirm missing: $tui_out"
 [ -z "$(find "$home" -mindepth 1)" ] || fail "declining the confirm must write nothing under HOME"
-tui_out=$(tui_run "$home" "$piped_install" "" y)
+tui_out=$(tui_run "$home" "$piped_install" "" y n)
 grep -Fq 'Installed' <<<"$tui_out" || fail "TUI installed box missing: $tui_out"
 grep -Fq 'Next steps' <<<"$tui_out" || fail "TUI next steps box missing: $tui_out"
 grep -Fq "$pi_path_line" <<<"$tui_out" || fail "the TUI next steps box must hold the PATH line unbroken: $tui_out"
@@ -1144,17 +1144,17 @@ grep -Fq 'resolve to the same file' <<<"$tui_out" || fail "an alias created duri
 [ ! -e "$home/.pi/agent/b-agentic/install.json" ] && [ ! -e "$home/.pi/agent/skills" ] && [ ! -e "$home/dot/shared.json" ] \
   || fail "a refused alias must leave ~/.pi/agent and external targets untouched"
 home=$(fresh_home tui-checkbox)
-tui_out=$(tui_run "$home" "$piped_install" " " y)
+tui_out=$(tui_run "$home" "$piped_install" " " y n)
 grep -Fq 'Enter confirms' <<<"$tui_out" || fail "the checkbox list must be shown: $tui_out"
 grep -Fq '[ ] Excalidraw' <<<"$tui_out" || fail "unselected components must show an empty box: $tui_out"
 [ -f "$home/.pi/agent/skills/b-datagrip/SKILL.md" ] || fail "the toggled component must be installed"
 [ ! -e "$home/.pi/agent/skills/b-excalidraw" ] && [ "$(jq -r '.mcpServers | has("excalidraw")' "$home/.pi/agent/mcp.json")" = false ] \
   || fail "an untouched component must stay absent"
-tui_out=$(tui_run "$home" "$piped_install" "" y)
+tui_out=$(tui_run "$home" "$piped_install" "" y n)
 [ -f "$home/.pi/agent/skills/b-datagrip/SKILL.md" ] || fail "Enter on a re-sync must keep the installed component"
-tui_out=$(tui_run "$home" "$piped_install" " " y)
+tui_out=$(tui_run "$home" "$piped_install" " " y n)
 [ ! -e "$home/.pi/agent/skills/b-datagrip" ] || fail "unchecking an installed component must remove it"
-tui_out=$(tui_run "$home" "$piped_install --with=drawio" y)
+tui_out=$(tui_run "$home" "$piped_install --with=drawio" y n)
 if grep -Fq 'Enter confirms' <<<"$tui_out"; then fail "--with must skip the checkbox: $tui_out"; fi
 [ -f "$home/.pi/agent/skills/b-drawio/SKILL.md" ] && [ "$(jq -r '.mcpServers | has("drawio")' "$home/.pi/agent/mcp.json")" = true ] \
   || fail "--with must install drawio"
@@ -1237,7 +1237,7 @@ trace_log="$work/trace-pi-accept.log"
 # shellcheck disable=SC2016
 manifest_check='!test -f "$HOME/.pi/agent/b-agentic/install.json"'
 tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_BIN_TARGET="$vbin" PROBE_RTK_LOG="$rtk_log" PROBE_TRACE_LOG="$trace_log" \
-  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y "$manifest_check" y y y y y)
+  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y "$manifest_check" y y y y y y)
 expected_trace=$(
   cat <<'TRACE'
 curl -fsSL https://pi.dev/install.sh
@@ -1248,10 +1248,39 @@ curl -fsSL https://raw.githubusercontent.com/dhoaibao/herdr-mods/main/install.sh
 TRACE
 )
 [ "$(cat "$trace_log")" = "$expected_trace" ] || fail "AC-4 ordered trace mismatch: $(cat "$trace_log")"
-[ ! -s "$rtk_log" ] || fail "AC-4 Pi must never run rtk init: $(cat "$rtk_log")"
+[ "$(cat "$rtk_log")" = 'rtk init -g --agent pi --hook-only --auto-patch' ] || fail "AC-4 Pi must run only the Pi hook init: $(cat "$rtk_log")"
+before_hook=${tui_out%%'Configure RTK Pi hook'*}
+if [ "$before_hook" = "$tui_out" ] || ! grep -Fq 'Install herdr-app' <<<"$before_hook" || grep -Fq 'Install or update herdr-mods' <<<"$before_hook"; then
+  fail "AC-4 the Pi hook prompt must sit between herdr-app and herdr-mods: $tui_out"
+fi
 if grep -Fq 'pi is not on PATH' <<<"$tui_out"; then fail "AC-4 stale missing-pi warning must be dropped once pi is installed: $tui_out"; fi
 grep -Fq '.local/bin' <<<"$tui_out" || fail "AC-4 must warn to add ~/.local/bin to PATH: $tui_out"
 [ -x "$vbin/pi" ] && [ -x "$home/.local/bin/rtk" ] && [ -x "$vbin/codegraph" ] && [ -x "$vbin/herdr-app" ] || fail "AC-4 stubs were not installed"
+
+# rtk's own Pi hook files are the user's: install, re-sync, and uninstall leave them alone, and nothing is asked again.
+home=$(fresh_home vendor-pi-hook-kept)
+mkdir -p "$home/.pi/agent/extensions"
+printf '// user hook\n' >"$home/.pi/agent/extensions/rtk.ts"
+printf '{"user":true}\n' >"$home/.pi/agent/extensions/.rtk-agents"
+cp "$home/.pi/agent/extensions/rtk.ts" "$work/rtk.ts.orig"
+cp "$home/.pi/agent/extensions/.rtk-agents" "$work/rtk-agents.orig"
+hook_files_kept() {
+  if ! cmp -s "$work/rtk.ts.orig" "$home/.pi/agent/extensions/rtk.ts" || ! cmp -s "$work/rtk-agents.orig" "$home/.pi/agent/extensions/.rtk-agents"; then
+    fail "$1 changed the user's rtk hook files"
+  fi
+}
+for step in install re-sync; do
+  run "$home" -y
+  expect_ok "$step with rtk hook files"
+  hook_files_kept "$step"
+  if grep -Fq 'rtk' <<<"$(jq -r '.files | keys[]' "$home/.pi/agent/b-agentic/install.json")"; then fail "$step must not record the rtk hook files"; fi
+done
+tui_out=$(tui_run "$home" "$piped_install" "" y)
+if grep -Fq 'Configure RTK Pi hook' <<<"$tui_out"; then fail "a present Pi hook must not be offered again: $tui_out"; fi
+hook_files_kept "an interactive run"
+run "$home" -y --uninstall
+expect_ok "uninstall with rtk hook files"
+hook_files_kept uninstall
 
 # AC-6: -y, --dry-run, --uninstall on terminal + non-terminal stdout -> no vendor prompt or curl; install skip modes warn pi is not on PATH.
 home=$(fresh_home vendor-pi-modes)

@@ -2381,8 +2381,13 @@ class Ui:
         pass
 
 
-def run(runtime, answers, rc=0, boom=None, creates=None, hook=True):
+real_present, real_pi_hook = vendor_tools.pi_rtk_hook_present, vendor_tools._run_pi_hook
+pi_ran = []
+
+
+def run(runtime, answers, rc=0, boom=None, creates=None, hook=True, pi_hook=True):
     ran = []
+    pi_ran.clear()
 
     def fake(command):
         ran.append(command)
@@ -2393,7 +2398,15 @@ def run(runtime, answers, rc=0, boom=None, creates=None, hook=True):
         return rc
 
     vendor_tools._run_shell = fake
+    def fake_pi_hook(rtk_path):
+        pi_ran.append(rtk_path)
+        if boom is not None:
+            raise boom
+        return rc
+
     vendor_tools.rtk_hook_configured = lambda path: hook
+    vendor_tools.pi_rtk_hook_present = lambda: pi_hook
+    vendor_tools._run_pi_hook = fake_pi_hook
     ui = Ui(answers)
     warnings, installed = vendor_tools.offer(runtime, ui)
     return ui, ran, warnings, installed
@@ -2438,11 +2451,73 @@ assert warnings == ["herdr-mods install cancelled"], warnings
 ui, ran, warnings, installed = run("pi", [True], boom=OSError("no sh"))
 assert warnings == ["could not run herdr-mods install: no sh"], warnings
 
-# The RTK hook is asked before herdr-mods, on claude and all only.
-ui, ran, warnings, installed = run("claude", [False, False], hook=False)
-assert len(ui.questions) == 2 and ui.questions[0].startswith("Configure RTK Claude Code hook") and ui.questions[1] == MODS_Q, ui.questions
-ui, ran, warnings, installed = run("pi", [False], hook=False)
+# Each RTK hook is asked before herdr-mods, only on its runtimes and only when missing.
+CLAUDE_HOOK_Q = f"Configure RTK Claude Code hook ({vendor_tools.RTK_HOOK_CMD})?"
+PI_HOOK_Q = f"Configure RTK Pi hook ({vendor_tools.RTK_PI_HOOK_CMD})?"
+ui, ran, warnings, installed = run("claude", [False, False], hook=False, pi_hook=False)
+assert ui.questions == [CLAUDE_HOOK_Q, MODS_Q], ui.questions
+ui, ran, warnings, installed = run("pi", [False, False], hook=False, pi_hook=False)
+assert ui.questions == [PI_HOOK_Q, MODS_Q] and pi_ran == [] and installed == set(), (ui.questions, pi_ran, installed)
+ui, ran, warnings, installed = run("pi", [True, False], pi_hook=False)
+assert pi_ran == [str(bin_dir / "rtk")] and installed == {"rtk-pi-hook"} and warnings == [], (pi_ran, installed, warnings)
+ui, ran, warnings, installed = run("all", [False, False, False], hook=False, pi_hook=False)
+assert ui.questions == [CLAUDE_HOOK_Q, PI_HOOK_Q, MODS_Q], ui.questions
+ui, ran, warnings, installed = run("all", [False, False], pi_hook=False)
+assert ui.questions == [PI_HOOK_Q, MODS_Q], ui.questions
+ui, ran, warnings, installed = run("all", [False, False], hook=False)
+assert ui.questions == [CLAUDE_HOOK_Q, MODS_Q], ui.questions
+
+# A failed, unrunnable, or cancelled Pi hook only warns, and herdr-mods is still asked.
+ui, ran, warnings, installed = run("pi", [True, False], rc=2, pi_hook=False)
+assert warnings == ["rtk Pi hook init exited with status 2"] and installed == set() and ui.questions == [PI_HOOK_Q, MODS_Q], warnings
+ui, ran, warnings, installed = run("pi", [True, False], boom=OSError("no exec"), pi_hook=False)
+assert warnings == ["could not set up the rtk Pi hook: no exec"] and ui.questions == [PI_HOOK_Q, MODS_Q], warnings
+ui, ran, warnings, installed = run("pi", [KeyboardInterrupt(), False], pi_hook=False)
+assert warnings == ["rtk Pi hook init cancelled"] and pi_ran == [] and ui.questions == [PI_HOOK_Q, MODS_Q], warnings
+
+
+def run_unpatched(answers, present=real_present):
+    vendor_tools.pi_rtk_hook_present, vendor_tools._run_pi_hook = present, real_pi_hook
+    ui = Ui(answers)
+    warnings, installed = vendor_tools.offer("pi", ui)
+    return ui, warnings, installed
+
+
+# The hook counts as present for a file or a link, even a dangling one.
+pi_hook_file = home / ".pi" / "agent" / "extensions" / "rtk.ts"
+pi_hook_file.parent.mkdir(parents=True)
+pi_hook_file.write_text("// user content\n")
+ui, warnings, installed = run_unpatched([False])
 assert ui.questions == [MODS_Q], ui.questions
+pi_hook_file.unlink()
+pi_hook_file.symlink_to(base / "nowhere")
+ui, warnings, installed = run_unpatched([False])
+assert ui.questions == [MODS_Q], ui.questions
+pi_hook_file.unlink()
+
+
+def unreadable():
+    raise PermissionError(13, "Permission denied")
+
+
+ui, warnings, installed = run_unpatched([False], present=unreadable)
+assert ui.questions == [MODS_Q] and len(warnings) == 1 and "could not set up the rtk Pi hook" in warnings[0], warnings
+
+# The real command: exact arguments, and no PI_CODING_AGENT_DIR in the child.
+pi_log = base / "rtk-pi.log"
+(bin_dir / "rtk").write_text(f'#!/bin/sh\necho "$* dir=${{PI_CODING_AGENT_DIR-unset}} home=$HOME" >>"{pi_log}"\n')
+os.environ["PI_CODING_AGENT_DIR"] = str(home / ".pi" / "agent")
+ui, warnings, installed = run_unpatched([True, False])
+assert pi_log.read_text() == f"init -g --agent pi --hook-only --auto-patch dir=unset home={home}\n", pi_log.read_text()
+assert installed == {"rtk-pi-hook"} and warnings == [], (installed, warnings)
+assert os.environ.pop("PI_CODING_AGENT_DIR") == str(home / ".pi" / "agent")
+stub("rtk")
+
+# No rtk: the Pi hook is never offered.
+unstub("rtk")
+ui, ran, warnings, installed = run("pi", [False, False], pi_hook=False)
+assert PI_HOOK_Q not in ui.questions and pi_ran == [], ui.questions
+stub("rtk")
 
 # HERDR_APP_HOME: an existing folder is used, a missing one is named in the line, an empty value is ignored.
 other = base / "other-herdr"

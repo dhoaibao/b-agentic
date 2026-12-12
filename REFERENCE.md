@@ -193,7 +193,7 @@ theme, subagent config, classifier, and `/b-*` prompt templates):
   runtime-labeled optional-component checklist per runtime, both summary boxes,
   one `Proceed with installation?` confirm, and deduplicated post-sync `[y/N]`
   vendor prompts (`claude`, `pi`, `rtk`, `codegraph`, `herdr-app`, plus the RTK
-  Claude Code hook and the every-run `herdr-mods` prompt). It applies the `--runtime=pi` flag restrictions (local checkout only;
+  Claude Code and Pi hooks, each only when missing, and the every-run `herdr-mods` prompt). It applies the `--runtime=pi` flag restrictions (local checkout only;
   no `--statusline-only`, `--update`, `--ref`, or piped clone), keeps separate
   manifests per runtime, and exits `0` on `--uninstall` even when only one (or
   neither) runtime has a manifest.
@@ -217,12 +217,16 @@ theme, subagent config, classifier, and `/b-*` prompt templates):
   (`curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh`),
   `codegraph`
   (`curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh`), and the Herdr
-  desktop app (`curl -fsSL https://releases.herdr.dev/app/install.sh | sh`), then, once the app and its
+  desktop app (`curl -fsSL https://releases.herdr.dev/app/install.sh | sh`), then
+  `rtk init -g --agent pi --hook-only --auto-patch` (when `rtk` is found and
+  `~/.pi/agent/extensions/rtk.ts` is absent), then, once the app and its
   config home (`~/.config/herdr-app`, or a non-empty `HERDR_APP_HOME`) exist, the same every-run `herdr-mods`
   prompt (`curl -fsSL https://raw.githubusercontent.com/dhoaibao/herdr-mods/main/install.sh | sh`) — a missing
-  config home only warns to open Herdr once and re-run —
-  never `rtk init` (approved vendor scripts write outside `~/.pi/agent`); if
-  `curl` is missing, it warns and skips.
+  config home only warns to open Herdr once and re-run. Approved vendor scripts
+  write outside `~/.pi/agent`; if `curl` is missing, it warns and skips the
+  `curl` prompts. `rtk.ts` is RTK's extension and the user's: b-agentic never
+  records or removes it (`rtk init -g --agent pi --uninstall` does), see
+  [ADR-056](docs/decisions/ADR-056-pi-rtk-hook-prompt.md).
 - It installs only from a local checkout. `--update`, `--ref`, a clone or piped
   install, and `--statusline-only` are refused, as is a `PI_CODING_AGENT_DIR` other
   than `~/.pi/agent` and a `CLAUDE.md` in the agent directory (Pi reads one

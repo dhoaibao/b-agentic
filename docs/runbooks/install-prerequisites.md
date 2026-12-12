@@ -10,7 +10,9 @@ post-sync `[y/N]` prompts to run the native `curl` installers for missing
 `claude`/`pi`, `rtk`, `codegraph`, and the Herdr desktop app, and — on every
 interactive run, once the app and its config home (`~/.config/herdr-app`, or a
 non-empty `HERDR_APP_HOME`) exist — `herdr-mods` (plus
-`rtk init -g --hook-only --auto-patch` on Claude Code); a missing Herdr config
+`rtk init -g --hook-only --auto-patch` on Claude Code and
+`rtk init -g --agent pi --hook-only --auto-patch` on Pi, each only when that hook is
+missing); a missing Herdr config
 home only warns to open Herdr once and re-run; `bun`, `node`, `git`, and `curl`
 remain manual steps.
 Which tool each MCP needs is listed in [REFERENCE.md](../../REFERENCE.md).
@@ -170,6 +172,11 @@ not start servers or read secret values.
   recorded it. Preview with `rtk -v init -g --hook-only --dry-run` (`-v` is only recognized before the subcommand), install it
   yourself, restart Claude Code, then check `rtk init --show` and `rtk verify`.
   The verify gate treats `rtk read` as a file read, not a check.
+- **Optional rtk hook on Pi:** `rtk init -g --agent pi --hook-only` writes RTK's
+  extension to `~/.pi/agent/extensions/rtk.ts`, which rewrites `bash` commands to
+  their `rtk` form. It is user-owned: the installer offers it when the file is
+  absent and leaves it alone on sync and uninstall. Remove it with
+  `rtk init -g --agent pi --uninstall`.
 - **RTK edition:** the default build is Apache-2.0 plus BUSL-1.1. An
   Apache-2.0-only build is available with `RTK_EDITION=oss` on the install
   script. Install one edition only.

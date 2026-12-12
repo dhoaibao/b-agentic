@@ -55,7 +55,9 @@ under `tests/pi`):
   [ADR-033](ADR-033-opt-in-vendor-tool-installs.md), which offers `curl -fsSL https://pi.dev/install.sh | sh`,
   `curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh`, and
   `curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh` after sync on an interactive
-  terminal, never `rtk init`, and skipped under `-y`, `--dry-run`, `--uninstall`, non-terminal stdout, or no
+  terminal, plus the RTK Pi hook prompt added by [ADR-056](ADR-056-pi-rtk-hook-prompt.md)
+  (`rtk init -g --agent pi --hook-only --auto-patch` when `rtk` is found and `~/.pi/agent/extensions/rtk.ts` is absent;
+  that file is the user's and uninstall leaves it), and skipped under `-y`, `--dry-run`, `--uninstall`, non-terminal stdout, or no
   `/dev/tty`—it prints the Pi version and warns below the floor). A new release can break a guard silently, so
   the owned extension fails closed when the API it relies on is missing, and a manual spike script is run after each
   Pi upgrade.

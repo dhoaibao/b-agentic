@@ -22,6 +22,7 @@ CODEGRAPH_INSTALL_CMD = "curl -fsSL https://raw.githubusercontent.com/colbymchen
 HERDR_APP_INSTALL_CMD = "curl -fsSL https://releases.herdr.dev/app/install.sh | sh"
 HERDR_MODS_INSTALL_CMD = "curl -fsSL https://raw.githubusercontent.com/dhoaibao/herdr-mods/main/install.sh | sh"
 RTK_HOOK_CMD = "rtk init -g --hook-only --auto-patch"
+RTK_PI_HOOK_CMD = "rtk init -g --agent pi --hook-only --auto-patch"
 
 RUNTIME_TOOLS: dict[str, tuple[tuple[str, str], ...]] = {
     "claude": (
@@ -94,6 +95,17 @@ def rtk_hook_configured(rtk_path: str) -> bool:
     )
 
 
+def pi_rtk_hook_path() -> Path:
+    """The extension `rtk init -g --agent pi` writes. The Pi installer refuses any other Pi agent folder."""
+    return Path.home() / ".pi" / "agent" / "extensions" / "rtk.ts"
+
+
+def pi_rtk_hook_present() -> bool:
+    """Whether anything sits at the hook path: `rtk init --show` does not report the Pi hook. May raise OSError."""
+    path = pi_rtk_hook_path()
+    return path.is_symlink() or path.exists()
+
+
 def _run_shell(command: str) -> int:
     result = subprocess.run(
         ["bash", "-o", "pipefail", "-c", command],
@@ -107,6 +119,19 @@ def _run_hook(rtk_path: str) -> int:
     result = subprocess.run(
         [rtk_path, "init", "-g", "--hook-only", "--auto-patch"],
         stdin=subprocess.DEVNULL,
+        check=False,
+    )
+    return result.returncode
+
+
+def _run_pi_hook(rtk_path: str) -> int:
+    # With PI_CODING_AGENT_DIR set, rtk treats the folder as shared with OMP: it warns and keeps an extra state
+    # file. The only folder the Pi installer accepts is rtk's default, so the target is the same without it.
+    env = {key: value for key, value in os.environ.items() if key != "PI_CODING_AGENT_DIR"}
+    result = subprocess.run(
+        [rtk_path, *RTK_PI_HOOK_CMD.split()[1:]],
+        stdin=subprocess.DEVNULL,
+        env=env,
         check=False,
     )
     return result.returncode
@@ -144,7 +169,7 @@ def _warn_local_bin_if_needed(tools: list[str], warnings: list[str]) -> None:
 
 
 def offer(runtime: str, ui: Ui) -> tuple[list[str], set[str]]:
-    """Interactively offer native curl installs for missing tools, the RTK hook on Claude, and herdr-mods.
+    """Interactively offer native curl installs for missing tools, the RTK hook per runtime, and herdr-mods.
 
     herdr-mods is offered on every run once herdr-app is found and its config home exists; with the app but
     no config home, a warning says to open Herdr once and re-run. Returns (warnings, installed_names).
@@ -189,6 +214,24 @@ def offer(runtime: str, ui: Ui) -> tuple[list[str], set[str]]:
                 warnings.append("rtk hook init cancelled")
             except OSError as exc:
                 warnings.append(f"could not run rtk hook init: {exc}")
+
+    if runtime in ("pi", "all"):
+        rtk_path = find_tool("rtk")
+        if rtk_path is not None:
+            try:
+                if not pi_rtk_hook_present() and ui.confirm(
+                    f"Configure RTK Pi hook ({RTK_PI_HOOK_CMD})?", default=False
+                ):
+                    ui.step("Configuring RTK Pi hook", RTK_PI_HOOK_CMD)
+                    rc = _run_pi_hook(rtk_path)
+                    if rc != 0:
+                        warnings.append(f"rtk Pi hook init exited with status {rc}")
+                    else:
+                        installed.add("rtk-pi-hook")
+            except KeyboardInterrupt:
+                warnings.append("rtk Pi hook init cancelled")
+            except OSError as exc:
+                warnings.append(f"could not set up the rtk Pi hook: {exc}")
 
     if find_tool("herdr-app") is not None:
         config_home = herdr_config_home()

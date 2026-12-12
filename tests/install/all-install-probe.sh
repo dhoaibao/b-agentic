@@ -471,7 +471,7 @@ grep -Fq 'Installation Summary (Pi)' <<<"$tui_out" || fail "Pi summary box missi
 [ "$(grep -c 'Proceed with installation?' <<<"$tui_out")" -eq 1 ] || fail "expected exactly 1 confirm: $tui_out"
 [ -z "$(find "$home" -mindepth 1)" ] || fail "declining confirm must write nothing under HOME"
 
-# Accepting with all five vendor tools missing offers each once in order, plus 1 RTK hook prompt and herdr-mods.
+# Accepting with all five vendor tools missing offers each once in order, plus both RTK hook prompts and herdr-mods.
 home=$(fresh_home tui-vendor)
 # Herdr config home present: the accept-all case also offers herdr-mods (ADR-051).
 mkdir -p "$home/.config/herdr-app"
@@ -485,7 +485,7 @@ trace_log="$work/trace-all.log"
 # shellcheck disable=SC2016
 both_manifests='!test -f "$HOME/.claude/b-agentic/install.json" && test -f "$HOME/.pi/agent/b-agentic/install.json"'
 tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_BIN_TARGET="$vbin" PROBE_RTK_LOG="$rtk_log" PROBE_TRACE_LOG="$trace_log" \
-  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$all_cmd" "" "" y "$both_manifests" y y y y y y y)
+  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$all_cmd" "" "" y "$both_manifests" y y y y y y y y)
 expected_trace=$(
   cat <<'TRACE'
 curl -fsSL https://claude.ai/install.sh
@@ -495,11 +495,13 @@ curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install
 curl -fsSL https://releases.herdr.dev/app/install.sh
 rtk init --show
 rtk init -g --hook-only --auto-patch
+rtk init -g --agent pi --hook-only --auto-patch
 curl -fsSL https://raw.githubusercontent.com/dhoaibao/herdr-mods/main/install.sh
 TRACE
 )
 [ "$(cat "$trace_log")" = "$expected_trace" ] || fail "vendor ordered trace mismatch: $(cat "$trace_log")"
 [ "$(grep -c '^rtk init -g --hook-only --auto-patch$' "$rtk_log")" -eq 1 ] || fail "RTK hook must run exactly once: $(cat "$rtk_log")"
+[ "$(grep -c '^rtk init -g --agent pi --hook-only --auto-patch$' "$rtk_log")" -eq 1 ] || fail "RTK Pi hook must run exactly once: $(cat "$rtk_log")"
 if grep -Fq 'pi is not on PATH' <<<"$tui_out"; then fail "stale missing-pi warning must be cleared: $tui_out"; fi
 [ -x "$vbin/claude" ] && [ -x "$vbin/pi" ] && [ -x "$home/.local/bin/rtk" ] && [ -x "$vbin/codegraph" ] && [ -x "$vbin/herdr-app" ] \
   || fail "vendor stubs not installed"
@@ -841,7 +843,7 @@ done
 chmod +x "$stub_bin"/*
 # shellcheck disable=SC2016
 link_excluded='!mkdir -p "$HOME/.claude/skills/b-drawio" "$HOME/.claude/skills/b-plan" "$HOME/.pi/agent/skills/b-drawio" && printf "# user drawio\n" >"$HOME/.claude/skills/b-drawio/SKILL.md" && ln -f "$HOME/.claude/skills/b-drawio/SKILL.md" "$HOME/.claude/skills/b-plan/SKILL.md" && ln -f "$HOME/.claude/skills/b-drawio/SKILL.md" "$HOME/.pi/agent/skills/b-drawio/SKILL.md"'
-tui_out=$(tui_run_path "$home" "$stub_bin:$novendor" "$all_cmd --without=drawio" "$link_excluded" y n)
+tui_out=$(tui_run_path "$home" "$stub_bin:$novendor" "$all_cmd --without=drawio" "$link_excluded" y n n)
 [ -f "$home/.claude/b-agentic/install.json" ] && [ -f "$home/.pi/agent/b-agentic/install.json" ] \
   || fail "--without=drawio replan must succeed: $tui_out"
 
@@ -977,7 +979,7 @@ ln -f "$home/.claude/skills/b-drawio/SKILL.md" "$home/.pi/agent/skills/b-drawio/
 [ "$(jq -r '.files | has("skills/b-drawio/SKILL.md")' "$home/.claude/b-agentic/install.json")" = false ] || fail "Claude unowned drawio should not be in files"
 [ "$(jq -r '.optional_components.drawio' "$home/.pi/agent/b-agentic/install.json")" = true ] || fail "Pi manifest should record drawio=true"
 [ "$(jq -r '.files | has("skills/b-drawio/SKILL.md")' "$home/.pi/agent/b-agentic/install.json")" = false ] || fail "Pi unowned drawio should not be in files"
-tui_out=$(tui_run_path "$home" "$stub_bin:$novendor" "$all_cmd" "jjj " "jjj " y n)
+tui_out=$(tui_run_path "$home" "$stub_bin:$novendor" "$all_cmd" "jjj " "jjj " y n n)
 [ "$(jq -r '.optional_components.drawio' "$home/.claude/b-agentic/install.json")" = false ] || fail "Claude drawio must be deselected: $tui_out"
 [ "$(jq -r '.optional_components.drawio' "$home/.pi/agent/b-agentic/install.json")" = false ] || fail "Pi drawio must be deselected: $tui_out"
 

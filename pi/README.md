@@ -20,8 +20,12 @@ or contacts the network, and runs `pi --version` only, to warn below the floor; 
 (`curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh`), and the Herdr desktop
 app (`curl -fsSL https://releases.herdr.dev/app/install.sh | sh`), then—every interactive run, once the app and its
 config home (`~/.config/herdr-app`, or a non-empty `HERDR_APP_HOME`) exist—`herdr-mods`
-(`curl -fsSL https://raw.githubusercontent.com/dhoaibao/herdr-mods/main/install.sh | sh`), never `rtk init`; a missing
+(`curl -fsSL https://raw.githubusercontent.com/dhoaibao/herdr-mods/main/install.sh | sh`); a missing
 config home only warns to open Herdr once and re-run, and approved vendor installers write outside `~/.pi/agent`.
+When `rtk` is found and `~/.pi/agent/extensions/rtk.ts` is absent, a `[y/N]` prompt before `herdr-mods` also offers
+RTK's Pi hook (`rtk init -g --agent pi --hook-only --auto-patch`). That extension rewrites `bash` commands to their
+`rtk` form and is yours: b-agentic never records or removes it; `rtk init -g --agent pi --uninstall` does
+([ADR-056](../docs/decisions/ADR-056-pi-rtk-hook-prompt.md)).
 
 ```bash
 ./install.sh --runtime=pi [--dry-run] [--force] [-y] [--with=ID[,ID]] [--without=ID[,ID]]

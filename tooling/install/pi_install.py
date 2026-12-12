@@ -19,7 +19,9 @@ On an interactive terminal (unless `-y`, `--dry-run`, `--uninstall`, or without 
 it offers per-tool `[y/N]` prompts for missing `pi` (`curl -fsSL https://pi.dev/install.sh | sh`), `rtk`
 (`curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh`), `codegraph`
 (`curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh`), and the Herdr desktop
-app (`curl -fsSL https://releases.herdr.dev/app/install.sh | sh`), never `rtk init`. Every interactive run then asks
+app (`curl -fsSL https://releases.herdr.dev/app/install.sh | sh`), and, when `rtk` is found and
+`~/.pi/agent/extensions/rtk.ts` is absent, `rtk init -g --agent pi --hook-only --auto-patch`; that file is the user's
+and no manifest records it. Every interactive run then asks
 about `herdr-mods` (`curl -fsSL https://raw.githubusercontent.com/dhoaibao/herdr-mods/main/install.sh | sh`) once the
 app and its config home (`~/.config/herdr-app`, or a non-empty `HERDR_APP_HOME`) exist; a missing config home only
 warns to open Herdr once and re-run, and never creates that folder.
