@@ -108,8 +108,11 @@ decision does.
 - **Disclosure.** `advance done` reports the outcome as `run_stats` (`written`, `already`,
   `skipped:<reason>` such as `skipped:disabled`, or `failed`). The first creation adds a one-time
   `notice` naming the file and the off switch, which the `b-flow` done step relays.
-- **What does not change.** The kernel line that a status snapshot persists no telemetry covers the
-  status line, not this store, and stays as it is. [ADR-024](ADR-024-prune-old-runs.md) still deletes
+- **What does not change.** The rule that status reporting persists no telemetry covers the
+  status line, not this store. The kernel no longer states it: `references/capabilities.yaml`
+  keeps every `status_signal` non-sensitive (checked by `registry_sync.py`) and says in each
+  readiness text what is not probed, but does not word a telemetry ban.
+  [ADR-024](ADR-024-prune-old-runs.md) still deletes
   a pruned run folder fully; the numbers that must outlive it now live outside the folder. The
   helper writing this one file in the install home is a standing exception the user approved on
   2026-11-25, limited to these two paths. Install, sync, and uninstall leave both the store and the

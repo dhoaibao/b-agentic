@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-12
 - Note: [ADR-021](ADR-021-codex-gate-without-repo-approval.md) removed the Codex consent from the approval round, so the approval covers no Codex choice.
+- Note (2026-12-12): the kernel's commit-consent bullet was removed to free kernel budget. The exception is unchanged and lives in the `b-commit` and `b-flow` prompts and in the `b-state` `advance commit` and `advance done` gates.
 - Supersedes: none (narrows the "unbounded orchestration" non-goal in
   [ADR-001](ADR-001-b-agentic-design-record.md); that non-goal stays for everything
   outside a `b-flow` run)

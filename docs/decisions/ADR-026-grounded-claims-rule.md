@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-19
 - Supersedes: none; refines [ADR-022](ADR-022-discussion-first-entry.md) (its rejection of a kernel rule line for lack of byte headroom)
+- Note (2026-12-12): the rule added here as rule 11 is now rule 10. It also carries "never invent behavior or compatibility", moved from a removed `Safety and tools` bullet; that bullet's "edit sources and regenerate outputs" is left to the kernel's block on hand-edited generated outputs. Rule 9 was removed, keeping only "not just passing checks" in rule 3.
 
 ## Context
 
