@@ -324,6 +324,24 @@ def destructive_deny_patterns() -> tuple[str, ...]:
     return tuple(patterns)
 
 
+def stage_all_ask_patterns() -> list[str]:
+    """Asks for the spellings `b-commit` rules out: `git add -A`, `git add .`, and `git commit --amend`.
+
+    `.` and `./` are matched as whole words, so `git add .gitignore` and `git add ./src/a.py` stay allowed. `git * add`
+    covers global options such as `-C dir`. Not matched: other flag clusters (`-NA`), `--no-ignore-removal`, a
+    `GIT_INDEX_FILE=` prefix, and wrappers.
+    """
+    patterns = []
+    for base in ("git add", "git * add"):
+        for flag in ("-A*", "-vA*", "-fA*", "-nA*", "--al*"):
+            patterns += [f"{base} {flag}", f"{base} * {flag}"]
+        for word in (".", "./"):
+            patterns += [f"{base} {word}", f"{base} {word} *", f"{base} * {word}", f"{base} * {word} *"]
+    for base in ("git commit", "git * commit"):
+        patterns += [f"{base} --am*", f"{base} * --am*"]
+    return patterns
+
+
 DENIED_PUSH_PATTERNS = push_deny_patterns()
 DENIED_DESTRUCTIVE_PATTERNS = destructive_deny_patterns()
 DENIED_COMMANDS = (
@@ -1512,7 +1530,7 @@ def shell_pattern_rules() -> tuple[list[str], list[str]]:
     for command in ASKED_COMMANDS:
         for prefix in ("", "rtk "):
             ask.extend([f"{prefix}{command}", f"{prefix}{command} *"])
-    for pattern in gh_api_ask_patterns():
+    for pattern in (*gh_api_ask_patterns(), *stage_all_ask_patterns()):
         for prefix in ("", "rtk "):
             ask.append(f"{prefix}{pattern}")
     ask.extend(identity_ask_patterns())

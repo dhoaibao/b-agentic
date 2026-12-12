@@ -499,7 +499,9 @@ assignments, plain and under `rtk`; reading `git config user.email` and some ben
 matches ask too; case-variant keys, a quoted `git config` key, `git config --edit`, `HOME=` or `XDG_CONFIG_HOME=`,
 `git commit -C`, wrappers, scripts, aliases, `git filter-branch`, `rebase --exec`, `.git/config` edits, and
 `git commit-tree` are not matched, so only the kernel rule stops them, and the match of a leading assignment was not
-run live; see [ADR-050](docs/decisions/ADR-050-commit-identity-guard.md)), and denies the
+run live; see [ADR-050](docs/decisions/ADR-050-commit-identity-guard.md)), asks before `git add -A`/`--all`, a
+`git add` of the whole `.` or `./`, and `git commit --amend`, plain and under `rtk` (naming files does not ask; see
+[ADR-057](docs/decisions/ADR-057-staging-and-amend-ask-rules.md)), and denies the
 named dangerous commands (`git pull`, `git reset --hard`, `git clean -f`,
 `git branch -D`, `rm -rf`, `sudo`, `doas`, `docker system prune`, bare shells,
 `bash -s`/`sh -s`, destructive, credential, or code-installing `gh` commands (`gh pr merge`,

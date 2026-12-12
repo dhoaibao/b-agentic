@@ -48,7 +48,8 @@ in the kernel, the hooks, or the generated settings mentioned `user.email`, `--a
 - Not matched by any pattern, so only the kernel rule stops them (the list is not exhaustive):
   case-variant keys (`-c User.Email=`), a quoted key in `git config`, `git config --edit`, `HOME=`
   or `XDG_CONFIG_HOME=` moving the user config, `git commit -C` or `--reuse-message` copying an
-  existing author (it reuses an identity that exists, like the allowed `--amend`), wrappers,
+  existing author (it reuses an identity that exists, like `--amend`, which asks since
+  [ADR-057](ADR-057-staging-and-amend-ask-rules.md)), wrappers,
   scripts and aliases (`bash -c`, `xargs`), history rewriters (`git filter-branch`,
   `rebase --exec`, `git commit-tree`), and edits to `.git/config` with file tools.
 - The Claude Code permissions documentation says a deny or ask rule matches past any leading

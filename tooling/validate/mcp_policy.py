@@ -242,9 +242,7 @@ IDENTITY_DECISIONS = {
     "git config include.path /tmp/id.cfg": "ask",
     "git config --global includeIf.gitdir:/tmp/.path /tmp/id.cfg": "ask",
     "git commit -m x": "allow",
-    "git commit --amend --no-edit": "allow",
     "git commit --allow-empty -m x": "allow",
-    "git commit --amend --reset-author": "allow",
     "git -c core.pager=cat -c color.ui=never log": "allow",
     "git config core.autocrlf false": "allow",
     "echo $EMAIL": "allow",
@@ -254,6 +252,44 @@ IDENTITY_DECISIONS = {
     "git config core.editor vim": "allow",
     "echo $GIT_AUTHOR_NAME": "allow",
 }
+
+# The spellings `b-commit` rules out, which must ask, and their neighbours that must stay allowed. Each runs plain
+# and under `rtk`.
+STAGING_DECISIONS = {
+    "git add -A": "ask",
+    "git add -A .": "ask",
+    "git add --all": "ask",
+    "git add --al": "ask",
+    "git add -Av": "ask",
+    "git add -vA": "ask",
+    "git add -fA": "ask",
+    "git add -nA": "ask",
+    "git add src -A": "ask",
+    "git add .": "ask",
+    "git add ./": "ask",
+    "git add . --dry-run": "ask",
+    "git add -- .": "ask",
+    "git add src/a.py .": "ask",
+    "git -C /tmp/clone add -A": "ask",
+    "git -C /tmp/clone add .": "ask",
+    "git commit --amend": "ask",
+    "git commit --amend --no-edit": "ask",
+    "git commit --amend --reset-author": "ask",
+    "git commit -m x --amend": "ask",
+    "git commit --am": "ask",
+    "git -C /tmp/clone commit --amend --no-edit": "ask",
+    "git add .gitignore": "allow",
+    "git add ./src/a.py": "allow",
+    "git add src/.env.example": "allow",
+    "git add docs/A.md notes-All.md": "allow",
+    "git add -u": "allow",
+    "git add -p a.py": "allow",
+    "git commit -m x": "allow",
+    "git commit --no-amend -m x": "allow",
+    "git commit -am x": "allow",
+}
+
+SHELL_DECISIONS = {**PUSH_DECISIONS, **DESTRUCTIVE_DECISIONS, **IDENTITY_DECISIONS, **STAGING_DECISIONS}
 
 
 def bash_patterns(rules: set[str]) -> list[str]:
@@ -275,7 +311,7 @@ def push_decision_errors(allow: set[str], ask: set[str], deny: set[str]) -> list
     """Check concrete push, PR, destructive, and identity commands against the rendered rules in deny, ask, allow order."""
     errors: list[str] = []
     deny_patterns, ask_patterns = bash_patterns(deny), bash_patterns(ask)
-    for command, expected in {**PUSH_DECISIONS, **DESTRUCTIVE_DECISIONS, **IDENTITY_DECISIONS}.items():
+    for command, expected in SHELL_DECISIONS.items():
         for prefix in ("", "rtk "):
             full = prefix + command
             if any(glob_matches(pattern, full) for pattern in deny_patterns):
@@ -304,7 +340,7 @@ def pi_push_errors(bash: dict[str, str]) -> list[str]:
 def ordered_push_errors(rules: tuple[tuple[str, str], ...]) -> tuple[str, ...]:
     # Cached on the rules in order: most regression variants change another table, and this match is the costly part.
     errors: list[str] = []
-    for command, expected in {**PUSH_DECISIONS, **DESTRUCTIVE_DECISIONS, **IDENTITY_DECISIONS}.items():
+    for command, expected in SHELL_DECISIONS.items():
         for prefix in ("", "rtk "):
             full = prefix + command
             actual = None

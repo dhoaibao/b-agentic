@@ -43,7 +43,7 @@
 # An all-runtimes sync (--runtime=all) preflights and plans both Claude Code and Pi before writing either, follows the
 # --runtime=pi flag restrictions (local checkout only; no --statusline-only, --update, --ref, or piped clone), and on
 # an interactive terminal offers each missing vendor tool once (`claude`, `pi`, `rtk`, `codegraph`, `herdr-app`, plus
-# the RTK hook and the every-run `herdr-mods` prompt).
+# the RTK hooks for Claude Code and Pi, each only when missing, and the every-run `herdr-mods` prompt).
 # Optional components are never installed without a choice: a terminal shows a checkbox list (nothing
 # checked on a fresh install; installed ones are pre-checked), while -y, --dry-run, or no terminal keeps
 # the recorded choice and otherwise installs none. --with/--without are additive and repeatable.

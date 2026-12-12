@@ -101,7 +101,11 @@ def pi_rtk_hook_path() -> Path:
 
 
 def pi_rtk_hook_present() -> bool:
-    """Whether anything sits at the hook path: `rtk init --show` does not report the Pi hook. May raise OSError."""
+    """Whether anything sits at the hook path: `rtk init --show` does not report the Pi hook.
+
+    A path that cannot be checked reads as absent on Python 3.14; older versions may raise PermissionError, which the
+    caller reports as a warning.
+    """
     path = pi_rtk_hook_path()
     return path.is_symlink() or path.exists()
 

@@ -69,7 +69,8 @@ separate from the `b-review` gate, and
 [ADR-055](ADR-055-playwright-extension-video-evidence.md) for the optional Playwright extension server and video QA
 evidence in `b-browser`, refining ADR-001, and
 [ADR-056](ADR-056-pi-rtk-hook-prompt.md) for an opt-in RTK hook prompt on Pi, superseding ADR-033 in part and refining
-ADR-034.
+ADR-034, and
+[ADR-057](ADR-057-staging-and-amend-ask-rules.md) for ask prompts on stage-all and amend, superseding ADR-050 in part.
 
 ## Naming
 
