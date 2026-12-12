@@ -313,6 +313,21 @@ def helper_bin_on_path() -> bool:
     return any(os.path.realpath(entry) in folders for entry in os.environ.get("PATH", "").split(os.pathsep) if entry)
 
 
+def search_tool_lines() -> list[str]:
+    """A printed hint for missing rg or fd; Debian installs fd as `fdfind`, and nothing is installed here."""
+    missing = [
+        tool
+        for tool, names in (("rg", ("rg",)), ("fd", ("fd", "fdfind")))
+        if not any(shutil.which(name) for name in names)
+    ]
+    if not missing:
+        return []
+    found = f"  Search tools not found on PATH: {', '.join(missing)}"
+    if shutil.which("apt-get"):
+        return [f"{found}. Install them with: sudo apt install ripgrep fd-find"]
+    return [f"{found} (install ripgrep and fd with your system package manager)"]
+
+
 def helper_path_hint(number: int, folder: str) -> list[str]:
     """The next step that puts the helpers on the PATH of the user's own terminal; no install writes it (ADR-045)."""
     return [
@@ -1719,7 +1734,7 @@ class Installer:
             lines.append(
                 f"  Tools not found on PATH (install them to enable the affected workflows): {', '.join(missing)}"
             )
-        return lines
+        return lines + search_tool_lines()
 
     def report_fancy(self, operation: str) -> None:
         verb = "Uninstalled" if operation == "uninstall" else "Installed"

@@ -185,6 +185,63 @@ no_path_hint() { [ "$(path_hints)" = 0 ] || fail "$1 must not print the PATH lin
 run "$home" -y --dry-run
 expect_ok "path hint dry-run"
 no_path_hint "a dry run"
+# The rg/fd hint in the next steps, with a scripted `which` so the host's own tools do not matter.
+PYTHONPATH="$root/tooling/install" python3 - <<'PY' || fail "search tool hint"
+import io
+from contextlib import redirect_stdout
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import claude_install
+
+APT = "sudo apt install ripgrep fd-find"
+
+
+def lines(*present):
+    with patch.object(claude_install.shutil, "which", lambda name: f"/bin/{name}" if name in present else None):
+        return claude_install.search_tool_lines()
+
+
+assert lines("apt-get") == [f"  Search tools not found on PATH: rg, fd. Install them with: {APT}"], lines("apt-get")
+assert lines("apt-get", "rg") == [f"  Search tools not found on PATH: fd. Install them with: {APT}"]
+assert lines("apt-get", "fd") == [f"  Search tools not found on PATH: rg. Install them with: {APT}"]
+assert lines("apt-get", "rg", "fd") == [] and lines("apt-get", "rg", "fdfind") == []
+assert lines("fd") == ["  Search tools not found on PATH: rg (install ripgrep and fd with your system package manager)"]
+
+
+def steps(statusline_only):
+    installer = SimpleNamespace(statusline_only=statusline_only, components={})
+    with patch.object(claude_install.shutil, "which", lambda name: None):
+        return "\n".join(claude_install.Installer.next_steps(installer))
+
+
+assert "Search tools not found on PATH: rg, fd" in steps(False), steps(False)
+assert "Search tools not found" not in steps(True), steps(True)
+
+
+def reported(operation, dry_run=False):
+    installer = SimpleNamespace(
+        ui=SimpleNamespace(fancy=False),
+        messages=[],
+        warnings=[],
+        counts={},
+        claude_dir="claude-dir",
+        statusline_only=False,
+        components={},
+        dry_run=dry_run,
+    )
+    installer.next_steps = lambda: claude_install.Installer.next_steps(installer)
+    out = io.StringIO()
+    with patch.object(claude_install.shutil, "which", lambda name: None), redirect_stdout(out):
+        claude_install.Installer.report(installer, operation)
+    return out.getvalue()
+
+
+# The install report is the control: the same call prints the hint, so its absence below means something.
+assert "Search tools not found" in reported("install"), reported("install")
+assert "Search tools not found" not in reported("uninstall"), reported("uninstall")
+assert "Search tools not found" not in reported("install", dry_run=True), reported("install", dry_run=True)
+PY
 run "$home" -y --statusline-only
 expect_ok "path hint status line only"
 no_path_hint "--statusline-only"

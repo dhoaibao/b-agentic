@@ -149,7 +149,9 @@ piped bootstrap honors `--dry-run` before cloning or fetching, runs git with its
 destination overrides cleared, and refuses a source checkout whose worktree or
 git directory is under `~/.pi` or `~/.config/opencode`. Claude Code rewrites `~/.claude.json` while it
 runs, so restart it after an install. The installer reports missing tools (`rtk`,
-`codegraph`, `bunx`, and `claude`), and on
+`codegraph`, `bunx`, and `claude`). The Claude Code next steps also name a missing
+`rg` or `fd` (`fdfind` counts as `fd`), with `sudo apt install ripgrep fd-find`
+where `apt-get` exists; Pi fetches its own copies. On
 an interactive full install (`--runtime=claude`, not `-y`, `--dry-run`,
 `--uninstall`, or `--statusline-only`), offers post-sync `[y/N]` prompts for
 missing `claude` (`curl -fsSL https://claude.ai/install.sh | bash`), `rtk`
