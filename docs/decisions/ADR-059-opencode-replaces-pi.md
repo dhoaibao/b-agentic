@@ -44,9 +44,11 @@ missing-classifier warning and the version floor. The other items follow from AD
   keeps the user's providers, keys, endpoints and plugins, and never runs `opencode` or npm. `--runtime=all` installs
   Claude Code and OpenCode.
 - Every reviewed action is `ask` in global `permissions`, which start with an `ask` for anything not named. The managed
-  hard denies are in global `policies`. Specialist rules only deny: editing, subagents, questions, `execute` and the
-  managed MCP tools outside their allowlist; `b-worker` may edit. An agent rule never allows what the global rules ask
-  about, because it would win over them.
+  hard denies are in global `policies`. Specialists deny editing, subagents, questions, skills, `execute`, web access,
+  OpenCode's own Code Mode tools and every managed MCP server, then allow only their allowlisted read tools;
+  `b-worker` may edit. An agent rule never allows what the global rules ask about, because it would win over them.
+- In OpenCode the helpers take `OPENCODE_SESSION_ID` as the lock owner and no other runtime's session id, which the
+  shell may have inherited (user decision).
 - Specialists and `b-worker` inherit the session model (user decision).
 - Managed MCP servers are configured with `codemode: false`, so the plugin can read a call's arguments.
 - One owned plugin, and no third-party plugin, guards secret paths and run artifacts, runs the verify gate, injects run,
@@ -93,8 +95,16 @@ skips for OpenCode.
   main session and in `b-worker`, forced removal included. The plugin has to guard it.
 - Skills under `~/.agents` and `~/.claude` with other ids, and skills retired from the registry, still load. Stopping them
   takes environment variables, which the installer does not set.
-- From the documentation or source, not tried: the `policies` key, wildcard rules, the parameters of the `subagent` tool,
-  the MCP server configuration shape, and whether the TUI runs a command file.
+- From the documentation or source, not tried: the parameters of the `subagent` tool, the MCP server entries the
+  installer will write, and whether the TUI runs a command file.
+- Whether `policies` check the `patch` tool apart from `edit`.
+- `b-run worker-profile` reads agent files only: not an agent entry in a configuration file, nor a relocated
+  configuration folder.
+- Whether the main session keeps its id across compaction and `--continue`, and the id a child session sees.
+- The installer must put the OpenCode helper folder on `PATH` ahead of Claude Code's, or a session started from a Claude
+  Code shell runs the Claude Code wrappers.
+- `worker-profile` still trims blank lines before a Claude Code or Pi profile. Whether those loaders do is not checked.
+- Run stats are not kept for OpenCode runs; they are skipped by name, and can be recorded once a store exists.
 - The LLM judge with a ChatGPT subscription login, which was not tested.
 - Whether the plugin can detect a non-interactive run and deny instead of asking.
 - Not tested in the spike: the hook on MCP calls and file edits, a long-running background service loading the plugin,
