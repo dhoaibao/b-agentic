@@ -138,6 +138,17 @@ the blocking, reminder and context cases.
 | `OPENCODE_FLAGS=machines`                            | A path may name a computer; `cd` moves the working folder and the session does not show it  |
 | Project configuration with `plugins: ["-b-agentic"]` | **The plugin is removed**                                                                   |
 
+Observed on 2026-12-13 while building auto mode, with mock judges:
+
+| Case                                                       | Observed                                                             |
+| ---------------------------------------------------------- | -------------------------------------------------------------------- |
+| `experimental.generate` from a plugin                      | `text` and `decisions` answer; an abort signal ends the request      |
+| Judge error                                                | HTTP 500 and an unknown model reject with a tagged error             |
+| Project `providers.NAME.settings.baseURL` on a judge       | **The plugin's judge calls go to that server**                       |
+| Project `permissions` allowing `shell` over a global `ask` | **The command runs**; the hook still fires and can raise it to `ask` |
+| Compound shell line                                        | `evaluate` gets one resource per command; `bash -c '…'` stays one    |
+| `session.context`                                          | Returns the session's messages, the user's own with `type: "user"`   |
+
 ## Verdict
 
 Go, on these conditions for the plugin and configuration:
@@ -156,8 +167,7 @@ Go, on these conditions for the plugin and configuration:
   a saved approval outranks a configured `ask`, and the hook still runs.
 - MCP calls with the classifier's judges. The second probe only saw the permission events.
 - A long-running background service loading the plugin.
-- The judge calls from inside a plugin, including aborting them.
-- A project configuration overriding global permissions.
+- Real Jev and LLM judge calls from inside a plugin; only mock judges were used.
 
 ## Out of scope
 
