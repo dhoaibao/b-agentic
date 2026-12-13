@@ -37,7 +37,19 @@ command and refuses an `ask` when no parent can answer, and a missing extension 
   takes none.
 - The guard refuses every `subagent*` tool, and refuses `b-subagent` while the guard or permission entry is missing.
 - The installer removes `npm:pi-subagents` only where its manifest records that b-agentic added it.
-- Background runs and resume follow in a second run.
+- A call may set `background: true` or `resume: <id>`; without either it behaves as above, with no session. Both are
+  for profiles without `edit` or `write`. Background needs an interactive or RPC parent, returns the id at once, and
+  ends with one follow-up message that starts a turn. Resume continues a finished child of the same parent session.
+- The tool itself refuses a resume when the id, outcome, agent, profile, override, model, thinking, trust, folder,
+  session file, or repository snapshot (the installed `b-candidate-snapshot.mjs`) does not match. That the follow-up is
+  the same work stays a kernel rule.
+- Only background children keep a Pi session, under `~/.pi/agent/b-subagent/sessions/` (mode 0700), deleted with the
+  parent session or after 7 days untouched. What decides a resume is held in memory, never read back from disk.
+
+Rejected for background and resume: keeping a session for every call (changes a plain call); background for
+`b-worker` (never two writers in a tree); child sessions in the repository's `.b-agentic` (would change the snapshot),
+in Pi's own sessions folder (shown in `/resume`), or in the OS temp folder (shared); delivery as `steer` (cuts into a
+running turn) or `nextTurn` (never wakes an idle session); checking only `HEAD` on resume (misses a changed tree).
 
 Rejected: waiting for an upstream release (specialists stay broken and the dependency on internals stays); pinning Pi
 (ADR-030 pins nothing, and it only avoids this one break); forking or vendoring `pi-subagents` (about 100,000 lines and
@@ -52,6 +64,11 @@ child (unknown hooks inside a gated session).
 - Chain mode, fleet views, Herdr and intercom integration, and `pi-subagents` settings are gone.
 - Each child pays a process start.
 - An MCP server slower than Pi's 10-second first-prompt wait is missing from that child.
+- Background children's task text and tool results are stored on disk while their parent session lasts.
+- A resume compares protected paths by name only and does not see ignored files.
+- A print or JSON parent has no background runs.
+- Pi shows a completion message to the model as user text. The child's output is fenced with a value the child never
+  saw and labelled as evidence; the guard and permissions still gate every tool call.
 - Whether a child's `ask` reaches a live interactive parent is checked by hand, not by a test.
 
 Evidence: [`pi/extensions/b-subagent`](../../pi/extensions/b-subagent),

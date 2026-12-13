@@ -121,7 +121,23 @@ the same time, at most four children at once. Aborting the call stops the child.
 - A child's permission `ask` is passed to the parent session and refused when no parent can answer. Whether it reaches a
   live interactive parent is checked by hand, not by a test.
 - An MCP server slower than Pi's 10-second first-prompt wait is missing from that child.
-- There are no background runs or resume yet.
+
+### Background runs and resume
+
+- `background: true` returns the child's id at once. It works only for a profile without `edit` or `write` (so never
+  `b-worker`) and only in an interactive or RPC session: under `pi -p` or JSON mode no later turn could receive the
+  answer. When the child ends, one `b-subagent` message with its answer or failure reaches the session as a follow-up,
+  and starts a turn when the session is idle. Background children share the cap of four. Pi hands that message to the
+  model as user text, so the child's words are fenced and labelled as its output, not as an instruction.
+- `resume: <id>` continues a finished background or resumed child. The tool refuses it unless the id belongs to this
+  session, the child succeeded, the agent, profile, override, model, thinking, trust, and folder are the same, its
+  session file is still there, and the repository snapshot matches the one taken when it ran (outside a Git repository,
+  nothing is resumable). Protected paths are compared by name only and ignored files not at all. That the follow-up is
+  the same work and scope stays a kernel rule, as does keeping the id and waiting for a result that gates an action.
+- Only these children keep a Pi session, under `~/.pi/agent/b-subagent/sessions/<parent>/<child>/` (mode 0700). It
+  holds the task and tool results, like Pi's own session files. It is deleted when the parent session shuts down, which
+  also stops children still running; folders a killed parent left are removed after 7 days untouched. Uninstall leaves
+  `~/.pi/agent/b-subagent/`.
 
 An install over an earlier `pi-subagents` setup removes the `npm:pi-subagents` entry only when b-agentic added it, and
 removes only its unchanged keys from `extensions/subagent/config.json`. If you installed `pi-subagents` yourself it

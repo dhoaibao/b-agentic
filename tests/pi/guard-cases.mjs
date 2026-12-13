@@ -359,12 +359,23 @@ test("third-party subagent tools are always refused, and b-subagent needs every 
     input: { agent: "b-reviewer", task: "x" },
   };
   assert.equal(await gated.toolCall(own, ctx), undefined);
+  // A background or resumed call starts a child too, so it is gated the same way.
+  const kept = [{ background: true }, { resume: "id" }].map((extra) => ({
+    toolName: "b-subagent",
+    input: { ...own.input, ...extra },
+  }));
+  for (const call of kept) {
+    assert.equal(await gated.toolCall(call, ctx), undefined);
+  }
   assert.equal(
     await gated.toolCall({ toolName: "bash", input: {} }, ctx),
     undefined,
   );
 
   const unnamed = await createGuard({ hooksDir });
+  for (const call of kept) {
+    assert.ok(blocked(await unnamed.toolCall(call, ctx)));
+  }
   assert.match(
     (await unnamed.toolCall(own, ctx)).reason,
     /no child extension is configured/,
@@ -372,6 +383,9 @@ test("third-party subagent tools are always refused, and b-subagent needs every 
   rmSync(entry);
   const lost = await gated.toolCall(own, ctx);
   assert.ok(blocked(lost));
+  for (const call of kept) {
+    assert.ok(blocked(await gated.toolCall(call, ctx)));
+  }
   assert.match(lost.reason, /child-entry\.js is missing/);
 });
 

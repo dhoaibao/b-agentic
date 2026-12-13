@@ -294,7 +294,11 @@ theme, classifier, and `/b-*` prompt templates):
   package). The guard refuses every third-party `subagent*` tool, and a
   `b-subagent` call whose child cannot be gated. Each `b-subagent` child is its
   own `pi` process that loads only the guard, the permission system, built-in
-  MCP, and its model's declared provider ([Pi runtime](pi/README.md#delegation-b-subagent)).
+  MCP, and its model's declared provider. A read-only child may also run in the
+  background (interactive or RPC sessions) and be resumed while the parent
+  session lasts and the repository is unchanged; only those keep a session, under
+  `~/.pi/agent/b-subagent/sessions/`, which uninstall leaves
+  ([Pi runtime](pi/README.md#delegation-b-subagent)).
 - The Pi review gate is the read-only `b-reviewer` subagent (`adapted` Tier 2);
   `b-worker` steps are supported via `b-subagent`
   ([ADR-031](docs/decisions/ADR-031-pi-worker-steps.md), [ADR-058](docs/decisions/ADR-058-owned-pi-subagent-extension.md)). Claude-only and

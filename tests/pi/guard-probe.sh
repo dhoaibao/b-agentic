@@ -470,6 +470,49 @@ if [ -n "${PI_PROBE_NPM_DIR:-}" ]; then
   [ -n "${a_end:-}" ] && [ -n "${b_end:-}" ] || fail "a parallel child reported no times: $(cat "$work/pair.log" | head -c 600)"
   [ "$a_start" -lt "$b_end" ] && [ "$b_start" -lt "$a_end" ] || fail "two b-subagent calls in one message did not overlap ($a_start-$a_end, $b_start-$b_end)"
   echo "pi guard probe passed: parallel b-subagent"
+
+  # A profile without edit or write may run in the background and be resumed; print mode cannot wait for it.
+  printf -- '---\nname: probe-bg\ndescription: "probe"\ntools: read\nexcludeTools: edit, write, b-subagent, ask_user_question\nsystemPromptMode: replace\nallowNestedSubagents: false\nmodel: probe/probe-1\n---\n\nYou are a probe agent.\n' >"$home/agents/probe-bg.md"
+  run_pi bg-print '[{"name":"b-subagent","arguments":{"agent":"probe-bg","task":"BGCHILD","background":true}},"text"]' go
+  [ "$(result bg-print b-subagent 0 .isError)" = true ] || fail "background must be refused in print mode"
+  result bg-print b-subagent 0 '.result.content[0].text' | grep -Fq 'interactive or RPC' || fail "the print-mode refusal gave no reason"
+
+  # In RPC mode: the call returns at once, the completion message starts a turn, and resume continues the session.
+  # A repository of its own, so the fingerprint a resume needs can be taken.
+  bg_repo="$work/bg-repo"
+  mkdir -p "$bg_repo"
+  git -C "$bg_repo" init -q
+  git -C "$bg_repo" -c user.name=Probe -c user.email=probe@example.com commit -q --allow-empty -m init
+  bg_out="$work/bg-rpc.jsonl"
+  bg_log="$work/bg-rpc.log"
+  : >"$bg_out"
+  : >"$bg_log"
+  bg_parent_calls() {
+    jq -s 'map(select(.type == "model_call" and (((.messages | map(select(.role == "user")) | .[0].text) // "") | contains("go-bg")))) | length' "$bg_log"
+  }
+  bg_steps='{"go-bg":[{"name":"b-subagent","arguments":{"agent":"probe-bg","task":"BGCHILD first","background":true}},"text",{"name":"b-subagent","arguments":{"agent":"probe-bg","task":"AGAIN second","resume":"{last-child-id}"}},"text"],"BGCHILD":["text"]}'
+  (cd "$bg_repo" && {
+    printf '%s\n' '{"id":"1","type":"prompt","message":"go-bg"}'
+    deadline=$((SECONDS + 45))
+    until [ "$(bg_parent_calls 2>/dev/null)" -ge 4 ] || [ "$SECONDS" -ge "$deadline" ]; do sleep 0.3; done
+    sleep 1
+  } | PI_PROBE_STEPS="$bg_steps" PI_PROBE_LOG="$bg_log" timeout 90 pi \
+    -e "$root/tests/pi/stub-provider.ts" --model probe/probe-1 --tools "*" --mode rpc --no-session \
+    >"$bg_out" 2>"$work/bg-rpc.err") || fail "background rpc: pi exited non-zero: $(head -c 400 "$work/bg-rpc.err")"
+  bg_result() {
+    jq -rs --argjson n "$1" "[.[] | select(.type == \"tool_execution_end\" and .toolName == \"b-subagent\")][\$n] | $2" "$bg_out"
+  }
+  [ "$(bg_result 0 .isError)" = false ] || fail "a background call failed: $(bg_result 0 '.result.content[0].text')"
+  bg_result 0 '.result.content[0].text' | grep -Fq 'running in the background' || fail "a background call must return at once: $(bg_result 0 '.result.content[0].text')"
+  told=$(jq -rs 'map(select(.type == "model_call" and .n == 2)) | .[0].messages | map(.text) | join("\n")' "$bg_log")
+  grep -Fq 'finished.' <<<"$told" || fail "the completion message never reached the parent's model: $told"
+  grep -Fq 'probe-reply-0' <<<"$told" || fail "the completion message lost the child's answer: $told"
+  [ "$(bg_result 1 .isError)" = false ] || fail "resume failed: $(bg_result 1 '.result.content[0].text')"
+  history=$(jq -rs 'map(select(.type == "model_call" and ((.messages | map(.role) | index("assistant")) != null) and (((.messages | map(select(.role == "user")) | .[0].text) // "") | contains("BGCHILD")))) | .[0].messages | map(.text) | join("\n")' "$bg_log")
+  grep -Fq 'AGAIN second' <<<"$history" || fail "the resume never reached the child: $history"
+  grep -Fq 'BGCHILD first' <<<"$history" || fail "the resumed child lost its session: $history"
+  [ -z "$(find "$home/b-subagent" -type f 2>/dev/null)" ] || fail "child sessions must go with the parent session: $(find "$home/b-subagent" -type f)"
+  echo "pi guard probe passed: background and resume"
 else
   skip "b-subagent child (set PI_PROBE_NPM_DIR to a directory holding node_modules with @gotgenes/pi-permission-system)"
 fi

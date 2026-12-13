@@ -1,4 +1,4 @@
-Status: draft
+Status: implemented
 
 # b-subagent: an owned subagent extension for the Pi runtime
 
@@ -19,7 +19,7 @@ used, and every specialist that selects MCP tools failed to start. The decision 
 ## Requirements
 
 - The main session calls `b-subagent` with an agent name and a task, and gets the child's final text.
-- Each child is its own gated `pi` process: it loads only the guard, the permission system, built-in MCP, and the
+- Each child is its own gated `pi` process: it loads only the guard, the permission system, built-in MCP (only for a profile that names an MCP tool), and the
   provider extension its model needs. A missing one refuses the call before a child starts.
 - A child never has `b-subagent`, a `subagent*` tool, or `ask_user_question`; a read-only profile never has `edit` or
   `write`.
@@ -42,6 +42,18 @@ The criteria of each run are approved in that run. Run 1:
 - AC-7: on a live Pi session, `b-research` and `b-review` run through `b-subagent` with their MCP tools.
 - AC-8: a child's `ask` reaches the interactive parent or is denied, never silently allowed.
 - AC-9: this document and ADR-058 are complete.
+
+Run 2 (approved automatically; its criteria were not read by the user):
+
+- AC-1: a call without `background` or `resume` behaves as in run 1.
+- AC-2: a background call returns at once, sends one completion message, shares the cap, and is refused in print or JSON
+  mode and for a profile with `edit` or `write`.
+- AC-3: a resume is refused unless the session, child, profile, folder, session file, and repository match.
+- AC-4: parent shutdown stops children and deletes their sessions; stale folders are removed after 7 days.
+- AC-5: the guard gates background and resumed calls like any other.
+- AC-6: under real Pi, background, completion, and resume work in RPC mode, and print mode refuses background.
+- AC-7: the Pi README, the reference, and ADR-058 describe all of this.
+- AC-8: this document records run 2 and its decisions.
 
 ## Out of scope
 
@@ -66,13 +78,23 @@ The criteria of each run are approved in that run. Run 1:
 
 ## Decisions
 
-| Run | Phase   | Question                    | Chosen (recommended)                                         | Alternatives                                   | Basis |
-| --- | ------- | --------------------------- | ------------------------------------------------------------ | ---------------------------------------------- | ----- |
-| 1   | clarify | Own extension or wait       | Own extension, named `b-subagent` (user)                     | Wait for upstream; pin Pi; fork `pi-subagents` | user  |
-| 1   | clarify | Tool name                   | `b-subagent` (recommended)                                   | `subagent`                                     | user  |
-| 1   | clarify | Features                    | Waiting call, parallel, background with resume (user)        | Waiting call only                              | user  |
-| 1   | clarify | Split                       | Two runs, run 2 automatic (user)                             | Two runs each approved (recommended); one run  | user  |
-| 1   | clarify | A user's own `pi-subagents` | The guard refuses its tools (recommended)                    | Keep gating it with the old hook               | user  |
-| 1   | approve | Child's model provider      | Provider-to-extension map in `runtimes.yaml` (recommended)   | Load every installed package                   | user  |
-| 1   | approve | Model overrides             | `b-subagent.agentOverrides` in `settings.json` (recommended) | Drop overrides                                 | user  |
-| 1   | approve | Branch                      | `main` (user)                                                | `feat/pi-b-subagent` (recommended)             | user  |
+| Run | Phase   | Question                              | Chosen (recommended)                                          | Alternatives                                   | Basis            |
+| --- | ------- | ------------------------------------- | ------------------------------------------------------------- | ---------------------------------------------- | ---------------- |
+| 1   | clarify | Own extension or wait                 | Own extension, named `b-subagent` (user)                      | Wait for upstream; pin Pi; fork `pi-subagents` | user             |
+| 1   | clarify | Tool name                             | `b-subagent` (recommended)                                    | `subagent`                                     | user             |
+| 1   | clarify | Features                              | Waiting call, parallel, background with resume (user)         | Waiting call only                              | user             |
+| 1   | clarify | Split                                 | Two runs, run 2 automatic (user)                              | Two runs each approved (recommended); one run  | user             |
+| 1   | clarify | A user's own `pi-subagents`           | The guard refuses its tools (recommended)                     | Keep gating it with the old hook               | user             |
+| 1   | approve | Child's model provider                | Provider-to-extension map in `runtimes.yaml` (recommended)    | Load every installed package                   | user             |
+| 1   | approve | Model overrides                       | `b-subagent.agentOverrides` in `settings.json` (recommended)  | Drop overrides                                 | user             |
+| 1   | approve | Branch                                | `main` (user)                                                 | `feat/pi-b-subagent` (recommended)             | user             |
+| 2   | plan    | Resumable calls                       | Finished background or resumed children only (recommended)    | Every call; a separate flag                    | plan (automatic) |
+| 2   | plan    | Who runs in the background or resumes | Profiles without `edit` or `write` (recommended)              | `b-worker` too                                 | plan (automatic) |
+| 2   | plan    | Child session store                   | `~/.pi/agent/b-subagent/sessions`, mode 0700 (recommended)    | `.b-agentic`; Pi sessions; OS temp             | plan (automatic) |
+| 2   | plan    | Retention                             | Deleted at parent shutdown; stale after 7 days (recommended)  | Keep for ever                                  | plan (automatic) |
+| 2   | plan    | Completion delivery                   | `sendMessage` follow-up that starts a turn (recommended)      | `steer`; `nextTurn`                            | plan (automatic) |
+| 2   | plan    | Print or JSON parent                  | Background refused (recommended)                              | Keep the parent alive                          | plan (automatic) |
+| 2   | plan    | Resume checks by the tool             | Session, agent, profile, cwd, file, fingerprint (recommended) | Rules only; `HEAD` only                        | plan (automatic) |
+| 2   | plan    | Fingerprint source                    | Installed `b-candidate-snapshot.mjs` (recommended)            | Own Git hashing                                | plan (automatic) |
+| 2   | plan    | Code layout and ADR                   | `core.mjs` and `index.ts`; ADR-058 in place (recommended)     | New module; new ADR                            | plan (automatic) |
+| 2   | plan    | Run 1 follow-ups                      | R2-1 wording; R1-4 settled by this run (recommended)          | R1-3; R2-2; agent name in prompts              | plan (automatic) |
