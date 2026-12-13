@@ -43,8 +43,12 @@ missing-classifier warning and the version floor. The other items follow from AD
 - `install.sh --runtime=opencode` writes only under `~/.config/opencode`, records what it owns in a manifest there,
   keeps the user's providers, keys, endpoints and plugins, and never runs `opencode` or npm. `--runtime=all` installs
   Claude Code and OpenCode.
-- Every reviewed action is `ask` in global `permissions`. The managed hard denies are in global `policies`. Specialists
-  deny editing, subagents, questions and every MCP tool outside their allowlist; `b-worker` may edit.
+- Every reviewed action is `ask` in global `permissions`, which start with an `ask` for anything not named. The managed
+  hard denies are in global `policies`. Specialist rules only deny: editing, subagents, questions, `execute` and the
+  managed MCP tools outside their allowlist; `b-worker` may edit. An agent rule never allows what the global rules ask
+  about, because it would win over them.
+- Specialists and `b-worker` inherit the session model (user decision).
+- Managed MCP servers are configured with `codemode: false`, so the plugin can read a call's arguments.
 - One owned plugin, and no third-party plugin, guards secret paths and run artifacts, runs the verify gate, injects run,
   spec and shell context, and provides auto mode.
 - Auto mode decides an ask in this order: deterministic rules; `typesafe/jev-latest`, which allows only when every safe
@@ -74,12 +78,23 @@ missing-classifier warning and the version floor. The other items follow from AD
 - The accuracy of Jev and the LLM judge is not measured. The spike's invented commands only show that the path works.
 - A second hand-written runtime stays. The expected size is close to Pi's, plus the classifier.
 
+Claude Code's files do not replace OpenCode's: the global `AGENTS.md` wins over `~/.claude/CLAUDE.md`, and a skill in
+`~/.config/opencode/skills` wins over the same id under `~/.claude`. The installer must therefore write that
+`AGENTS.md`, and install every b-agentic skill id that `~/.claude/skills` holds, whatever optional components the user
+skips for OpenCode.
+
 ### Open
 
-- The model for each specialist and `b-worker`.
 - Whether the judges see user messages.
-- Whether OpenCode also loads `~/.claude/CLAUDE.md` and `~/.claude/skills`, and how to stop it. Rendering does not ship
-  until this is settled.
+- A user's own MCP server stays in Code Mode, where an ask does not carry the call's arguments. Whether auto mode sends
+  such asks to the user instead of a judge.
+- A specialist asks, and is not denied, for a tool nobody named. Whether the plugin should deny it.
+- OpenCode's own worktree removal tool is checked as `edit`, so the global `edit` allow runs it without an ask, in the
+  main session and in `b-worker`, forced removal included. The plugin has to guard it.
+- Skills under `~/.agents` and `~/.claude` with other ids, and skills retired from the registry, still load. Stopping them
+  takes environment variables, which the installer does not set.
+- From the documentation or source, not tried: the `policies` key, wildcard rules, the parameters of the `subagent` tool,
+  the MCP server configuration shape, and whether the TUI runs a command file.
 - The LLM judge with a ChatGPT subscription login, which was not tested.
 - Whether the plugin can detect a non-interactive run and deny instead of asking.
 - Not tested in the spike: the hook on MCP calls and file edits, a long-running background service loading the plugin,

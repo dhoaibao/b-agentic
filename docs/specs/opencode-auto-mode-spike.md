@@ -92,6 +92,32 @@ returned a model-not-found error and later calls worked; the cause is not known.
 
 Twenty invented commands show that the path works. They do not measure accuracy.
 
+### Configuration loading
+
+A second probe, the same day and also isolated, checked what a rendered tree relies on.
+Cases marked "docs" were read, not run.
+
+| Case                                               | Observed                                                                                                            |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| MCP tools by default                               | Reached only through `execute` (Code Mode)                                                                          |
+| Server with `codemode: false`                      | Direct tools named `<server>_<tool>`; the hook joins by call id                                                     |
+| MCP call inside `execute`                          | The ask carries the `execute` call id, so its arguments are not known                                               |
+| `fetch` inside `execute`                           | Asked as `webfetch`                                                                                                 |
+| `execute` denied                                   | The other Code Mode tools become direct tools, among them `opencode_*`, `automation_*`, `classify` and `generate_*` |
+| Agent `permissions` in frontmatter                 | Honoured; a whole-tool deny removes the tool                                                                        |
+| Agent `server_*` deny, then one tool allow         | Only that tool is left                                                                                              |
+| Agent `shell` allow over a global `ask`            | **The command ran**, with or without an agent `*` deny before it                                                    |
+| Agent deny rules that never name `shell`           | The global `ask` held                                                                                               |
+| Skill in `~/.config/opencode/skills`               | Wins over the same id in `~/.claude/skills` and `~/.agents/skills`                                                  |
+| Other ids in those two directories                 | Loaded too                                                                                                          |
+| Global `AGENTS.md`                                 | `~/.claude/CLAUDE.md` is not loaded; without it, it is                                                              |
+| Project with `CLAUDE.md` only                      | Loaded                                                                                                              |
+| `OPENCODE_DISABLE_CLAUDE_CODE_PROMPT` or `_SKILLS` | Stops the matching Claude paths; docs name no configuration key                                                     |
+| `opencode run "/name args"`                        | Sent as text; the TUI was not tried                                                                                 |
+| Shell environment                                  | `OPENCODE_SESSION_ID`, `OPENCODE=1`, `AGENT=1`                                                                      |
+| Rendered `policies` for `read`, `edit` and `write` | Blocked fake secret files by relative, absolute and nested path; `.env.example` stayed readable                     |
+| `opencode_worktree_remove` under an `edit` allow   | **Offered and allowed**: it is checked as `edit`, so denying `opencode_*` does not remove it                        |
+
 ## Verdict
 
 Go, on these conditions for the plugin and configuration:
@@ -106,8 +132,9 @@ Go, on these conditions for the plugin and configuration:
 ## Not tested
 
 - The TUI: Escape on a hanging hook, and a held prompt when the plugin fails.
-- MCP calls, file edits, and saved "Always allow" approvals. From the documentation and
-  issues only: a saved approval outranks a configured `ask`, and the hook still runs.
+- File edits and saved "Always allow" approvals. From the documentation and issues only:
+  a saved approval outranks a configured `ask`, and the hook still runs.
+- MCP calls with the classifier's judges. The second probe only saw the permission events.
 - A long-running background service loading the plugin.
 - The judge calls from inside a plugin, including aborting them.
 - A project configuration overriding global permissions.
