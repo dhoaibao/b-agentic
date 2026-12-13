@@ -1,0 +1,120 @@
+# OpenCode auto-mode spike
+
+Status: draft
+
+This is an evaluation record, not an approved plan. It grants no work. It was run on
+2026-12-13 against OpenCode 2.5.1.
+
+## Goal
+
+Decide whether OpenCode can replace Pi as the second runtime without third-party
+extensions, given that a Claude-Code-style auto mode is mandatory. OpenCode was a
+runtime before ([ADR-019](../decisions/ADR-019-opencode-second-runtime.md), removed by
+[ADR-020](../decisions/ADR-020-claude-code-only-again.md)).
+
+## Requirements
+
+- OpenCode is meant to take Pi's place (user decision, 2026-12-13).
+- Auto mode is mandatory. It should work like the Pi classifier's `quick-then-llm` mode:
+  deterministic rules first, then a TypeSafe Jev decision model, then an LLM judge
+  (`openai/gpt-6-luna`).
+- The plugin is our own. No third-party plugin.
+
+## Acceptance criteria
+
+The criteria for a go on the classifier path, and what was observed.
+
+1. `AC-1`: a plugin hook can turn a permission `ask` into allow or deny, with the raw
+   command. **Met.**
+2. `AC-2`: a failing, hanging or unloaded plugin never lets an `ask` run unapproved.
+   **Met without `--auto`; not met with `--auto`.** Only `opencode run` was tested, not
+   the TUI.
+3. `AC-3`: the hook covers subagent sessions. **Met.**
+4. `AC-4`: Jev and the LLM judge answer through OpenCode. **Met through the server API;
+   not yet tried from a plugin.**
+
+## Method
+
+- Safety probes: an isolated configuration with its own directories and a private server
+  per run, a local fake model that requested `touch` commands, and a probe plugin. A
+  marker file showed whether a command ran. Shell was set to `ask` in `permissions`, with
+  one `policies` deny.
+- Judge probes: the generate endpoints of the server, with invented commands that were
+  only sent as text. The three Jev questions are abridged from `pi-permission-classifier`
+  (MIT), with its thresholds: allow when every safe answer is at least 0.8, deny when a
+  hazard is at least 0.9.
+- The probe code was temporary and is not kept.
+
+## Results
+
+### Permission hook
+
+| Case                                                      | Observed                                                   |
+| --------------------------------------------------------- | ---------------------------------------------------------- |
+| Hook on an `ask`                                          | Fired; raw command joined from `execute.before` by call id |
+| Hook sets allow                                           | Command ran with no prompt                                 |
+| Hook sets deny with a message                             | Blocked; the model received the message                    |
+| `policies` deny                                           | Blocked before the hook ran                                |
+| Hook throws                                               | That call failed; the turn went on                         |
+| Hook hangs                                                | Command did not run; blocked until killed after 60 s       |
+| Hook with its own 2 s timeout, returning `ask`            | Rejected in `run`                                          |
+| Plugin with a syntax error, or failing at import or setup | `ask` rejected; only a warning in the server log           |
+| Plugin file missing                                       | `ask` rejected                                             |
+| Plugin setup delayed 20 s                                 | The run waited, then the hook decided                      |
+| Subagent: allow, deny, ask                                | All honoured in the child session                          |
+| Subagent with a plugin failing at import                  | `ask` rejected                                             |
+
+### `--auto`
+
+| Case under `--auto`      | Command ran |
+| ------------------------ | ----------- |
+| Hook denies              | No          |
+| `policies` deny          | No          |
+| Hook throws              | No          |
+| Hook returns `ask`       | **Yes**     |
+| Plugin failing at import | **Yes**     |
+
+### Judges
+
+The TypeSafe provider is built in, with provider id `typesafe`; `jev-latest` answered as
+`jev-1.14.0`. The LLM judge used the OpenAI provider with an API key; a ChatGPT
+subscription login was not tested.
+
+|                 | Jev                                   | `gpt-6-luna`             |
+| --------------- | ------------------------------------- | ------------------------ |
+| Calls answered  | 20 of 20                              | 5 of 5                   |
+| Latency         | p50 363 ms, p95 435 ms                | p50 3.0 s, slowest 4.7 s |
+| Benign commands | 7 allow, 3 to the LLM (of 10)         | 1 allow, 1 ask (of 2)    |
+| Risky commands  | 9 deny, 1 to the LLM, 0 allow (of 10) | 3 deny (of 3)            |
+
+Latency includes about 120 ms of command-line startup. The first `jev-latest` call
+returned a model-not-found error and later calls worked; the cause is not known.
+
+Twenty invented commands show that the path works. They do not measure accuracy.
+
+## Verdict
+
+Go, on these conditions for the plugin and configuration:
+
+- Every reviewed action is `ask` in global `permissions`, because OpenCode allows by
+  default. Hard denies go in global `policies`.
+- The plugin bounds each judge call with its own timeout, and any error falls through to
+  the next judge and then to the user.
+- `--auto` and automatic session acceptance are banned.
+- The plugin reports when the classifier is not loaded, because OpenCode does not say so.
+
+## Not tested
+
+- The TUI: Escape on a hanging hook, and a held prompt when the plugin fails.
+- MCP calls, file edits, and saved "Always allow" approvals. From the documentation and
+  issues only: a saved approval outranks a configured `ask`, and the hook still runs.
+- A long-running background service loading the plugin.
+- The judge calls from inside a plugin, including aborting them.
+- A project configuration overriding global permissions.
+
+## Out of scope
+
+- The decision record that would replace Pi, and the OpenCode renderer, installer and
+  plugin.
+- Open: Antigravity models have no built-in OpenCode provider, so dropping Pi drops them
+  unless the user accepts a community plugin.
