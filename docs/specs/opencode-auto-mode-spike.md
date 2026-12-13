@@ -96,27 +96,47 @@ Twenty invented commands show that the path works. They do not measure accuracy.
 
 A second probe, the same day and also isolated, checked what a rendered tree relies on.
 
-| Case                                                               | Observed                                                                                                            |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| MCP tools by default                                               | Reached only through `execute` (Code Mode)                                                                          |
-| Server with `codemode: false`                                      | Direct tools named `<server>_<tool>`; the hook joins by call id                                                     |
-| MCP call inside `execute`                                          | The ask carries the `execute` call id, so its arguments are not known                                               |
-| `fetch` inside `execute`                                           | Asked as `webfetch`                                                                                                 |
-| `execute` denied                                                   | The other Code Mode tools become direct tools, among them `opencode_*`, `automation_*`, `classify` and `generate_*` |
-| Agent `permissions` in frontmatter                                 | Honoured; a whole-tool deny removes the tool                                                                        |
-| Agent `server_*` deny, then one tool allow                         | Only that tool is left                                                                                              |
-| Agent `shell` allow over a global `ask`                            | **The command ran**, with or without an agent `*` deny before it                                                    |
-| Agent deny rules that never name `shell`                           | The global `ask` held                                                                                               |
-| Skill in `~/.config/opencode/skills`                               | Wins over the same id in `~/.claude/skills` and `~/.agents/skills`                                                  |
-| Other ids in those two directories                                 | Loaded too                                                                                                          |
-| Global `AGENTS.md`                                                 | `~/.claude/CLAUDE.md` is not loaded; without it, it is                                                              |
-| Project with `CLAUDE.md` only                                      | Loaded                                                                                                              |
-| `OPENCODE_DISABLE_CLAUDE_CODE_PROMPT` or `_SKILLS`                 | Stops the matching Claude paths; docs name no configuration key                                                     |
-| `opencode run "/name args"`                                        | Sent as text; the TUI was not tried                                                                                 |
-| Shell environment                                                  | `OPENCODE_SESSION_ID`, `OPENCODE=1`, `AGENT=1`                                                                      |
-| Rendered `policies` for `read`, `edit` and `write`                 | Blocked fake secret files by relative, absolute and nested path; `.env.example` stayed readable                     |
-| `opencode_worktree_remove` under an `edit` allow                   | **Offered and allowed**: it is checked as `edit`, so denying `opencode_*` does not remove it                        |
-| Agent file behind a blank line or a space, or with CR line endings | **Loaded with none of its rules**: the denied tools are offered again                                               |
+| Case                                                                    | Observed                                                                                                            |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| MCP tools by default                                                    | Reached only through `execute` (Code Mode)                                                                          |
+| Server with `codemode: false`                                           | Direct tools named `<server>_<tool>`; the hook joins by call id                                                     |
+| MCP call inside `execute`                                               | The ask carries the `execute` call id, so its arguments are not known                                               |
+| `fetch` inside `execute`                                                | Asked as `webfetch`                                                                                                 |
+| `execute` denied                                                        | The other Code Mode tools become direct tools, among them `opencode_*`, `automation_*`, `classify` and `generate_*` |
+| Agent `permissions` in frontmatter                                      | Honoured; a whole-tool deny removes the tool                                                                        |
+| Agent `server_*` deny, then one tool allow                              | Only that tool is left                                                                                              |
+| Agent `shell` allow over a global `ask`                                 | **The command ran**, with or without an agent `*` deny before it                                                    |
+| Agent deny rules that never name `shell`                                | The global `ask` held                                                                                               |
+| Skill in `~/.config/opencode/skills`                                    | Wins over the same id in `~/.claude/skills` and `~/.agents/skills`                                                  |
+| Other ids in those two directories                                      | Loaded too                                                                                                          |
+| Global `AGENTS.md`                                                      | `~/.claude/CLAUDE.md` is not loaded; without it, it is                                                              |
+| Project with `CLAUDE.md` only                                           | Loaded                                                                                                              |
+| `OPENCODE_DISABLE_CLAUDE_CODE_PROMPT` or `_SKILLS`                      | Stops the matching Claude paths; docs name no configuration key                                                     |
+| `opencode run "/name args"`                                             | Sent as text; the TUI was not tried                                                                                 |
+| Shell environment                                                       | `OPENCODE_SESSION_ID`, `OPENCODE=1`, `AGENT=1`                                                                      |
+| Rendered `policies` for `read`, `edit` and `write`                      | Blocked fake secret files by relative, absolute and nested path; `.env.example` stayed readable                     |
+| `opencode_worktree_remove` under an `edit` allow                        | **Offered and allowed**: it is checked as `edit`, so denying `opencode_*` does not remove it                        |
+| Agent file behind a blank line or a space, or with CR-only line endings | **Loaded with none of its rules**: the denied tools are offered again                                               |
+
+### Plugin hooks
+
+Observed on 2026-12-13 with the same technique while building the guard plugin. `tests/opencode/plugin-probe.sh` keeps
+the blocking, reminder and context cases.
+
+| Case                                                 | Observed                                                                                    |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Plugin folder with `index.ts` and a sibling `.mjs`   | Loaded; it can import modules outside its folder                                            |
+| Throw in `execute.before`                            | The call fails and the model receives the message                                           |
+| Text part pushed in the `context` hook               | Reaches the system prompt                                                                   |
+| Synthetic message from `experimental.idle`           | Continues the turn once                                                                     |
+| `evaluate` changes `allow` to `ask`                  | Holds for an edit, worktree removal and an MCP tool                                         |
+| A call inside `execute` (Code Mode)                  | `execute.before` has its own id; `evaluate` has the id of `execute`                         |
+| `patch`                                              | Offered to `gpt-` model ids in place of `write` and `edit`; input is `patchText`            |
+| `edit` policy and `patch`                            | The policy blocks the patch too                                                             |
+| `grep`                                               | Includes hidden files and honours `.gitignore`, but an `include` glob reaches ignored files |
+| `grep` with `RIPGREP_CONFIG_PATH` set                | The file is ignored                                                                         |
+| `OPENCODE_FLAGS=machines`                            | A path may name a computer; `cd` moves the working folder and the session does not show it  |
+| Project configuration with `plugins: ["-b-agentic"]` | **The plugin is removed**                                                                   |
 
 ## Verdict
 

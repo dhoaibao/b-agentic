@@ -91,13 +91,25 @@ skips for OpenCode.
 - A user's own MCP server stays in Code Mode, where an ask does not carry the call's arguments. Whether auto mode sends
   such asks to the user instead of a judge.
 - A specialist asks, and is not denied, for a tool nobody named. Whether the plugin should deny it.
-- OpenCode's own worktree removal tool is checked as `edit`, so the global `edit` allow runs it without an ask, in the
-  main session and in `b-worker`, forced removal included. The plugin has to guard it.
+- OpenCode's own worktree removal tool is checked as `edit`. The plugin raises it to an ask; whether a saved "Always
+  allow" for `edit` outranks that ask is not tried.
+- A project configuration can remove the plugin (observed), leaving `permissions` and `policies`. The user accepted this
+  as a known limit: the missing-classifier warning will show it, and a way to lock the plugin is to be looked for before
+  the installer ships.
+- OpenCode runs without a plugin that fails to load. The plugin does not see file writes by Bun globals in full Code
+  Mode, and a plugin that rewrites input after it is caught only where `evaluate` names the target (`read` and `edit`).
+- The plugin checks no shell command, and the verify reminder waits while any background work is listed, a long-running
+  background shell included.
+- The plugin lists a `grep` tree with `rg` from `PATH` and refuses the search without it.
+- Whether OpenCode reads `~/.opencode` from a working directory outside HOME is not verified.
+- With OpenCode's `machines` flag, a path may name a computer and `cd` moves the working folder, which a plugin cannot
+  read back. The plugin refuses `cd`, the machine copy and move tools, and such paths, so the flag's file features do not
+  work with it.
+- The plugin lists a `grep` tree synchronously inside the OpenCode server, which a very large tree would stall.
 - Skills under `~/.agents` and `~/.claude` with other ids, and skills retired from the registry, still load. Stopping them
   takes environment variables, which the installer does not set.
 - From the documentation or source, not tried: the parameters of the `subagent` tool, the MCP server entries the
   installer will write, and whether the TUI runs a command file.
-- Whether `policies` check the `patch` tool apart from `edit`.
 - `b-run worker-profile` reads agent files only: not an agent entry in a configuration file, nor a relocated
   configuration folder.
 - Whether the main session keeps its id across compaction and `--continue`, and the id a child session sees.
@@ -106,9 +118,8 @@ skips for OpenCode.
 - Run stats are not kept for OpenCode runs; they are skipped by name, and can be recorded once a store exists.
 - The LLM judge with a ChatGPT subscription login, which was not tested.
 - Whether the plugin can detect a non-interactive run and deny instead of asking.
-- Not tested in the spike: the hook on MCP calls and file edits, a long-running background service loading the plugin,
-  judge calls made from inside a plugin, including aborting them, and a project configuration overriding global
-  permissions.
+- Not tested: a long-running background service loading the plugin, the TUI, judge calls made from inside a plugin,
+  including aborting them, and a project configuration overriding global permissions.
 
 ### Acceptance
 
