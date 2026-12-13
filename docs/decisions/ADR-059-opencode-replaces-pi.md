@@ -1,0 +1,108 @@
+# ADR-059: OpenCode replaces Pi as the second runtime
+
+- Status: Proposed
+- Date: 2026-12-13
+- Supersedes: [ADR-030](ADR-030-pi-runtime-rendered-at-install.md),
+  [ADR-031](ADR-031-pi-worker-steps.md) and [ADR-056](ADR-056-pi-rtk-hook-prompt.md) (the Pi runtime); in part
+  [ADR-020](ADR-020-claude-code-only-again.md) (the OpenCode removal and the refusal of `--runtime=opencode`; the Claude
+  Code installer still never writes `~/.config/opencode`), [ADR-032](ADR-032-equal-runtimes-three-tier-support.md) (Pi as
+  the equal runtime, its extras, accepted divergences and spike gate; the three-tier model stays),
+  [ADR-033](ADR-033-opt-in-vendor-tool-installs.md) and [ADR-051](ADR-051-herdr-install-prompts.md) (the `pi` install and
+  prompt entries), and [ADR-034](ADR-034-all-runtimes-install.md) (Pi as the second runtime of `--runtime=all`). All of this takes effect on
+  acceptance.
+
+## Context
+
+Pi needs third-party npm packages for permissions, subagents, questions, its permission classifier and one model
+provider. Its main-flow parity gate failed on 2026-12-13: `pi-subagents` 0.90.0 on Pi 1.10.0 cannot start agents that
+select MCP tools ([ADR-030](ADR-030-pi-runtime-rendered-at-install.md#acceptance)). The user decided the same day to
+replace Pi with OpenCode, to stop depending on third-party extensions, and required a Claude-Code-style auto mode.
+
+OpenCode 2.5.1 documents native global instructions, skills, commands with arguments, subagents with per-agent models and
+tool permissions, a question tool, MCP, ordered `permissions` (the last match wins, and unmatched actions are allowed),
+hard-deny `policies` that a project cannot override, and plugin hooks for tool calls, permission evaluation, session
+context and compaction. It has no built-in auto mode and no hook timeout, and `--auto` runs an ask the hook leaves open.
+
+The [spike record](../specs/opencode-auto-mode-spike.md) shows that our own plugin can turn an ask into allow or deny,
+also in subagents, and that a TypeSafe Jev decision model and an LLM judge answer through OpenCode's server.
+
+OpenCode was supported and removed before ([ADR-004](ADR-004-codex-runtime.md),
+[ADR-008](ADR-008-claude-code-only.md), [ADR-020](ADR-020-claude-code-only-again.md)), most recently for its
+maintenance cost. This time the tree is rendered at install time, there is no Codex gate to couple it to
+([ADR-043](ADR-043-remove-codex-review-gate.md)), and Pi goes, so there is still one second runtime.
+
+## Decision
+
+On 2026-12-13 the user decided the replacement, auto mode and its judges, that pushes, pull requests and external
+mutations always reach the user, dropping Antigravity, removing Pi last, rendering at install time, the `--auto` ban, the
+missing-classifier warning and the version floor. The other items follow from ADR-032 parity.
+
+- OpenCode is the second runtime, with main-flow parity under ADR-032's three tiers. Claude Code stays the default
+  install, and its generated output does not change.
+- The OpenCode tree is rendered at install time from the same sources. Hand-written parts live in `opencode/`.
+- `install.sh --runtime=opencode` writes only under `~/.config/opencode`, records what it owns in a manifest there,
+  keeps the user's providers, keys, endpoints and plugins, and never runs `opencode` or npm. `--runtime=all` installs
+  Claude Code and OpenCode.
+- Every reviewed action is `ask` in global `permissions`. The managed hard denies are in global `policies`. Specialists
+  deny editing, subagents, questions and every MCP tool outside their allowlist; `b-worker` may edit.
+- One owned plugin, and no third-party plugin, guards secret paths and run artifacts, runs the verify gate, injects run,
+  spec and shell context, and provides auto mode.
+- Auto mode decides an ask in this order: deterministic rules; `typesafe/jev-latest`, which allows only when every safe
+  answer is at least 0.8 and denies when a hazard is at least 0.9; an LLM judge, by default `openai/gpt-6-luna`; then the
+  user. Each judge call has its own timeout, an error goes to the next step, and the plugin never allows on an error.
+  The judge defaults are written only when no configuration exists.
+- Pushes, pull request creation and external mutations are never sent to the judges. They always go to the user.
+- `--auto` and automatic session acceptance are not supported.
+- The plugin adds a context line that says auto mode is active, and the OpenCode kernel tells the model to warn when the
+  line is missing. No status line is ported yet.
+- OpenCode has no built-in Antigravity provider, so those models are dropped. Agents use built-in `openai` or `zai`
+  models.
+- The floor is OpenCode 2.5.1, unpinned. A manual spike after each upgrade gates the parity claim.
+- Pi is removed last, after OpenCode passes acceptance: `pi/`, its installer, guard and tests are deleted, and
+  `--runtime=pi` is refused with a message naming the last commit that has Pi, also recorded here when Pi is removed. A
+  `~/.pi/agent` install is not touched; uninstall it from that commit, or by hand using `~/.pi/agent/b-agentic/install.json`.
+
+## Consequences
+
+- Auto mode is not a copy of Claude Code's: there is no Anthropic classifier and no server-side scan of tool results.
+- Each judged ask costs a Jev call and sometimes an LLM call. In the spike the median was about 0.4 s and 3 s.
+- Commands and tool arguments that are judged are sent to TypeSafe and to the LLM provider.
+- A plugin that fails to load is logged but not shown. Under `--auto` its asks run, and only `policies` denies hold.
+- From OpenCode's source and issues, not tested in the spike: a saved "Always allow" outranks a configured ask and the
+  hook still runs. Whether the plugin can enforce the user-only list over such a rule is not known.
+- The plugin uses experimental APIs (`ctx.experimental.generate`), which an upgrade may change.
+- The accuracy of Jev and the LLM judge is not measured. The spike's invented commands only show that the path works.
+- A second hand-written runtime stays. The expected size is close to Pi's, plus the classifier.
+
+### Open
+
+- The model for each specialist and `b-worker`.
+- Whether the judges see user messages.
+- Whether OpenCode also loads `~/.claude/CLAUDE.md` and `~/.claude/skills`, and how to stop it. Rendering does not ship
+  until this is settled.
+- The LLM judge with a ChatGPT subscription login, which was not tested.
+- Whether the plugin can detect a non-interactive run and deny instead of asking.
+- Not tested in the spike: the hook on MCP calls and file edits, a long-running background service loading the plugin,
+  judge calls made from inside a plugin, including aborting them, and a project configuration overriding global
+  permissions.
+
+### Acceptance
+
+Proposed until a live check passes: one `/b-flow` run; each specialist starting with an MCP tool; one `b-worker` step;
+the hook deciding a shell, a file edit and an MCP ask; a judge call from the plugin and its abort on timeout; the
+background service loading the plugin; and, in the TUI, a classifier allow, deny and fall-through, a missing plugin, a
+hanging hook, a saved "Always allow" and a project configuration override. Acceptance adds the superseded-area notes to
+the older records.
+
+### Rejected
+
+- Keeping Pi and waiting for an upstream fix: it keeps the dependency the user wants to drop.
+- A third-party auto-mode plugin: user decision.
+- `--auto` as auto mode: it approves every ask, including the plugin's own.
+- A committed `opencode/` generated tree ([ADR-019](ADR-019-opencode-second-runtime.md)): every prompt change shows
+  twice.
+- Removing Pi first: if OpenCode stalls there is no second runtime.
+
+Evidence: the [spike record](../specs/opencode-auto-mode-spike.md), [`install.sh`](../../install.sh),
+[`references/runtimes.yaml`](../../references/runtimes.yaml), and
+[`tooling/generate/registry_sync.py`](../../tooling/generate/registry_sync.py).
