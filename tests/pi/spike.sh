@@ -7,7 +7,7 @@
 # Everything runs under a temporary HOME and agent folder: the real ~/.pi is never read or written. Nothing is
 # pinned: the versions it prints are the ones under test, for the upgrade log.
 #
-#   PI_PROBE_NPM_DIR=DIR    required: a folder holding node_modules with @gotgenes/pi-permission-system,
+#   PI_PROBE_NPM_DIR=DIR    required: a folder holding node_modules with pi-subagents, @gotgenes/pi-permission-system,
 #                           pi-permission-classifier and @juicesharp/rpiv-ask-user-question (an agent folder's `npm` works)
 #   PI_SPIKE_CLASSIFIER=1   opt in to the classifier check; needs PI_SPIKE_MODEL=PROVIDER/MODEL and that provider's API key
 #                           in the environment. It prints the verdicts for a person to judge and asserts no output format.
@@ -22,7 +22,7 @@ fail() {
 note() { echo "pi spike: $*"; }
 
 for tool in pi node jq python3; do command -v "$tool" >/dev/null 2>&1 || fail "$tool is not on PATH"; done
-[ -n "${PI_PROBE_NPM_DIR:-}" ] || fail "set PI_PROBE_NPM_DIR to a folder whose node_modules hold the three Pi packages"
+[ -n "${PI_PROBE_NPM_DIR:-}" ] || fail "set PI_PROBE_NPM_DIR to a folder whose node_modules hold the four Pi packages"
 modules="$PI_PROBE_NPM_DIR/node_modules"
 [ -d "$modules" ] || fail "$modules does not exist"
 
@@ -40,7 +40,7 @@ version=$(PI_OFFLINE=1 PI_SKIP_VERSION_CHECK=1 PI_TELEMETRY=0 pi --version </dev
 lowest=$(printf '%s\n%s\n' "$floor" "$version" | sort -V | head -1)
 [ "$lowest" = "$floor" ] || fail "Pi $version is below the $floor floor"
 note "Pi $version (floor $floor)"
-for package in @gotgenes/pi-permission-system pi-permission-classifier @juicesharp/rpiv-ask-user-question; do
+for package in pi-subagents @gotgenes/pi-permission-system pi-permission-classifier @juicesharp/rpiv-ask-user-question; do
   manifest="$modules/$package/package.json"
   [ -f "$manifest" ] || fail "$package is not installed under $modules"
   note "$package $(jq -r .version "$manifest")"

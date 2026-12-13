@@ -6,8 +6,6 @@
 - Superseded in part by [ADR-042](ADR-042-remove-parallel-worker-steps.md): parallel
   worker steps and their worktrees were removed on both runtimes. Single worker steps
   and `parallel_checks` on Pi stay as decided here.
-- Superseded in part by [ADR-058](ADR-058-owned-pi-subagent-extension.md): `b-worker` runs through the `b-subagent` tool; the
-  `pi-subagents` tools, child gating, and discovery folders are gone.
 
 ## Context
 

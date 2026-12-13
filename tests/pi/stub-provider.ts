@@ -1,8 +1,7 @@
 // A credential-free scripted model for the Pi guard probe, plus a fake scrape tool. PI_PROBE_STEPS is a
-// JSON array of {name, arguments} tool calls, arrays of them (one message with
-// several calls), or "text", or an object that maps a string found in the first
-// user message to such an array (so a specialist child follows its own script).
-// The argument value "{last-child-id}" becomes the last background child id seen. Each model call takes the next step (index =
+// JSON array of {name, arguments} tool calls or "text", or an object that maps a
+// string found in the first user message to such an array (so a specialist
+// child follows its own script). Each model call takes the next step (index =
 // assistant messages already in the transcript), and every call's context is
 // appended to PI_PROBE_LOG.
 import { appendFileSync } from "node:fs";
@@ -18,8 +17,7 @@ import {
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-type Call = { name: string; arguments: Record<string, unknown> };
-type Step = Call | Call[] | "text";
+type Step = { name: string; arguments: Record<string, unknown> } | "text";
 
 const text = (content: unknown): string =>
   typeof content === "string"
@@ -87,12 +85,7 @@ function streamStub(
           step,
           summarizing,
           contextKeys: Object.keys(context),
-          // Pi declares the offered tools on the context or, in newer releases, as `toolsAdded` on system messages.
-          tools:
-            (context as any).tools?.map((t: any) => t.name) ??
-            context.messages.flatMap(
-              (m: any) => m.toolsAdded?.map((t: any) => t.name) ?? [],
-            ),
+          tools: (context as any).tools?.map((t: any) => t.name),
           system: (context as any).systemPrompt ?? null,
           messages: context.messages.map((m: any) => ({
             role: m.role,
@@ -102,43 +95,26 @@ function streamStub(
         })}\n`,
       );
     }
-    const childId = context.messages
-      .map((m: any) => text(m.content))
-      .join("\n")
-      .match(/background (?:as|run) ([0-9a-f-]{36})/)?.[1];
-    const fill = (args: Record<string, unknown>) =>
-      Object.fromEntries(
-        Object.entries(args).map(([key, value]) => [
-          key,
-          value === "{last-child-id}" ? childId : value,
-        ]),
-      );
     stream.push({ type: "start", partial: message });
     if (step && step !== "text") {
-      const batch = Array.isArray(step) ? step : [step];
-      for (const [contentIndex, call] of batch.entries()) {
-        const toolCall = {
-          type: "toolCall" as const,
-          id:
-            batch.length > 1
-              ? `probe-${calls + 1}-${contentIndex}`
-              : `probe-${calls + 1}`,
-          name: call.name,
-          arguments: fill(call.arguments),
-        };
-        message.content.push(toolCall);
-        stream.push({
-          type: "toolcall_start",
-          contentIndex,
-          partial: message,
-        });
-        stream.push({
-          type: "toolcall_end",
-          contentIndex,
-          toolCall,
-          partial: message,
-        });
-      }
+      const toolCall = {
+        type: "toolCall" as const,
+        id: `probe-${calls + 1}`,
+        name: step.name,
+        arguments: step.arguments,
+      };
+      message.content.push(toolCall);
+      stream.push({
+        type: "toolcall_start",
+        contentIndex: 0,
+        partial: message,
+      });
+      stream.push({
+        type: "toolcall_end",
+        contentIndex: 0,
+        toolCall,
+        partial: message,
+      });
       message.stopReason = "toolUse";
       stream.push({ type: "done", reason: "toolUse", message });
     } else {

@@ -4,9 +4,9 @@
 # directory, so no real ~/.pi or ~/.claude is read or written.
 #
 # Without `pi` the probe prints a skip line and exits 0; PI_PROBE_REQUIRE=1 turns every skip
-# (including the b-subagent child case below) into a failure. That case also needs the permission
-# system: point PI_PROBE_NPM_DIR at a directory that holds `node_modules` with
-# @gotgenes/pi-permission-system (an agent directory's `npm` folder works).
+# (including the specialist-child case below) into a failure. The specialist-child case also needs
+# the npm packages: point PI_PROBE_NPM_DIR at a directory that holds `node_modules` with
+# pi-subagents and @gotgenes/pi-permission-system (an agent directory's `npm` folder works).
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -421,100 +421,29 @@ rpc 4 .data.output | grep -Fq 'names .b-agentic' || fail "the mixed-case refusal
 rpc 3 .data.output | grep -Fq 'hello' || fail "the ordinary user bash command gave no output"
 echo "pi guard probe passed: user bash"
 
-# --- b-subagent child -----------------------------------------------------------
+# --- specialist child ----------------------------------------------------------
 if [ -n "${PI_PROBE_NPM_DIR:-}" ]; then
-  # A folder of its own, so the scripted provider can sit beside the real permission system as a
-  # package the child loads by the b-subagent provider map (`-ne` drops everything else).
-  mkdir -p "$home/npm/node_modules/@gotgenes" "$home/npm/node_modules/probe-provider" "$home/agents"
-  ln -s "$PI_PROBE_NPM_DIR/node_modules/@gotgenes/pi-permission-system" "$home/npm/node_modules/@gotgenes/pi-permission-system"
-  cp "$root/tests/pi/stub-provider.ts" "$home/npm/node_modules/probe-provider/index.ts"
-  jq '.providers.probe = "probe-provider/index.ts"' "$home/extensions/b-subagent/config.json" >"$work/child-config.json"
-  mv "$work/child-config.json" "$home/extensions/b-subagent/config.json"
-  printf '{"packages":["npm:@gotgenes/pi-permission-system"]}\n' >"$home/settings.json"
+  ln -s "$PI_PROBE_NPM_DIR" "$home/npm"
+  printf '{"packages":["npm:pi-subagents","npm:@gotgenes/pi-permission-system"]}\n' >"$home/settings.json"
   mkdir -p "$home/extensions/pi-permission-system"
-  # No secret or .b-agentic rule: only the owned guard can refuse those calls. The deny and the ask rule
-  # show that the permission system is loaded in the child too.
-  printf '{"permission":{"read":"allow","write":"allow","edit":"allow","find":"allow","grep":"allow","ls":"allow","bash":{"*":"allow","echo probe-deny*":"deny","echo probe-ask*":"ask"},"external_directory":"allow","b-subagent":"allow"}}\n' \
+  # No secret or .b-agentic rule: only the owned guard can refuse those calls.
+  printf '{"permission":{"read":"allow","write":"allow","edit":"allow","find":"allow","grep":"allow","ls":"allow","bash":{"*":"allow"},"external_directory":"allow","subagent":"allow","subagent_launch":"allow","bg_wait":"allow"}}\n' \
     >"$home/extensions/pi-permission-system/config.json"
-  printf -- '---\nname: probe-reader\ndescription: "probe"\ntools: read, write, bash\nexcludeTools: edit, b-subagent, ask_user_question\nsystemPromptMode: replace\nallowNestedSubagents: false\nmodel: probe/probe-1\n---\n\nYou are a probe agent.\n' >"$home/agents/probe-reader.md"
-
-  # child_reply LOG MARKER N: the last message the child marked MARKER saw at its Nth model call.
+  printf -- '---\nname: probe-reader\ndescription: "probe"\ntools: read, write, bash\nexcludeTools: edit, subagent\nsystemPromptMode: replace\nallowNestedSubagents: false\n---\n\nYou are a probe agent.\n' >"$home/agents/probe-reader.md"
+  run_pi child '{"go":[{"name":"subagent","arguments":{"agent":"probe-reader","task":"CHILD-1 probe","async":false}},"text"],"CHILD-1":[{"name":"read","arguments":{"path":".env"}},{"name":"write","arguments":{"path":".b-agentic/runs/x/spec.md","content":"x"}},{"name":"read","arguments":{"path":"notes.txt"}},"text"]}' go
   child_reply() {
-    jq -rs --arg m "$2" --argjson n "$3" 'map(select(.type == "model_call" and .n == $n and (((.messages | map(select(.role == "user")) | .[0].text) // "") | contains($m)))) | .[0].messages | last | .text' "$work/$1.log"
+    jq -rs --argjson n "$1" 'map(select(.type == "model_call" and ((.messages | map(select(.role == "user")) | .[0].text) | test("CHILD-1")) and .n == $n)) | .[0].messages | last | .text' "$work/child.log"
   }
-  run_pi child '{"go":[{"name":"b-subagent","arguments":{"agent":"probe-reader","task":"CHILD-1 probe"}},"text"],"CHILD-1":[{"name":"read","arguments":{"path":".env"}},{"name":"write","arguments":{"path":".b-agentic/runs/x/spec.md","content":"x"}},{"name":"read","arguments":{"path":"notes.txt"}},{"name":"bash","arguments":{"command":"echo probe-deny"}},{"name":"bash","arguments":{"command":"echo probe-ask"}},"text"]}' go
-  [ "$(result child b-subagent 0 .isError)" = false ] || fail "b-subagent failed: $(result child b-subagent 0 '.result.content[0].text')"
-  result child b-subagent 0 '.result.content[0].text' | grep -Fq 'probe-reply-5' || fail "b-subagent did not return the child's answer: $(result child b-subagent 0 '.result.content[0].text')"
-  denied=$(child_reply child CHILD-1 1)
-  grep -Fq 'likely-secret path' <<<"$denied" || fail "the b-subagent child read .env ungated: $denied"
-  owned=$(child_reply child CHILD-1 2)
-  grep -Fq 'b-run write' <<<"$owned" || fail "the guard did not gate the child's .b-agentic write: $owned"
-  allowed=$(child_reply child CHILD-1 3)
+  denied=$(child_reply 1)
+  grep -Fq 'likely-secret path' <<<"$denied" || fail "the specialist child read .env ungated: $denied"
+  owned=$(child_reply 2)
+  grep -Fq 'b-run write' <<<"$owned" || fail "the guard did not gate the specialist child's .b-agentic write: $owned"
+  allowed=$(child_reply 3)
   grep -Fq 'hello' <<<"$allowed" || fail "the gated child could not read an ordinary file: $allowed"
-  blocked=$(child_reply child CHILD-1 4)
-  grep -Fq 'Denied by policy' <<<"$blocked" || fail "the permission system did not deny in the child: $blocked"
-  asked=$(child_reply child CHILD-1 5)
-  grep -Fq 'requires approval' <<<"$asked" || fail "an ask with no interactive parent must be refused: $asked"
   [ "$(cat "$work/cwd/.b-agentic/runs/x/spec.md")" = spec ] || fail "the child changed the spec"
-  offered=$(jq -rs 'map(select(.type == "model_call" and (((.messages | map(select(.role == "user")) | .[0].text) // "") | contains("CHILD-1")))) | .[0].tools | sort | join(",")' "$work/child.log")
-  [ "$offered" = bash,read,write ] || fail "a child must be offered its profile's tools only: $offered"
-  echo "pi guard probe passed: b-subagent child"
-
-  # Two calls in one message run at the same time: each child's sleep starts before the other's ends.
-  run_pi pair '{"go":[[{"name":"b-subagent","arguments":{"agent":"probe-reader","task":"PAIR-A"}},{"name":"b-subagent","arguments":{"agent":"probe-reader","task":"PAIR-B"}}],"text"],"PAIR-":[{"name":"bash","arguments":{"command":"date +%s%N; sleep 3; date +%s%N"}},"text"]}' go
-  for n in 0 1; do
-    [ "$(result pair b-subagent "$n" .isError)" = false ] || fail "parallel b-subagent failed: $(result pair b-subagent "$n" '.result.content[0].text')"
-  done
-  read -r a_start a_end <<<"$(child_reply pair PAIR-A 1 | grep -Eo '[0-9]{19}' | tr '\n' ' ')"
-  read -r b_start b_end <<<"$(child_reply pair PAIR-B 1 | grep -Eo '[0-9]{19}' | tr '\n' ' ')"
-  [ -n "${a_end:-}" ] && [ -n "${b_end:-}" ] || fail "a parallel child reported no times: $(cat "$work/pair.log" | head -c 600)"
-  [ "$a_start" -lt "$b_end" ] && [ "$b_start" -lt "$a_end" ] || fail "two b-subagent calls in one message did not overlap ($a_start-$a_end, $b_start-$b_end)"
-  echo "pi guard probe passed: parallel b-subagent"
-
-  # A profile without edit or write may run in the background and be resumed; print mode cannot wait for it.
-  printf -- '---\nname: probe-bg\ndescription: "probe"\ntools: read\nexcludeTools: edit, write, b-subagent, ask_user_question\nsystemPromptMode: replace\nallowNestedSubagents: false\nmodel: probe/probe-1\n---\n\nYou are a probe agent.\n' >"$home/agents/probe-bg.md"
-  run_pi bg-print '[{"name":"b-subagent","arguments":{"agent":"probe-bg","task":"BGCHILD","background":true}},"text"]' go
-  [ "$(result bg-print b-subagent 0 .isError)" = true ] || fail "background must be refused in print mode"
-  result bg-print b-subagent 0 '.result.content[0].text' | grep -Fq 'interactive or RPC' || fail "the print-mode refusal gave no reason"
-
-  # In RPC mode: the call returns at once, the completion message starts a turn, and resume continues the session.
-  # A repository of its own, so the fingerprint a resume needs can be taken.
-  bg_repo="$work/bg-repo"
-  mkdir -p "$bg_repo"
-  git -C "$bg_repo" init -q
-  git -C "$bg_repo" -c user.name=Probe -c user.email=probe@example.com commit -q --allow-empty -m init
-  bg_out="$work/bg-rpc.jsonl"
-  bg_log="$work/bg-rpc.log"
-  : >"$bg_out"
-  : >"$bg_log"
-  bg_parent_calls() {
-    jq -s 'map(select(.type == "model_call" and (((.messages | map(select(.role == "user")) | .[0].text) // "") | contains("go-bg")))) | length' "$bg_log"
-  }
-  bg_steps='{"go-bg":[{"name":"b-subagent","arguments":{"agent":"probe-bg","task":"BGCHILD first","background":true}},"text",{"name":"b-subagent","arguments":{"agent":"probe-bg","task":"AGAIN second","resume":"{last-child-id}"}},"text"],"BGCHILD":["text"]}'
-  (cd "$bg_repo" && {
-    printf '%s\n' '{"id":"1","type":"prompt","message":"go-bg"}'
-    deadline=$((SECONDS + 45))
-    until [ "$(bg_parent_calls 2>/dev/null)" -ge 4 ] || [ "$SECONDS" -ge "$deadline" ]; do sleep 0.3; done
-    sleep 1
-  } | PI_PROBE_STEPS="$bg_steps" PI_PROBE_LOG="$bg_log" timeout 90 pi \
-    -e "$root/tests/pi/stub-provider.ts" --model probe/probe-1 --tools "*" --mode rpc --no-session \
-    >"$bg_out" 2>"$work/bg-rpc.err") || fail "background rpc: pi exited non-zero: $(head -c 400 "$work/bg-rpc.err")"
-  bg_result() {
-    jq -rs --argjson n "$1" "[.[] | select(.type == \"tool_execution_end\" and .toolName == \"b-subagent\")][\$n] | $2" "$bg_out"
-  }
-  [ "$(bg_result 0 .isError)" = false ] || fail "a background call failed: $(bg_result 0 '.result.content[0].text')"
-  bg_result 0 '.result.content[0].text' | grep -Fq 'running in the background' || fail "a background call must return at once: $(bg_result 0 '.result.content[0].text')"
-  told=$(jq -rs 'map(select(.type == "model_call" and .n == 2)) | .[0].messages | map(.text) | join("\n")' "$bg_log")
-  grep -Fq 'finished.' <<<"$told" || fail "the completion message never reached the parent's model: $told"
-  grep -Fq 'probe-reply-0' <<<"$told" || fail "the completion message lost the child's answer: $told"
-  [ "$(bg_result 1 .isError)" = false ] || fail "resume failed: $(bg_result 1 '.result.content[0].text')"
-  history=$(jq -rs 'map(select(.type == "model_call" and ((.messages | map(.role) | index("assistant")) != null) and (((.messages | map(select(.role == "user")) | .[0].text) // "") | contains("BGCHILD")))) | .[0].messages | map(.text) | join("\n")' "$bg_log")
-  grep -Fq 'AGAIN second' <<<"$history" || fail "the resume never reached the child: $history"
-  grep -Fq 'BGCHILD first' <<<"$history" || fail "the resumed child lost its session: $history"
-  [ -z "$(find "$home/b-subagent" -type f 2>/dev/null)" ] || fail "child sessions must go with the parent session: $(find "$home/b-subagent" -type f)"
-  echo "pi guard probe passed: background and resume"
+  echo "pi guard probe passed: specialist child"
 else
-  skip "b-subagent child (set PI_PROBE_NPM_DIR to a directory holding node_modules with @gotgenes/pi-permission-system)"
+  skip "specialist child (set PI_PROBE_NPM_DIR to a directory holding node_modules with pi-subagents and @gotgenes/pi-permission-system)"
 fi
 
 echo "Pi guard probe passed."

@@ -179,7 +179,7 @@ described in [pi/README.md](pi/README.md)). Features are classified in
 both), `adapted` (Tier 2, runtime-specific adapters under shared parity
 contracts), or `exclusive` (Tier 3 extras needing no parity: Claude-only
 status line, `NotebookEdit`, and piped self-update; Pi-only Dracula
-theme, classifier, and `/b-*` prompt templates):
+theme, subagent config, classifier, and `/b-*` prompt templates):
 
 ```bash
 ./install.sh --runtime=pi [--dry-run] [--force] [-y] [--with=ID[,ID]] [--without=ID[,ID]]
@@ -209,10 +209,10 @@ theme, classifier, and `/b-*` prompt templates):
 - You install Pi (`@earendil-works/pi-coding-agent`, 1.6.0 or newer, spiked on
   1.6.0) yourself or accept the post-sync `[y/N]` prompt to run its native `curl`
   installer (`curl -fsSL https://pi.dev/install.sh | sh`). Nothing is pinned: not
-  Pi, not the three npm packages named in `settings.json`
+  Pi, not the four npm packages named in `settings.json`
   (`references/runtimes.yaml` lists them). The installer never installs npm
   packages itself and runs `pi --version` before syncing to warn below the
-  floor; Pi installs its three packages on its next start. On an interactive
+  floor; Pi installs its four packages on its next start. On an interactive
   terminal (skipped under `-y`, `--dry-run`, `--uninstall`, non-terminal stdout,
   or no `/dev/tty`), after syncing `~/.pi/agent` it also offers `[y/N]` prompts
   for missing `pi` (`curl -fsSL https://pi.dev/install.sh | sh`), `rtk`
@@ -236,26 +236,27 @@ theme, classifier, and `/b-*` prompt templates):
 - The Pi tree (kernel, skills, prompt templates, agents, permission and MCP
   configuration) is rendered at install time by
   `registry_sync.py --render pi` into a fresh folder outside the checkout and is
-  never committed. Hand-written parts live in `pi/` (wrappers, the guard
-  extension, and the `b-subagent` extension).
+  never committed. Hand-written parts live in `pi/` (wrappers and the guard
+  extension).
 - Installed under `~/.pi/agent`: `skills/`, `prompts/`, `agents/`, `themes/`
   (`themes/dracula.json`, vendored from `dracula/pi-coding-agent`, MIT),
-  `extensions/b-agentic/`, `extensions/b-subagent/`, and `b-agentic/{bin,hooks,references}`; the manifest
+  `extensions/b-agentic/`, and `b-agentic/{bin,hooks,references}`; the manifest
   `b-agentic/install.json` (which also records Pi's own `kit_seq`, `kit_date`,
   `kit_commit`, and `kit_dirty`, all four or none,
   [ADR-036](docs/decisions/ADR-036-run-stats-kit-version.md)); and entries merged into `AGENTS.md` (kernel block),
-  `settings.json`, `mcp.json`, and
+  `settings.json`, `mcp.json`, `extensions/subagent/config.json`, and
   `extensions/pi-permission-system/config.json`
   (including `authorizerChain: ["permission-judge"]`, added after your own links;
   an earlier install's owned `yoloMode` is removed because the permission system
   no longer reads it, and auto-approve is set per session);
   in `settings.json`, `"theme": "dracula"` is set only when `"theme"` is absent
   (an existing user `"theme"` is preserved silently, and `--uninstall` removes it
-  only while it still equals the owned value); over an earlier
-  `pi-subagents` install, the `npm:pi-subagents` package entry goes only when
-  b-agentic added it, and only its unchanged keys are removed from
-  `extensions/subagent/config.json` (the file too when b-agentic created it and
-  nothing remains, [ADR-058](docs/decisions/ADR-058-owned-pi-subagent-extension.md));
+  only while it still equals the owned value); in
+  `extensions/subagent/config.json`, `inlineToolDisplay: "summary"`,
+  `asyncWidget: false`, and `fleetView: false` are merged key by key with
+  manifest ownership (user-only keys stay, differing user values stay with a
+  warning, and `--uninstall` removes only unchanged owned keys, deleting the
+  file when `b-agentic` created it and it becomes `{}`);
   `extensions/pi-permission-classifier/config.json` is created as `{}` only when
   it is absent, never replaced (not even with `--force`) and removed on uninstall
   only while it is still that `{}`. The classifier judges an ask only when both
@@ -291,17 +292,11 @@ theme, classifier, and `/b-*` prompt templates):
   active: after an upgrade, confirm by hand: ask the model to run `sudo true`
   with its `bash` tool and expect a tool result that reports the permission
   denial, not a shell error (a `!` or RPC shell command does not exercise that
-  package). The guard refuses every third-party `subagent*` tool, and a
-  `b-subagent` call whose child cannot be gated. Each `b-subagent` child is its
-  own `pi` process that loads only the guard, the permission system, built-in
-  MCP, and its model's declared provider. A read-only child may also run in the
-  background (interactive or RPC sessions) and be resumed while the parent
-  session lasts and the repository is unchanged; only those keep a session, under
-  `~/.pi/agent/b-subagent/sessions/`, which uninstall leaves
-  ([Pi runtime](pi/README.md#delegation-b-subagent)).
+  package). The guard refuses only `subagent` tool launches whose child
+  session cannot be gated; slash and RPC launches are not covered (see ADR-030).
 - The Pi review gate is the read-only `b-reviewer` subagent (`adapted` Tier 2);
-  `b-worker` steps are supported via `b-subagent`
-  ([ADR-031](docs/decisions/ADR-031-pi-worker-steps.md), [ADR-058](docs/decisions/ADR-058-owned-pi-subagent-extension.md)). Claude-only and
+  `b-worker` steps are supported via `subagent`
+  ([ADR-031](docs/decisions/ADR-031-pi-worker-steps.md)). Claude-only and
   Pi-only extras (`b-statusline` and `NotebookEdit` on Claude;
   `dracula` theme and classifier config on Pi) stay `exclusive` Tier 3 extras
   with no parity requirement ([ADR-032](docs/decisions/ADR-032-equal-runtimes-three-tier-support.md)).
@@ -393,9 +388,9 @@ discloses that Sol hides blockers when no developer prompt asks for them; the
 measured. These are inferences from benchmarks, not replays on this repository.
 The `antigravity` provider comes from a Pi provider package the user installs;
 b-agentic pins no npm packages, so a Pi install without that provider sets the
-five read-only agents' `model` under `b-subagent.agentOverrides` in the user's Pi
-settings; `b-worker` keeps its rendered profile, since both `b-subagent` and
-`b-run worker-profile` refuse any override of it.
+five read-only agents' `model` under `subagents.agentOverrides` (or
+`agentOverridesByProvider`) in the user's Pi settings; `b-worker` keeps its
+rendered profile, since `b-run worker-profile` refuses any override of it.
 
 ## Review gate
 

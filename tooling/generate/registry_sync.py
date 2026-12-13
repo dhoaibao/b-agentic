@@ -1831,10 +1831,9 @@ def render_pi_settings() -> dict[str, Any]:
     }
 
 
-def render_pi_b_subagent() -> dict[str, Any]:
-    """The configuration the installer writes beside b-agentic's b-subagent extension."""
-    config = RUNTIMES["pi"]["b_subagent"]
-    return {"maxConcurrent": config["max_concurrent"], "providers": dict(config["providers"])}
+def render_pi_subagent() -> dict[str, Any]:
+    """Default pi-subagents extension configuration merged into extensions/subagent/config.json."""
+    return dict(RUNTIMES["pi"]["subagent_config"])
 
 
 def render_pi_permission(policy: dict[str, Any]) -> dict[str, Any]:
@@ -1903,7 +1902,7 @@ def render_pi_outputs(
     outputs["config/settings.json"] = render_pi_json(render_pi_settings())
     outputs["config/permission.json"] = render_pi_json(render_pi_permission(policy))
     outputs["config/mcp.json"] = render_pi_json(render_pi_mcp())
-    outputs["config/b-subagent.json"] = render_pi_json(render_pi_b_subagent())
+    outputs["config/subagent.json"] = render_pi_json(render_pi_subagent())
     return outputs, hits
 
 
@@ -1999,7 +1998,7 @@ def pi_config_errors(outputs: dict[str, str]) -> list[str]:
     """What the rendered Pi config files must keep: the installer merges them without checking their meaning."""
     errors: list[str] = []
     parsed: dict[str, Any] = {}
-    for name in ("settings", "permission", "mcp", "b-subagent"):
+    for name in ("settings", "permission", "mcp", "subagent"):
         try:
             value = json.loads(outputs[f"config/{name}.json"])
         except (KeyError, ValueError):
@@ -2008,7 +2007,7 @@ def pi_config_errors(outputs: dict[str, str]) -> list[str]:
             parsed[name] = value
         else:
             errors.append(f"pi output config/{name}.json: missing or not a JSON object")
-    settings, mcp, subagent = parsed.get("settings"), parsed.get("mcp"), parsed.get("b-subagent")
+    settings, mcp, subagent = parsed.get("settings"), parsed.get("mcp"), parsed.get("subagent")
     if settings is not None:
         if settings.get("packages") != RUNTIMES["pi"]["packages"]:
             errors.append(
@@ -2016,8 +2015,8 @@ def pi_config_errors(outputs: dict[str, str]) -> list[str]:
             )
         if settings.get("theme") != RUNTIMES["pi"]["theme"]:
             errors.append(f"pi output config/settings.json: theme must be {RUNTIMES['pi']['theme']!r}")
-    if subagent is not None and subagent != render_pi_b_subagent():
-        errors.append("pi output config/b-subagent.json: must match runtimes.pi.b_subagent")
+    if subagent is not None and subagent != RUNTIMES["pi"]["subagent_config"]:
+        errors.append("pi output config/subagent.json: must match runtimes.pi.subagent_config")
     if mcp is not None and any(
         entry.get("exposure") != RUNTIMES["pi"]["mcp_exposure"]["default"]
         for entry in mcp.get("mcpServers", {}).values()
@@ -2111,9 +2110,9 @@ def validate_pi_regressions(
         ),
         (
             lambda o, h: o.update(
-                {"agents/b-worker.md": o["agents/b-worker.md"].replace("tools: ", "tools: b-subagent, ")}
+                {"agents/b-worker.md": o["agents/b-worker.md"].replace("tools: ", "tools: subagent, ")}
             ),
-            "a Pi worker given b-subagent",
+            "a Pi worker given subagent",
         ),
         (
             lambda o, h: o.update(
@@ -2135,11 +2134,11 @@ def validate_pi_regressions(
             lambda o, h: o.update(
                 {
                     "agents/b-worker.md": o["agents/b-worker.md"].replace(
-                        "excludeTools: b-subagent, ask_user_question", "excludeTools: ask_user_question"
+                        "excludeTools: subagent, ask_user_question", "excludeTools: ask_user_question"
                     )
                 }
             ),
-            "a Pi worker missing b-subagent exclusion",
+            "a Pi worker missing subagent exclusion",
         ),
         (
             lambda o, h: o.update({"agents/b-worker.md": o["agents/b-worker.md"].replace("model: ", "model: wrong-")}),
@@ -2171,11 +2170,21 @@ def validate_pi_regressions(
             lambda o, h: o.update(
                 {
                     "config/permission.json": o["config/permission.json"].replace(
-                        '"b-subagent": "allow"', '"b-subagent": "ask"'
+                        '"subagent_launch": "allow"', '"subagent_launch": "ask"'
                     )
                 }
             ),
-            "a permission config that asks for b-subagent",
+            "a permission config that asks for subagent_launch",
+        ),
+        (
+            lambda o, h: o.update(
+                {
+                    "config/permission.json": o["config/permission.json"].replace(
+                        '"subagents_enable": "allow"', '"subagents_enable": "ask"'
+                    )
+                }
+            ),
+            "a permission config that asks for subagents_enable",
         ),
         (
             lambda o, h: o.update(
@@ -2209,9 +2218,9 @@ def validate_pi_regressions(
             ),
             "a settings fragment with a drifted theme",
         ),
-        (lambda o, h: o.pop("config/b-subagent.json", None), "a missing b-subagent config fragment"),
-        (lambda o, h: o.update({"config/b-subagent.json": "[]"}), "a b-subagent config fragment that is not an object"),
-        (lambda o, h: o.update({"config/b-subagent.json": "{}"}), "a b-subagent config fragment missing its keys"),
+        (lambda o, h: o.pop("config/subagent.json", None), "a missing subagent config fragment"),
+        (lambda o, h: o.update({"config/subagent.json": "[]"}), "a subagent config fragment that is not an object"),
+        (lambda o, h: o.update({"config/subagent.json": "{}"}), "a subagent config fragment missing its keys"),
         (
             lambda o, h: o.update({"config/permission.json": move_ask_after_denies(o["config/permission.json"])}),
             "a bash ask placed after the denies",
@@ -2724,26 +2733,25 @@ def validate_runtime_regressions() -> list[str]:
             {**pi, "packages": pinned},
             {**pi, "packages": swapped},
             {**pi, "mcp_exposure": {"default": "codemode"}},
-            {**pi, "excluded_agent_tools": ["b-subagent"]},
+            {**pi, "excluded_agent_tools": ["subagent"]},
             {key: value for key, value in pi.items() if key != "read_only_tools"},
             {key: value for key, value in pi.items() if key != "agents"},
             {key: value for key, value in pi.items() if key != "workers"},
             {**pi, "workers": {}},
             {**pi, "workers": {**pi["workers"], "b-worker": {"model": "sonnet", "thinking": "high"}}},
             {**pi, "workers": {**pi["workers"], "b-worker": {"model": "openai/gpt-6.1-terra", "thinking": "extreme"}}},
-            {**pi, "worker_tools": [*pi["worker_tools"], "b-subagent"]},
+            {**pi, "worker_tools": [*pi["worker_tools"], "subagent"]},
             {**pi, "worker_excluded_tools": ["ask_user_question"]},
-            {**pi, "allowed_tools": [t for t in pi["allowed_tools"] if t != "b-subagent"]},
+            {**pi, "allowed_tools": [t for t in pi["allowed_tools"] if t != "subagent_launch"]},
+            {**pi, "allowed_tools": [t for t in pi["allowed_tools"] if t != "subagents_enable"]},
             {**pi, "agents": {k: v for k, v in pi["agents"].items() if k != "b-reviewer"}},
             {key: value for key, value in pi.items() if key != "theme"},
             {**pi, "theme": "a/b"},
             {**pi, "theme": "system"},
             {**pi, "theme": "missing-theme"},
-            {key: value for key, value in pi.items() if key != "b_subagent"},
-            {**pi, "b_subagent": {}},
-            {**pi, "b_subagent": {**pi["b_subagent"], "max_concurrent": 0}},
-            {**pi, "b_subagent": {**pi["b_subagent"], "providers": {"x": "../escape.ts"}}},
-            {**pi, "b_subagent": {**pi["b_subagent"], "providers": {"x": "/abs/index.ts"}}},
+            {key: value for key, value in pi.items() if key != "subagent_config"},
+            {**pi, "subagent_config": []},
+            {**pi, "subagent_config": {}},
             {**pi, "agents": {**pi["agents"], "b-worker": {"model": "openai/gpt-6.1-terra", "thinking": "high"}}},
             {**pi, "agents": {**pi["agents"], "b-planner": {"model": "opus", "thinking": "high"}}},
             {
@@ -2804,8 +2812,9 @@ def validate_pi_runtime(config: dict[str, Any], label: str) -> list[str]:
         "packages",
     ):
         non_empty_string_list(config.get(key), f"{label}.{key}", errors)
-    if "b-subagent" not in (config.get("allowed_tools") or []):
-        errors.append(f"{label}.allowed_tools: must include 'b-subagent'")
+    for required_tool in ("subagent_launch", "subagents_enable"):
+        if required_tool not in (config.get("allowed_tools") or []):
+            errors.append(f"{label}.allowed_tools: must include '{required_tool}'")
     exposure = config.get("mcp_exposure")
     if not isinstance(exposure, dict) or exposure.get("default") not in {"direct", "deferred"}:
         errors.append(f"{label}.mcp_exposure: expected {{default: direct or deferred}}")
@@ -2827,8 +2836,8 @@ def validate_pi_runtime(config: dict[str, Any], label: str) -> list[str]:
     worker_excluded = config.get("worker_excluded_tools")
     if isinstance(editing, list) and isinstance(worker_tools, list) and not set(editing) <= set(worker_tools):
         errors.append(f"{label}.worker_tools: must include every editing tool")
-    if isinstance(worker_excluded, list) and not {"b-subagent", "ask_user_question"} <= set(worker_excluded):
-        errors.append(f"{label}.worker_excluded_tools: must include 'b-subagent' and 'ask_user_question'")
+    if isinstance(worker_excluded, list) and not {"subagent", "ask_user_question"} <= set(worker_excluded):
+        errors.append(f"{label}.worker_excluded_tools: must include 'subagent' and 'ask_user_question'")
     if (
         isinstance(worker_tools, list)
         and isinstance(worker_excluded, list)
@@ -2853,22 +2862,17 @@ def validate_pi_runtime(config: dict[str, Any], label: str) -> list[str]:
                         errors.append(
                             f"{label}.theme: {theme_path.relative_to(ROOT)} must be an object with name {theme!r}"
                         )
-    child = config.get("b_subagent")
-    if not isinstance(child, dict) or set(child) != {"max_concurrent", "providers"}:
-        errors.append(f"{label}.b_subagent: expected exactly max_concurrent and providers")
+    subagent_cfg = config.get("subagent_config")
+    if not isinstance(subagent_cfg, dict) or not subagent_cfg:
+        errors.append(f"{label}.subagent_config: expected a non-empty JSON object")
     else:
-        cap = child["max_concurrent"]
-        if not isinstance(cap, int) or isinstance(cap, bool) or not 1 <= cap <= 16:
-            errors.append(f"{label}.b_subagent.max_concurrent: expected an integer from 1 to 16")
-        providers = child["providers"]
-        if not isinstance(providers, dict):
-            errors.append(f"{label}.b_subagent.providers: expected an object mapping a provider to an extension file")
-        else:
-            # Each entry is a file under the agent folder's npm/node_modules, so it can never point elsewhere.
-            for provider, entry in providers.items():
-                parts = PurePosixPath(entry).parts if isinstance(entry, str) else ()
-                if not provider or not parts or PurePosixPath(entry).is_absolute() or ".." in parts or "\\" in entry:
-                    errors.append(f"{label}.b_subagent.providers.{provider}: expected a path inside npm/node_modules")
+        for cfg_key, cfg_val in subagent_cfg.items():
+            if not isinstance(cfg_key, str) or not cfg_key:
+                errors.append(f"{label}.subagent_config: keys must be non-empty strings")
+            if isinstance(cfg_val, bool):
+                continue
+            if not isinstance(cfg_val, (str, int, float)):
+                errors.append(f"{label}.subagent_config.{cfg_key}: expected a scalar JSON value")
     for field_name, expected_names in (("agents", MANAGED_SUBAGENT_NAMES), ("workers", MANAGED_WORKER_NAMES)):
         pi_entries = config.get(field_name)
         if not isinstance(pi_entries, dict):

@@ -42,6 +42,7 @@ const guard = await createGuard({
   // Keep this suite node-only by stubbing ripgrep tree listing on the shared guard.
   listFiles: () => ["src/index.ts"],
 });
+guard.setChildGateError("");
 const ctx = { cwd: work, hasUI: false };
 const call = (toolName, input, context = ctx) =>
   guard.toolCall({ toolName, input }, context);
@@ -314,9 +315,10 @@ test("an unloadable hook module blocks every file tool and the alexandria tool",
     undefined,
   );
   assert.equal(broken.userBash({ command: "ls" }).result.exitCode, 1);
-  // A child loads the same broken guard.
+  // Child gating can look complete, but a child loads the same broken guard.
+  broken.setChildGateError("");
   const child = await broken.toolCall(
-    { toolName: "b-subagent", input: { agent: "b-reviewer", task: "x" } },
+    { toolName: "subagent", input: { agent: "b-reviewer" } },
     ctx,
   );
   assert.ok(blocked(child), "a degraded guard must not admit a child");
@@ -345,48 +347,55 @@ test("a thrown hook error blocks the call", async () => {
   assert.match(result.reason, /guard error \(boom\)/);
 });
 
-test("third-party subagent tools are always refused, and b-subagent needs every child entry", async () => {
-  const entry = join(work, "child-entry.js");
-  writeFileSync(entry, "export default 1;\n");
-  const gated = await createGuard({ hooksDir, childEntries: [entry] });
-  for (const toolName of ["subagent", "subagent_launch", "subagents_enable"]) {
-    const result = await gated.toolCall({ toolName, input: {} }, ctx);
-    assert.ok(blocked(result), toolName);
-    assert.match(result.reason, /cannot be gated; use b-subagent/);
-  }
-  const own = {
-    toolName: "b-subagent",
-    input: { agent: "b-reviewer", task: "x" },
+test("subagent launches are refused until child gating registers, and when it fails or loses an entry", async () => {
+  const solo = { toolName: "subagent", input: { agent: "b-reviewer" } };
+  const parallel = {
+    toolName: "subagent",
+    input: {
+      workflow: "parallel",
+      args: { tasks: [{ agent: "b-worker", task: "x", cwd: work }] },
+    },
   };
-  assert.equal(await gated.toolCall(own, ctx), undefined);
-  // A background or resumed call starts a child too, so it is gated the same way.
-  const kept = [{ background: true }, { resume: "id" }].map((extra) => ({
-    toolName: "b-subagent",
-    input: { ...own.input, ...extra },
-  }));
-  for (const call of kept) {
-    assert.equal(await gated.toolCall(call, ctx), undefined);
-  }
+  const launch = {
+    toolName: "subagent_launch",
+    input: { agent: "b-worker", cwd: work },
+  };
+  const enable = {
+    toolName: "subagents_enable",
+    input: {},
+  };
+  const fresh = await createGuard({ hooksDir });
+  assert.ok(blocked(await fresh.toolCall(solo, ctx)), "starts closed");
+  assert.ok(
+    blocked(await fresh.toolCall(parallel, ctx)),
+    "parallel starts closed",
+  );
+  assert.ok(blocked(await fresh.toolCall(launch, ctx)), "launch starts closed");
+  assert.ok(blocked(await fresh.toolCall(enable, ctx)), "enable starts closed");
+  assert.match((await fresh.toolCall(solo, ctx)).reason, /not registered yet/);
+  fresh.setChildGateError("");
+  assert.equal(await fresh.toolCall(solo, ctx), undefined);
+  assert.equal(await fresh.toolCall(parallel, ctx), undefined);
+  assert.equal(await fresh.toolCall(launch, ctx), undefined);
+  assert.equal(await fresh.toolCall(enable, ctx), undefined);
+  fresh.setChildGateError("registration failed");
+  assert.ok(blocked(await fresh.toolCall(solo, ctx)));
+  assert.ok(blocked(await fresh.toolCall(parallel, ctx)));
+  assert.ok(blocked(await fresh.toolCall(launch, ctx)));
+  assert.ok(blocked(await fresh.toolCall(enable, ctx)));
   assert.equal(
-    await gated.toolCall({ toolName: "bash", input: {} }, ctx),
+    await fresh.toolCall({ toolName: "bash", input: {} }, ctx),
     undefined,
   );
 
-  const unnamed = await createGuard({ hooksDir });
-  for (const call of kept) {
-    assert.ok(blocked(await unnamed.toolCall(call, ctx)));
-  }
-  assert.match(
-    (await unnamed.toolCall(own, ctx)).reason,
-    /no child extension is configured/,
-  );
-  rmSync(entry);
-  const lost = await gated.toolCall(own, ctx);
-  assert.ok(blocked(lost));
-  for (const call of kept) {
-    assert.ok(blocked(await gated.toolCall(call, ctx)));
-  }
-  assert.match(lost.reason, /child-entry\.js is missing/);
+  const lost = await createGuard({
+    hooksDir,
+    childEntries: [join(work, "gone", "entry.js")],
+  });
+  lost.setChildGateError("");
+  const result = await lost.toolCall(solo, ctx);
+  assert.ok(blocked(result));
+  assert.match(result.reason, /gone.entry\.js is missing/);
 });
 
 // AC-3
@@ -643,10 +652,31 @@ test("firecrawl_scrape without an alexandria argument is not asked", async () =>
 });
 
 // AC-7
+const REGISTRATIONS = [];
+const fakeBundle = {
+  registerRequiredChildExtensions(options) {
+    const entry = { options, disposed: false };
+    REGISTRATIONS.push(entry);
+    return {
+      dispose() {
+        entry.disposed = true;
+      },
+    };
+  },
+};
 const touch = (path) => {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, "export default 1;\n");
 };
+const subagentsEntry = (dir) =>
+  join(
+    dir,
+    "npm",
+    "node_modules",
+    "pi-subagents",
+    "bundle",
+    "required-child-extensions.js",
+  );
 const permissionEntry = (dir) =>
   join(
     dir,
@@ -672,17 +702,20 @@ const sessionCtx = {
   hasUI: false,
   sessionManager: { getSessionId: () => "session-1" },
 };
-/** @param {string} name @param {{ permission?: boolean }} options */
-const loaded = async (name, { permission }) => {
+/** @param {string} name @param {{ subagents?: boolean, permission?: boolean, bundle?: object }} options */
+const loaded = async (name, { subagents, permission, bundle = fakeBundle }) => {
   const agentDir = join(work, `agent-${name}`);
   mkdirSync(agentDir, { recursive: true });
+  if (subagents) touch(subagentsEntry(agentDir));
   if (permission) touch(permissionEntry(agentDir));
   const pi = fakePi();
+  REGISTRATIONS.length = 0;
   await register(pi, {
     version: "1.6.0",
     entryPath,
     hooksDir,
     agentDir,
+    importModule: async () => bundle,
   });
   return {
     agentDir,
@@ -690,16 +723,13 @@ const loaded = async (name, { permission }) => {
     start: () => pi.handlers.session_start({ reason: "startup" }, sessionCtx),
     subagent: () =>
       pi.handlers.tool_call(
-        {
-          toolName: "b-subagent",
-          input: { agent: "b-reviewer", task: "x" },
-        },
+        { toolName: "subagent", input: { agent: "b-reviewer" } },
         sessionCtx,
       ),
   };
 };
 const refusedFor = (result, pattern) => {
-  assert.ok(blocked(result), "the b-subagent launch must be refused");
+  assert.ok(blocked(result), "the subagent launch must be refused");
   assert.match(result.reason, /child sessions cannot be gated/);
   assert.match(result.reason, pattern);
 };
@@ -761,13 +791,14 @@ test("register puts the helper folder it is given first on PATH", async () => {
 });
 
 test("register wires every event the guard uses", async () => {
-  const run = await loaded("wired", { permission: true });
+  const run = await loaded("wired", { subagents: true, permission: true });
   assert.deepEqual(Object.keys(run.pi.handlers).sort(), [
     "agent_before_settle",
     "agent_settled",
     "before_agent_start",
     "context",
     "session_compact",
+    "session_shutdown",
     "session_start",
     "tool_call",
     "tool_result",
@@ -1012,17 +1043,65 @@ test("register wires pi.getSettings().shellPath and getShellConfig into context"
   );
 });
 
-test("register gates b-subagent on the guard and the permission system entries", async () => {
-  const complete = await loaded("complete", { permission: true });
-  await complete.start();
-  assert.equal(await complete.subagent(), undefined, "a gated launch");
+test("with both entries the guard and the permission system are required for every child", async () => {
+  const run = await loaded("complete", { subagents: true, permission: true });
+  refusedFor(await run.subagent(), /not registered yet/);
+  await run.start();
+  assert.deepEqual(
+    REGISTRATIONS.map((entry) => entry.options),
+    [
+      {
+        sessionId: "session-1",
+        extensions: [
+          { id: "b-agentic-guard", path: entryPath },
+          { id: "pi-permission-system", path: permissionEntry(run.agentDir) },
+        ],
+        requireForAllRunners: true,
+      },
+    ],
+  );
+  assert.equal(await run.subagent(), undefined, "a gated launch is allowed");
+  await run.pi.handlers.session_shutdown();
+  assert.equal(REGISTRATIONS[0].disposed, true);
+});
 
-  const alone = await loaded("no-permission", { permission: false });
+test("a missing package entry or a failing registration refuses subagent launches", async () => {
+  const none = await loaded("no-subagents", { permission: true });
+  await none.start();
+  refusedFor(await none.subagent(), /pi-subagents/);
+
+  const alone = await loaded("no-permission", { subagents: true });
   await alone.start();
   refusedFor(await alone.subagent(), /pi-permission-system/);
+  assert.deepEqual(REGISTRATIONS, [], "the guard is never registered alone");
 
-  rmSync(permissionEntry(complete.agentDir));
-  refusedFor(await complete.subagent(), /pi-permission-system/);
+  const noExport = await loaded("no-export", {
+    subagents: true,
+    permission: true,
+    bundle: {},
+  });
+  await noExport.start();
+  refusedFor(await noExport.subagent(), /registerRequiredChildExtensions/);
+
+  const throwing = await loaded("throwing", {
+    subagents: true,
+    permission: true,
+    bundle: {
+      registerRequiredChildExtensions() {
+        throw new Error("registration exploded");
+      },
+    },
+  });
+  await throwing.start();
+  refusedFor(await throwing.subagent(), /registration exploded/);
+});
+
+test("a package entry that disappears after registration refuses launches again", async () => {
+  const run = await loaded("lost", { subagents: true, permission: true });
+  await run.start();
+  assert.equal(await run.subagent(), undefined);
+  rmSync(permissionEntry(run.agentDir));
+  refusedFor(await run.subagent(), /pi-permission-system/);
 });
 
 test("Pi codegraph session dispatch covers supported starts and compaction, ignores others, and isolates failures", async () => {

@@ -291,16 +291,14 @@ export function listSearchFiles({ dir, glob, command = "rg" }) {
 // exists for.
 // Case-insensitive for the same reason as the shared path guard: `.B-Agentic` is the same folder on a
 // case-insensitive filesystem. A name that only starts with it (`.b-agentic.md`) is an ordinary file.
-// b-agentic's own delegation tool (pi/extensions/b-subagent, ADR-058).
-const CHILD_TOOL = "b-subagent";
 const NAMES_AGENTIC =
   /(^|[^A-Za-z0-9_-])\.b-agentic(?![A-Za-z0-9_-]|\.[A-Za-z0-9_-])/i;
 const WORD_BREAKS = /[\s'"`;|&<>()=:,]+/;
 
 // `loader` is injectable so tests can simulate a missing or broken hook module.
-// `childEntries` are the files every b-subagent child must load; without them, or
-// when none are named, a launch is refused. `listFiles` and `rgCommand` list a
-// grep's search tree.
+// `childEntries` are files the child gate needs; one that disappears later
+// refuses subagent launches again. `listFiles` and `rgCommand` list a grep's
+// search tree.
 export async function createGuard({
   hooksDir,
   loader = loadHooks,
@@ -327,6 +325,8 @@ export async function createGuard({
   let reminded = false;
   let pending = [];
   let pendingShell = "";
+  // Closed until registration succeeds: no subagent runs ungated.
+  let childGateError = "child gating is not registered yet";
 
   const advisory = (fn) => {
     try {
@@ -339,12 +339,11 @@ export async function createGuard({
 
   const childRefusal = (toolName) => {
     // A child loads this same guard, so a degraded one cannot gate it.
-    let reason = "";
-    if (hooks === null) {
-      reason = `the hook modules failed to load: ${loadError}`;
-    } else if (childEntries.length === 0) {
-      reason = "no child extension is configured";
-    } else {
+    let reason =
+      hooks === null
+        ? `the hook modules failed to load: ${loadError}`
+        : childGateError;
+    if (!reason) {
       const missing = childEntries.find((path) => !existsSync(path));
       if (missing !== undefined) reason = `${missing} is missing`;
     }
@@ -404,16 +403,15 @@ export async function createGuard({
       return loadError;
     },
 
+    // A reason a child session cannot be gated, or "" once registered.
+    setChildGateError(reason) {
+      childGateError = reason;
+    },
+
     // `ctx` carries cwd, hasUI and ui.confirm.
     async toolCall({ toolName, input }, ctx) {
       try {
-        // Another extension's subagents would start children without this guard.
-        if (toolName.startsWith("subagent")) {
-          return block(
-            `b-agentic guard: ${toolName} is refused because its children cannot be gated; use ${CHILD_TOOL}.`,
-          );
-        }
-        if (toolName === CHILD_TOOL) return childRefusal(toolName);
+        if (toolName.startsWith("subagent")) return childRefusal(toolName);
         const claudeName = FILE_TOOLS[toolName];
         if (hooks === null) {
           if (claudeName === undefined && toolName !== ALEXANDRIA_TOOL)
@@ -656,6 +654,7 @@ export function prependHelperPath(env, dir) {
 //   loads, which children must load too); hooksDir: the copied Claude hooks;
 //   agentDir: Pi's agent folder, where the npm packages live;
 //   binDir: the installed helper folder to put first on env.PATH;
+//   importModule: injectable for tests.
 /**
  * @param {any} pi
  * @param {{
@@ -665,6 +664,7 @@ export function prependHelperPath(env, dir) {
  *   binDir?: string,
  *   env?: NodeJS.ProcessEnv,
  *   agentDir?: string,
+ *   importModule?: (path: string) => Promise<any>,
  *   getShellConfig?: (customShellPath?: string) => { shell?: string },
  * }} options
  */
@@ -678,6 +678,7 @@ export async function register(
     env = process.env,
     agentDir = process.env.PI_CODING_AGENT_DIR ??
       join(homedir(), ".pi", "agent"),
+    importModule = (path) => import(pathToFileURL(path).href),
     getShellConfig,
   },
 ) {
@@ -691,10 +692,15 @@ export async function register(
   }
   if (binDir) prependHelperPath(env, binDir);
 
+  const packages = join(agentDir, "npm", "node_modules");
+  const subagents = join(
+    packages,
+    "pi-subagents",
+    "bundle",
+    "required-child-extensions.js",
+  );
   const permission = join(
-    agentDir,
-    "npm",
-    "node_modules",
+    packages,
     "@gotgenes",
     "pi-permission-system",
     "src",
@@ -705,7 +711,7 @@ export async function register(
   const codegraphSession = await loadCodegraphSession(hooksDir);
   const guard = await createGuard({
     hooksDir,
-    childEntries: [entryPath, permission],
+    childEntries: [subagents, permission],
     rgCommand: existsSync(bundledRg) ? bundledRg : "rg",
     shellContext: () =>
       buildShellContext({
@@ -739,8 +745,50 @@ export async function register(
   });
   pi.on("context", (event) => guard.injectShellContext(event));
 
-  pi.on("session_start", (event, ctx) => {
+  // Specialist children load only the extensions they list. Registering this
+  // guard and the permission system as required child extensions applies both
+  // to every pi-subagents child; a load failure then rejects the launch. When
+  // either entry is missing or registration fails, children cannot be gated,
+  // so every subagent launch is refused.
+  let registration;
+  const release = () => {
+    const held = registration;
+    registration = undefined;
+    held?.dispose();
+  };
+  pi.on("session_start", async (event, ctx) => {
     guard.sessionStart(event.reason, ctx.cwd);
+    try {
+      release();
+      for (const [name, path] of [
+        ["pi-subagents", subagents],
+        ["pi-permission-system", permission],
+      ]) {
+        if (!existsSync(path)) {
+          throw new Error(
+            `the ${name} package is not installed: ${path} is missing`,
+          );
+        }
+      }
+      const api = await importModule(subagents);
+      if (typeof api.registerRequiredChildExtensions !== "function") {
+        throw new Error(
+          `${subagents} does not export registerRequiredChildExtensions`,
+        );
+      }
+      registration = api.registerRequiredChildExtensions({
+        sessionId: ctx.sessionManager.getSessionId(),
+        extensions: [
+          { id: "b-agentic-guard", path: entryPath },
+          { id: "pi-permission-system", path: permission },
+        ],
+        requireForAllRunners: true,
+      });
+      guard.setChildGateError("");
+    } catch (error) {
+      guard.setChildGateError(message(error));
+    }
   });
+  pi.on("session_shutdown", release);
   return guard;
 }

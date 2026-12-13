@@ -99,9 +99,8 @@ expected="$work/expected.txt"
   jq -r --argjson optional "$optional" '.skills[].name | select(. as $name | $optional | index($name) | not) | "skills/\(.)/SKILL.md", "prompts/\(.).md"' "$root/skills/registry.yaml"
   (cd "$work/rendered/pi" && find agents -type f)
   printf '%s\n' AGENTS.md settings.json mcp.json extensions/pi-permission-system/config.json \
-    extensions/pi-permission-classifier/config.json themes/dracula.json \
+    extensions/pi-permission-classifier/config.json extensions/subagent/config.json themes/dracula.json \
     extensions/b-agentic/index.ts extensions/b-agentic/guard.mjs \
-    extensions/b-subagent/core.mjs extensions/b-subagent/index.ts extensions/b-subagent/config.json \
     b-agentic/install.json b-agentic/bin/b-run b-agentic/bin/b-snapshot b-agentic/bin/b-state \
     b-agentic/hooks/b-path-guard.mjs b-agentic/hooks/b-verify-gate.mjs b-agentic/hooks/b-spec-context.mjs \
     b-agentic/hooks/b-run-context.mjs b-agentic/hooks/b-alexandria-guard.mjs b-agentic/hooks/b-codegraph-session.mjs \
@@ -150,18 +149,14 @@ expect_ok "second install"
 [ "$before" = "$(tree "$home")" ] || fail "a second install changed files"
 ! grep -q 'written' <<<"$out" || fail "a second install must write nothing: $out"
 grep -Fq 'unchanged' <<<"$out" || fail "a second install must report unchanged files: $out"
-[ "$(jq -c '.packages' "$agent/settings.json")" = '["npm:pi-permission-classifier","npm:@gotgenes/pi-permission-system","npm:@juicesharp/rpiv-ask-user-question"]' ] \
+[ "$(jq -c '.packages' "$agent/settings.json")" = '["npm:pi-permission-classifier","npm:@gotgenes/pi-permission-system","npm:pi-subagents","npm:@juicesharp/rpiv-ask-user-question"]' ] \
   || fail "the packages must be the unpinned names with the classifier first: $(jq -c .packages "$agent/settings.json")"
 [ "$(jq -c '.defaultTools' "$agent/settings.json")" = '["+grep","+find","+ls"]' ] || fail "defaultTools must add the search tools"
 [ "$(jq -r '.theme' "$agent/settings.json")" = dracula ] || fail "fresh install must set theme dracula: $(jq -c . "$agent/settings.json")"
 cmp -s "$root/pi/themes/dracula.json" "$agent/themes/dracula.json" || fail "installed themes/dracula.json must match pi/themes/dracula.json byte for byte"
-[ ! -e "$agent/extensions/subagent" ] || fail "a fresh install must not create the retired pi-subagents config"
-for name in core.mjs index.ts; do
-  cmp -s "$root/pi/extensions/b-subagent/$name" "$agent/extensions/b-subagent/$name" || fail "b-subagent/$name must be installed byte for byte"
-done
-[ "$(jq -c '.' "$agent/extensions/b-subagent/config.json")" = '{"maxConcurrent":4,"providers":{"antigravity":"pi-antigravity/src/index.ts"}}' ] \
-  || fail "fresh install must write the b-subagent config: $(cat "$agent/extensions/b-subagent/config.json")"
-jq -e '.permission.skill == "allow" and .permission["b-subagent"] == "allow" and (.permission | has("subagent") | not) and (.permission | has("subagent_launch") | not) and (.permission | has("codemode")) and .permission.bash["git reset --hard"] == "deny" and .permission.bash["sudo"] == "deny" and .permission.path["*.env"] == "deny" and (has("yoloMode") | not)' \
+[ "$(jq -c '.' "$agent/extensions/subagent/config.json")" = '{"inlineToolDisplay":"summary","asyncWidget":false,"fleetView":false}' ] \
+  || fail "fresh install must write the subagent config: $(cat "$agent/extensions/subagent/config.json")"
+jq -e '.permission.skill == "allow" and .permission.subagent == "allow" and .permission.subagent_launch == "allow" and .permission.subagents_enable == "allow" and (.permission | has("codemode")) and .permission.bash["git reset --hard"] == "deny" and .permission.bash["sudo"] == "deny" and .permission.path["*.env"] == "deny" and (has("yoloMode") | not)' \
   "$agent/extensions/pi-permission-system/config.json" >/dev/null || fail "the permission config lacks a required rule or still sets yoloMode"
 jq -e '[.permission[]? | select(.[0] == "@top")] | length == 0' "$agent/b-agentic/install.json" >/dev/null \
   || fail "a fresh install must not record an @top permission entry"
@@ -234,7 +229,7 @@ seeded_before=$(canonical_tree "$home")
 run "$home" -y
 expect_ok "install over user files"
 [ "$(jq -c '.packages' "$agent/settings.json")" = '["npm:pi-subagents@0.88.0","npm:pi-permission-classifier","npm:@gotgenes/pi-permission-system","npm:pi-antigravity","npm:@juicesharp/rpiv-ask-user-question"]' ] \
-  || fail "user packages (their own pi-subagents included) must stay, with the classifier right before the permission system: $(jq -c .packages "$agent/settings.json")"
+  || fail "user packages must stay, with the classifier right before the permission system and subagents not duplicated: $(jq -c .packages "$agent/settings.json")"
 [ "$(jq -r '.theme' "$agent/settings.json")" = dark ] || fail "a user setting was dropped"
 [ "$(jq -c '.defaultTools' "$agent/settings.json")" = '["read","bash"]' ] || fail "a user's plain defaultTools list must be kept"
 grep -Fq 'kept your defaultTools' <<<"$err" || fail "a kept plain defaultTools list must warn: $err"
@@ -303,65 +298,46 @@ run "$home" -y --uninstall
 expect_ok "uninstall after the bytecode case"
 [ ! -e "$home/.pi/agent/b-agentic/bin" ] || fail "uninstall left the helper folder"
 
-# --- theme ownership, and retiring what an earlier pi-subagents install owned (ADR-058) ------------
+# --- theme & subagent config ownership, warnings, --force, uninstall, and invalid JSON refusal ---------
+# AC-3: user-changed theme survives uninstall; AC-5: user-changed owned subagent key survives uninstall.
 home=$(fresh_home ownededit)
 agent="$home/.pi/agent"
 run "$home" -y
-expect_ok "install before editing the theme"
+expect_ok "install before editing theme and subagent key"
 jq '.theme = "light"' "$agent/settings.json" >"$work/s.json" && mv "$work/s.json" "$agent/settings.json"
+jq '.asyncWidget = true' "$agent/extensions/subagent/config.json" >"$work/sub.json" && mv "$work/sub.json" "$agent/extensions/subagent/config.json"
 run "$home" -y --uninstall
-expect_ok "uninstall after editing the owned theme"
+expect_ok "uninstall after editing owned theme and subagent key"
 [ "$(jq -r '.theme' "$agent/settings.json")" = light ] || fail "uninstall must keep user-edited theme: $(cat "$agent/settings.json")"
-[ ! -e "$agent/extensions/b-subagent/index.ts" ] && [ ! -e "$agent/extensions/b-subagent/core.mjs" ] \
-  && [ ! -e "$agent/extensions/b-subagent/config.json" ] || fail "uninstall left the b-subagent extension"
+[ "$(jq -c '.' "$agent/extensions/subagent/config.json")" = '{"asyncWidget":true}' ] \
+  || fail "uninstall must keep user-edited subagent key and drop unchanged owned keys: $(cat "$agent/extensions/subagent/config.json")"
 
-# previous_install HOME CREATED: rewrite a fresh install into one that had added pi-subagents and its config keys.
-previous_install() {
-  local agent="$1/.pi/agent" state
-  state="$agent/b-agentic/install.json"
-  jq '.packages += ["npm:pi-subagents"]' "$agent/settings.json" >"$work/s.json" && mv "$work/s.json" "$agent/settings.json"
-  jq --argjson created "$2" '.settings.packages += ["npm:pi-subagents"]
-    | .subagent = {"inlineToolDisplay":"summary","asyncWidget":false,"fleetView":false}
-    | .created.subagent = $created' "$state" >"$work/m.json" && mv "$work/m.json" "$state"
-  mkdir -p "$agent/extensions/subagent"
-}
-
-# A config b-agentic created goes with its keys, and the package entry it added goes too.
-home=$(fresh_home retired)
-agent="$home/.pi/agent"
-run "$home" -y
-expect_ok "install before simulating a pi-subagents install"
-previous_install "$home" true
-printf '%s\n' '{"inlineToolDisplay":"summary","asyncWidget":false,"fleetView":false}' >"$agent/extensions/subagent/config.json"
-run "$home" -y
-expect_ok "upgrade over a pi-subagents install"
-! jq -e '.packages | index("npm:pi-subagents")' "$agent/settings.json" >/dev/null || fail "the added pi-subagents entry must go: $(jq -c .packages "$agent/settings.json")"
-[ ! -e "$agent/extensions/subagent/config.json" ] || fail "the config b-agentic created must be removed"
-before=$(tree "$home")
-run "$home" -y
-expect_ok "second upgrade"
-[ "$before" = "$(tree "$home")" ] || fail "an install after the migration changed files"
-
-# The user's own key and edited value stay.
-home=$(fresh_home retiredkept)
-agent="$home/.pi/agent"
-run "$home" -y
-expect_ok "install before simulating an edited pi-subagents config"
-previous_install "$home" false
-printf '%s\n' '{"inlineToolDisplay":"summary","asyncWidget":true,"fleetView":false,"mine":1}' >"$agent/extensions/subagent/config.json"
-run "$home" -y
-expect_ok "upgrade over an edited pi-subagents config"
-[ "$(jq -c '.' "$agent/extensions/subagent/config.json")" = '{"asyncWidget":true,"mine":1}' ] \
-  || fail "only unchanged owned keys may go: $(cat "$agent/extensions/subagent/config.json")"
-
-# A config b-agentic never wrote is neither read nor changed.
-home=$(fresh_home unowned)
+# AC-4: seeded subagent config with differing value + user key preserves both, warns, and uninstall restores it.
+home=$(fresh_home subagentseeded)
 agent="$home/.pi/agent"
 mkdir -p "$agent/extensions/subagent"
-printf '{invalid\n' >"$agent/extensions/subagent/config.json"
+printf '%s\n' '{"asyncWidget":true,"mine":1}' >"$agent/extensions/subagent/config.json"
 run "$home" -y
-expect_ok "install beside an unowned subagent config"
-[ "$(cat "$agent/extensions/subagent/config.json")" = '{invalid' ] || fail "an unowned subagent config must stay as it is"
+expect_ok "install over seeded subagent config"
+grep -Fq "kept your subagent setting 'asyncWidget'" <<<"$err" || fail "differing subagent key must warn: $err"
+[ "$(jq -c '{asyncWidget,mine,inlineToolDisplay,fleetView}' "$agent/extensions/subagent/config.json")" = '{"asyncWidget":true,"mine":1,"inlineToolDisplay":"summary","fleetView":false}' ] \
+  || fail "subagent config merge failed: $(cat "$agent/extensions/subagent/config.json")"
+run "$home" -y --uninstall
+expect_ok "uninstall over seeded subagent config"
+[ "$(jq -c '.' "$agent/extensions/subagent/config.json")" = '{"asyncWidget":true,"mine":1}' ] \
+  || fail "uninstall must restore seeded subagent config: $(cat "$agent/extensions/subagent/config.json")"
+
+# Pre-existing identical subagent config is unrecorded and stays on uninstall.
+home=$(fresh_home subagentsame)
+agent="$home/.pi/agent"
+mkdir -p "$agent/extensions/subagent"
+printf '%s\n' '{"inlineToolDisplay":"summary","asyncWidget":false,"fleetView":false}' >"$agent/extensions/subagent/config.json"
+run "$home" -y
+expect_ok "install over identical subagent config"
+run "$home" -y --uninstall
+expect_ok "uninstall over pre-existing identical subagent config"
+[ "$(jq -c '.' "$agent/extensions/subagent/config.json")" = '{"inlineToolDisplay":"summary","asyncWidget":false,"fleetView":false}' ] \
+  || fail "pre-existing identical subagent config must remain unowned and stay on uninstall"
 
 # AC-6: unowned themes/dracula.json is kept with warning, left on uninstall, and replaced only by --force after backup.
 home=$(fresh_home themecustom)
@@ -381,6 +357,18 @@ run "$home" -y --force
 expect_ok "forced install over unowned themes/dracula.json"
 cmp -s "$root/pi/themes/dracula.json" "$agent/themes/dracula.json" || fail "--force must replace unowned theme file"
 find "$agent/b-agentic/backups" -type f -name '*themes__dracula.json' | grep -q . || fail "--force must back up unowned theme file"
+
+# AC-7: invalid JSON or non-object extensions/subagent/config.json is refused before any writes.
+for bad_subagent in '{invalid' '[]'; do
+  home=$(fresh_home "badsub_${#bad_subagent}")
+  agent="$home/.pi/agent"
+  mkdir -p "$agent/extensions/subagent"
+  printf '%s\n' "$bad_subagent" >"$agent/extensions/subagent/config.json"
+  before=$(tree "$home")
+  run "$home" -y
+  expect_refused "bad subagent config $bad_subagent"
+  [ "$before" = "$(tree "$home")" ] || fail "refused install for bad subagent config wrote files"
+done
 
 # --- the classifier config belongs to the user once /permission-model has rewritten it --------------------
 home=$(fresh_home classifier)
@@ -597,7 +585,7 @@ rc=0
 out=$(env -u PI_CODING_AGENT_DIR HOME="$home" FAKE_PI_TOUCH="$agent/settings.json" PATH="$shims:$PATH" bash "$root/install.sh" --runtime=pi -y 2>"$work/stderr") || rc=$?
 err=$(cat "$work/stderr")
 expect_ok "install while settings.json is saved during the version probe"
-[ "$(jq -r '.edited_during_probe' "$agent/settings.json")" = true ] && [ "$(jq '.packages | length' "$agent/settings.json")" -eq 3 ] || fail "a settings.json saved during the version probe was overwritten: $(cat "$agent/settings.json")"
+[ "$(jq -r '.edited_during_probe' "$agent/settings.json")" = true ] && [ "$(jq '.packages | length' "$agent/settings.json")" -eq 4 ] || fail "a settings.json saved during the version probe was overwritten: $(cat "$agent/settings.json")"
 
 # --- a reversed classifier and permission system order is repaired ----------------------------------------------
 home=$(fresh_home reversed)
