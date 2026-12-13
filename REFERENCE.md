@@ -744,6 +744,7 @@ policy and routing checks, the hook probe
 (`tests/statusline/statusline-probe.sh`; the hook and status line probes also run under `bun` when it is installed), and the runtime instruction parity check
 (`tooling/validate/runtime_parity.py`).
 The Pi guard cases (`tests/pi/guard-cases.mjs`) run in the same pass, and `tests/pi/guard-probe.sh` drives real Pi when it is installed (it prints a skip line otherwise).
+The OpenCode guard cases (`tests/opencode/guard-cases.mjs`) run there too, and `tests/opencode/plugin-probe.sh` drives real OpenCode against a local scripted model when it is installed (it prints a skip line otherwise).
 `--release` (CI) adds the sandbox installer probes (`tests/install/claude-install-probe.sh` and `tests/install/pi-install-probe.sh`) and the RTK readiness check.
 `tests/pi/spike.sh` is the manual check after a Pi or package upgrade and never runs in CI.
 None needs Claude Code, credentials, or a network.
