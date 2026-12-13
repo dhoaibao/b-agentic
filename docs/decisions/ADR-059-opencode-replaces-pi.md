@@ -78,6 +78,13 @@ missing-classifier warning and the version floor. The other items follow from AD
 - OpenCode has no built-in Antigravity provider, so those models are dropped. Agents use built-in `openai` or `zai`
   models.
 - The floor is OpenCode 2.5.1, unpinned. A manual spike after each upgrade gates the parity claim.
+- The installer merges permission rules to Claude Code's precedence (user decision, 2026-12-14). OpenCode applies the
+  last matching rule, so each sync writes: the user's catch-all allow or ask, the managed catch-all ask, then every
+  allow, ask, and deny, managed before the user's. A user allow never beats a managed ask, and a user deny stays one.
+- `--runtime=all` keeps installing Claude Code and Pi until OpenCode passes acceptance (user decision, 2026-12-14).
+- A project configuration that removes the plugin is an accepted limit. The installer writes nothing outside
+  `~/.config/opencode`; it prints how the user may lock the plugin in `/etc/opencode/opencode.json` (user decision,
+  2026-12-14).
 - Pi is removed last, after OpenCode passes acceptance: `pi/`, its installer, guard and tests are deleted, and
   `--runtime=pi` is refused with a message naming the last commit that has Pi, also recorded here when Pi is removed. A
   `~/.pi/agent` install is not touched; uninstall it from that commit, or by hand using `~/.pi/agent/b-agentic/install.json`.
@@ -121,9 +128,9 @@ skips for OpenCode.
   upgrade, with the other live probes.
 - OpenCode's own worktree removal tool is checked as `edit`. The plugin raises it to an ask; whether a saved "Always
   allow" for `edit` outranks that ask is not tried.
-- A project configuration can remove the plugin (observed), leaving `permissions` and `policies`. The user accepted this
-  as a known limit: the missing-classifier warning will show it, and a way to lock the plugin is to be looked for before
-  the installer ships.
+- A project configuration can remove the plugin (observed), leaving `permissions` and `policies`: an accepted limit
+  that the missing-classifier warning shows. From OpenCode's source, not tried: a `plugins` entry in the managed
+  `/etc/opencode/opencode.json` re-enables it. A name there that matches no loaded plugin may be installed as a package.
 - OpenCode runs without a plugin that fails to load. The plugin does not see file writes by Bun globals in full Code
   Mode, and a plugin that rewrites input after it is caught only where `evaluate` names the target (`read` and `edit`).
 - The verify reminder waits while any background work is listed, a long-running background shell included.
@@ -135,14 +142,20 @@ skips for OpenCode.
 - The plugin lists a `grep` tree synchronously inside the OpenCode server, which a very large tree would stall.
 - Skills under `~/.agents` and `~/.claude` with other ids, and skills retired from the registry, still load. Stopping them
   takes environment variables, which the installer does not set.
-- From the documentation or source, not tried: the parameters of the `subagent` tool, the MCP server entries the
-  installer will write, and whether the TUI runs a command file.
+- From the documentation or source, not tried: the parameters of the `subagent` tool and whether the TUI runs a command
+  file.
+- OpenCode 2.5.1 loads the installed MCP entries, also when a local server's command is missing. Whether each server
+  starts, `{env:NAME}` reaches it, and an unset variable (an empty string) is harmless is not tried.
 - `b-run worker-profile` reads agent files only: not an agent entry in a configuration file, nor a relocated
   configuration folder.
 - Whether the main session keeps its id across compaction and `--continue`, and the id a child session sees.
-- The installer must put the OpenCode helper folder on `PATH` ahead of Claude Code's, or a session started from a Claude
-  Code shell runs the Claude Code wrappers.
-- Run stats are not kept for OpenCode runs; they are skipped by name, and can be recorded once a store exists.
+- The plugin puts the OpenCode helper folder first on the shell tool's `PATH`. A shell startup file that prepends
+  another helper folder again would win; this is not checked.
+- The installer does not yet rewrite a `~/.config/opencode/opencode.json` that holds comments or trailing commas, or
+  merge beside an `opencode.jsonc` there: it stops before writing. It records no kit version and offers no vendor installer.
+- A failed `git ls-files` sends the command to the judges, not to the user.
+- The likely-secret rule for `git` also misses a file that only another branch, `--all`, or a stash holds.
+- `diff.submodule=diff` prints a submodule's files, which the rule does not list.
 - The LLM judge with a ChatGPT subscription login, which was not tested.
 - Whether the plugin can detect a non-interactive run and deny instead of asking.
 - Not tested: a long-running background service loading the plugin, the TUI, and real Jev or LLM calls made from inside

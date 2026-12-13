@@ -15,7 +15,14 @@
 import { spawnSync } from "node:child_process";
 import { lstatSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import {
+  delimiter,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+} from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createAutoMode } from "./plugin-auto-mode.mjs";
 
@@ -651,6 +658,14 @@ export async function createGuard({
     },
 
     shellCreated(event) {
+      // The installed helpers win over another runtime's folder that the server inherited on PATH.
+      if (event?.env && typeof event.env === "object") {
+        const bin = join(configDir, "b-agentic", "bin");
+        const rest = String(event.env.PATH || process.env.PATH || "")
+          .split(delimiter)
+          .filter((entry) => entry !== "" && resolve(entry) !== resolve(bin));
+        event.env.PATH = [bin, ...rest].join(delimiter);
+      }
       if (hooks?.shellContext.isSafeDisplay(event?.shell)) {
         shellLine = `b-agentic shell context: OpenCode shell tool shell: ${event.shell}.`;
       }

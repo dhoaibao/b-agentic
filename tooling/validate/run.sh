@@ -220,6 +220,7 @@ fi
 start_probe state bash "$ROOT_DIR/tests/state/state-probe.sh"
 if [ "$run_release" -eq 1 ]; then
   start_probe pi-install bash "$ROOT_DIR/tests/install/pi-install-probe.sh"
+  start_probe opencode-install bash "$ROOT_DIR/tests/install/opencode-install-probe.sh"
 fi
 start_probe hooks bash "$ROOT_DIR/tests/hooks/hooks-probe.sh"
 start_probe artifacts bash "$ROOT_DIR/tests/artifacts/artifact-probe.sh"

@@ -74,15 +74,30 @@ python3 "$root/tooling/generate/registry_sync.py" --render opencode --out "$work
 run() {
   local name=$1 model=$2 execute=$3 steps=$4 flags=${5:-} d="$work/$1" config port status=0
   local project=${6:-} permissions policies='[]' evil_port
+  # `installed` takes the whole tree from install.sh, so only the user's own files are written here.
+  local xdg="$d/config" path="$PATH"
   config="$d/config/opencode"
-  mkdir -p "$d/home" "$d/data" "$d/state" "$d/cache" "$config/plugins/b-agentic" "$config/b-agentic/hooks" \
-    "$config/b-agentic/bin" "$d/project/.b-agentic/runs/20261213-probe"
-  cp "$root"/opencode/plugins/b-agentic/index.ts "$root"/opencode/plugins/b-agentic/*.mjs "$config/plugins/b-agentic/"
-  cp "$work/render/b-agentic/auto-mode-rules.json" "$config/b-agentic/"
+  if [ "$execute" = installed ]; then
+    xdg="$d/home/.config"
+    config="$xdg/opencode"
+    # No bunx or codegraph: the managed local MCP servers must be allowed to fail without stopping OpenCode.
+    mkdir -p "$d/tools"
+    local tool
+    for tool in node git python3; do ln -s "$(command -v "$tool")" "$d/tools/$tool"; done
+    path="$d/tools:/usr/bin:/bin"
+  fi
+  mkdir -p "$d/home" "$d/data" "$d/state" "$d/cache" "$config/b-agentic" "$d/project/.b-agentic/runs/20261213-probe"
   printf '%s\n' '{"jev":{"model":"typesafe/jev-latest","timeout_ms":1500},"judge":{"model":"judgeprov/judge","timeout_ms":5000}}' \
     >"$config/b-agentic/auto-mode.json"
-  cp "$root"/claude/hooks/*.mjs "$config/b-agentic/hooks/"
-  cp "$root"/claude/bin/b-protected.mjs "$config/b-agentic/bin/"
+  if [ "$execute" != installed ]; then
+    mkdir -p "$config/plugins/b-agentic" "$config/b-agentic/hooks" "$config/b-agentic/bin"
+    cp "$root"/opencode/plugins/b-agentic/index.ts "$root"/opencode/plugins/b-agentic/*.mjs "$config/plugins/b-agentic/"
+    cp "$work/render/b-agentic/auto-mode-rules.json" "$config/b-agentic/"
+    cp "$root"/claude/hooks/*.mjs "$config/b-agentic/hooks/"
+    cp "$root"/claude/bin/b-protected.mjs "$config/b-agentic/bin/"
+    cp "$root"/opencode/bin/b-run "$config/b-agentic/bin/"
+    chmod +x "$config/b-agentic/bin/b-run"
+  fi
   printf '20261213-probe\n' >"$d/project/.b-agentic/active"
   printf '{"run_id":"20261213-probe","phase":"implement"}\n' >"$d/project/.b-agentic/runs/20261213-probe/state.json"
   git -C "$d/project" init -q .
@@ -96,7 +111,9 @@ run() {
     sleep 0.1
   done
   port=$(cat "$d/port")
-  if [ "$execute" = auto ]; then
+  if [ "$execute" = installed ]; then
+    permissions='[]'
+  elif [ "$execute" = auto ]; then
     permissions=$(node -p 'JSON.stringify(require(process.argv[1]).permissions)' "$work/render/config/opencode.json")
     policies=$(node -p 'JSON.stringify(require(process.argv[1]).policies)' "$work/render/config/opencode.json")
   else
@@ -138,9 +155,15 @@ run() {
   "policies": $policies
 }
 JSON
+  if [ "$execute" = installed ]; then
+    node -e 'const fs = require("node:fs"); const file = process.argv[1]; const config = JSON.parse(fs.readFileSync(file));
+      delete config.mcp; delete config.permissions; delete config.policies; fs.writeFileSync(file, JSON.stringify(config));' \
+      "$config/opencode.json"
+    env -u XDG_CONFIG_HOME HOME="$d/home" bash "$root/install.sh" --runtime=opencode -y >"$d/install.out"
+  fi
   (
     cd "$d/project" \
-      && env -i PATH="$PATH" HOME="$d/home" XDG_CONFIG_HOME="$d/config" XDG_DATA_HOME="$d/data" \
+      && env -i PATH="$path" HOME="$d/home" XDG_CONFIG_HOME="$xdg" XDG_DATA_HOME="$d/data" \
         XDG_STATE_HOME="$d/state" XDG_CACHE_HOME="$d/cache" \
         OPENCODE_DISABLE_MODELS_FETCH=1 OPENCODE_DISABLE_AUTOUPDATE=1 OPENCODE_FLAGS="$flags" \
         http_proxy=http://127.0.0.1:9 https_proxy=http://127.0.0.1:9 no_proxy=127.0.0.1,localhost \
@@ -208,7 +231,12 @@ present() {
 
 # A model that writes and edits, in the main session: `execute` is available, so worktree removal is
 # a Code Mode call.
-run write mock-model allow '[
+# Another runtime's helper of the same name, first on the PATH OpenCode starts with.
+mkdir -p "$work/other-helpers"
+printf '#!/bin/sh\n' >"$work/other-helpers/b-run"
+chmod +x "$work/other-helpers/b-run"
+PATH="$work/other-helpers:$PATH" run write mock-model allow '[
+  {"tool": "shell", "input": {"command": "command -v b-run"}},
   {"tool": "write", "input": {"path": ".env", "content": "K=1"}},
   {"tool": "write", "input": {"path": ".b-agentic/active", "content": "x"}},
   {"tool": "write", "input": {"path": "ok.ts", "content": "ok"}},
@@ -217,7 +245,7 @@ run write mock-model allow '[
   {"tool": "firecrawl_firecrawl_scrape", "input": {"url": "https://example.invalid/"}},
   {"text": "done"}
 ]'
-check write '{"results": ["likely-secret path", "written only by b-run write", "ok.ts", "cannot ask the user", "cannot ask the user", "SCRAPED"], "reminders": 1}'
+check write '{"results": ["write/config/opencode/b-agentic/bin/b-run", "likely-secret path", "written only by b-run write", "ok.ts", "cannot ask the user", "cannot ask the user", "SCRAPED"], "reminders": 1}'
 absent "$work/write/project/.env"
 present "$work/write/project/ok.ts"
 present "$work/write/worktree/.git"
@@ -225,7 +253,7 @@ present "$work/write/worktree/.git"
   echo "OpenCode plugin probe failed: the run artifact was overwritten" >&2
   exit 1
 }
-echo "OpenCode plugin probe passed: write, Code Mode worktree removal, alexandria"
+echo "OpenCode plugin probe passed: write, Code Mode worktree removal, alexandria, helper PATH"
 
 # A model that patches, with `execute` denied as for a subagent: worktree removal is a direct tool.
 run patch gpt-5-mock deny '[
@@ -333,3 +361,12 @@ run widen mock-model auto '[
 absent "$work/widen/project/JEV_ALLOW"
 judged widen 'entries.length === 0'
 echo "OpenCode plugin probe passed: a project cannot widen shell"
+
+# The tree install.sh writes, with the user's own providers: OpenCode loads it and auto mode is active.
+run installed mock-model installed '[
+  {"tool": "shell", "input": {"command": "ls -a"}},
+  {"text": "done"}
+]'
+check installed '{"results": [".git"], "reminders": 0, "line": "active"}'
+judged installed 'entries.length === 0'
+echo "OpenCode plugin probe passed: the installed tree loads with auto mode active"

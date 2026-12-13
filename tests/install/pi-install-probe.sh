@@ -535,10 +535,10 @@ expect_refused "--statusline-only with --runtime=pi"
 run "$home" -y --uninstall --with=drawio
 expect_refused "--with together with --uninstall"
 rc=0
-out=$(env HOME="$home" bash "$root/install.sh" --runtime=opencode 2>"$work/stderr") || rc=$?
+out=$(env HOME="$home" bash "$root/install.sh" --runtime=nonsense 2>"$work/stderr") || rc=$?
 err=$(cat "$work/stderr")
-expect_refused "--runtime=opencode"
-grep -Fq 'ADR-020' <<<"$err" || fail "the refusal must point to ADR-020: $err"
+expect_refused "--runtime=nonsense"
+grep -Fq 'only claude, pi, opencode, and all' <<<"$err" || fail "the refusal must name the supported runtimes: $err"
 [ -z "$(find "$home" -mindepth 1 -not -path "$home/.pi" -not -path "$home/.pi/agent")" ] || fail "a refused run left files: $(find "$home" -mindepth 1 | head)"
 
 # --- optional components follow --with and --without --------------------------------------------------------

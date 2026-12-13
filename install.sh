@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# install.sh - bootstrap, refresh, or remove the b-agentic setup for Claude Code, Pi, or all runtimes.
+# install.sh - bootstrap, refresh, or remove the b-agentic setup for Claude Code, Pi, OpenCode, or all runtimes.
 #
 # Usage:
 #   ./install.sh [--dry-run] [--force] [-y]               install or sync from this checkout
@@ -16,6 +16,9 @@
 #                                                         under ~/.pi/agent (ADR-030); npm packages stay Pi-managed
 #   ./install.sh --runtime=all [--dry-run] [--force] [-y] install, sync, or (--uninstall) remove both Claude Code
 #                                                         and Pi from a local checkout (preflights both first)
+#   ./install.sh --runtime=opencode [--dry-run] [--force] [-y]
+#                                                         install, sync, or (--uninstall) remove the OpenCode
+#                                                         runtime under ~/.config/opencode (ADR-059, proposed)
 #   curl -fsSL https://raw.githubusercontent.com/dhoaibao/b-agentic/main/install.sh | bash
 #
 # From a checkout the script installs that checkout. When piped, it clones the
@@ -25,7 +28,7 @@
 # --dry-run changes nothing, including the clone and the fetch. Unless you accept an interactive [y/N] prompt after
 # sync (skipped under -y, --dry-run, --uninstall, --statusline-only, non-terminal stdout, or no /dev/tty), the script
 # runs no vendor installers. A Claude Code sync touches only ~/.claude and ~/.claude.json, and never anything under
-# ~/.pi or ~/.config/opencode (the OpenCode runtime was removed; see docs/decisions/ADR-020-claude-code-only-again.md).
+# ~/.pi or ~/.config/opencode (only --runtime=opencode writes there; see docs/decisions/ADR-059-opencode-replaces-pi.md).
 # Post-sync Claude [y/N] prompts offer `curl -fsSL https://claude.ai/install.sh | bash`,
 # `curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh`,
 # `rtk init -g --hook-only --auto-patch`,
@@ -44,6 +47,8 @@
 # --runtime=pi flag restrictions (local checkout only; no --statusline-only, --update, --ref, or piped clone), and on
 # an interactive terminal offers each missing vendor tool once (`claude`, `pi`, `rtk`, `codegraph`, `herdr-app`, plus
 # the RTK hooks for Claude Code and Pi, each only when missing, and the every-run `herdr-mods` prompt).
+# An OpenCode sync (--runtime=opencode) follows the --runtime=pi flag restrictions, writes only ~/.config/opencode,
+# and never runs opencode, npm, or a vendor installer; --runtime=all does not include it yet.
 # Optional components are never installed without a choice: a terminal shows a checkbox list (nothing
 # checked on a fresh install; installed ones are pre-checked), while -y, --dry-run, or no terminal keeps
 # the recorded choice and otherwise installs none. --with/--without are additive and repeatable.
@@ -100,7 +105,8 @@ while [ "$#" -gt 0 ]; do
     --runtime=claude) RUNTIME=claude ;;
     --runtime=pi) RUNTIME=pi ;;
     --runtime=all) RUNTIME=all ;;
-    --runtime=*) die "unsupported $1: only claude, pi, and all are supported (see docs/decisions/ADR-020-claude-code-only-again.md and docs/decisions/ADR-030-pi-runtime-rendered-at-install.md)" ;;
+    --runtime=opencode) RUNTIME=opencode ;;
+    --runtime=*) die "unsupported $1: only claude, pi, opencode, and all are supported (see docs/decisions/ADR-020-claude-code-only-again.md, docs/decisions/ADR-030-pi-runtime-rendered-at-install.md, and docs/decisions/ADR-059-opencode-replaces-pi.md)" ;;
     --statusline-only)
       STATUSLINE=1
       PASSTHROUGH+=("$1")
@@ -118,7 +124,7 @@ while [ "$#" -gt 0 ]; do
   shift
 done
 
-if [ "$RUNTIME" = pi ] || [ "$RUNTIME" = all ]; then
+if [ "$RUNTIME" != claude ]; then
   [ "$STATUSLINE" -eq 0 ] || die "--statusline-only is a Claude Code option and cannot be combined with --runtime=$RUNTIME"
   { [ "$UPDATE" -eq 0 ] && [ -z "$REF" ]; } || die "--update and --ref fetch over the network; --runtime=$RUNTIME installs only from a local checkout, so update the checkout yourself first"
 fi
@@ -139,7 +145,7 @@ esac
 command -v python3 >/dev/null 2>&1 || die 'python3 is required'
 
 # refuse_protected_dir <dir>: the clone/update destination must not be the home
-# directory or sit under ~/.pi or ~/.config/opencode (the opt-in Pi runtime's tree and a removed runtime's, neither of which a source checkout may live in), resolving symlinks first.
+# directory or sit under ~/.pi or ~/.config/opencode (the Pi and OpenCode runtimes' trees, neither of which a source checkout may live in), resolving symlinks first.
 refuse_protected_dir() {
   python3 - "$1" <<'PY' || die "refusing to use $1 as the source directory (home directory, or under ~/.pi or ~/.config/opencode)"
 import os
@@ -188,7 +194,7 @@ fi
 if [ -n "$SELF_DIR" ] && [ -f "$SELF_DIR/skills/registry.yaml" ] && [ -d "$SELF_DIR/claude" ]; then
   SOURCE_DIR="$SELF_DIR"
 else
-  if [ "$RUNTIME" = pi ] || [ "$RUNTIME" = all ]; then
+  if [ "$RUNTIME" != claude ]; then
     die "--runtime=$RUNTIME installs only from a local checkout and never clones; run ./install.sh from a b-agentic checkout"
   fi
   SOURCE_DIR="$CLONE_DIR"
@@ -265,6 +271,7 @@ fi
 export B_AGENTIC_NOTES="$NOTES"
 case "$RUNTIME" in
   pi) INSTALLER="$SOURCE_DIR/tooling/install/pi_install.py" ;;
+  opencode) INSTALLER="$SOURCE_DIR/tooling/install/opencode_install.py" ;;
   all) INSTALLER="$SOURCE_DIR/tooling/install/all_install.py" ;;
   *) INSTALLER="$SOURCE_DIR/tooling/install/claude_install.py" ;;
 esac

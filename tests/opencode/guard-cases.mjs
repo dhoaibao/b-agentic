@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   ALEXANDRIA_TOOL,
@@ -539,6 +539,24 @@ test("context goes to the session the user talks to; a subagent gets the shell l
   assert.match(await lines("root"), /docs\/specs\/demo\.md/);
   assert.equal(scheduled.length, 2);
   assert.doesNotMatch(await lines("child", "compaction"), /run |spec/);
+});
+
+test("the shell tool gets the OpenCode helpers first on PATH", async () => {
+  const configDir = join(work, "helpers-config");
+  const guard = await build({ configDir });
+  const bin = join(configDir, "b-agentic", "bin");
+  const path = (...entries) => entries.join(delimiter);
+  const event = {
+    shell: "/usr/bin/bash",
+    env: { PATH: path("/a", bin, "/b") },
+  };
+  guard.shellCreated(event);
+  assert.equal(event.env.PATH, path(bin, "/a", "/b"));
+
+  const bare = { shell: "/usr/bin/bash", env: {} };
+  guard.shellCreated(bare);
+  assert.equal(bare.env.PATH.split(delimiter)[0], bin);
+  assert.ok(bare.env.PATH.split(delimiter).length > 1);
 });
 
 test("context errors inject nothing and do not throw", async () => {

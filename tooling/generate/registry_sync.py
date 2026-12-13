@@ -2429,12 +2429,34 @@ def opencode_secret_resources() -> list[str]:
     return [form for name in names for form in (name, f"*/{name}")]
 
 
+def opencode_variables(values: dict[str, str]) -> dict[str, str]:
+    """Claude Code's `${NAME}` references in OpenCode's `{env:NAME}` form; OpenCode does not expand `$NAME`."""
+    return {key: re.sub(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", r"{env:\1}", value) for key, value in values.items()}
+
+
+def opencode_mcp_servers() -> dict[str, dict[str, Any]]:
+    """The managed MCP servers in OpenCode's shape. `codemode: false` lets the plugin read a call's arguments."""
+    base = json.loads((ROOT / "claude" / "configs" / "mcp.base.json").read_text())["mcpServers"]
+    servers: dict[str, dict[str, Any]] = {}
+    for name, entry in base.items():
+        if entry["type"] == "stdio":
+            server: dict[str, Any] = {"type": "local", "command": [entry["command"], *entry.get("args", [])]}
+            if "env" in entry:
+                server["environment"] = opencode_variables(entry["env"])
+        else:
+            server = {"type": "remote", "url": entry["url"]}
+            if "headers" in entry:
+                server["headers"] = opencode_variables(entry["headers"])
+        servers[name] = {**server, "codemode": False}
+    return servers
+
+
 def render_opencode_config(policy: dict[str, Any]) -> dict[str, Any]:
-    """The global `permissions` and `policies` the installer merges; a later permission rule wins.
+    """The global `permissions`, `policies` and MCP servers the installer merges; a later permission rule wins.
 
     The leading catch-all asks for every tool nobody named, `shell` and a user's own MCP server included, so the
     plugin's auto mode decides each command and without the plugin the user is asked. Hard denies are policies,
-    which neither a project nor `--auto` can override. MCP servers are not defined here yet.
+    which neither a project nor `--auto` can override.
     """
     ask, deny = shell_pattern_rules()
     denied = set(deny)
@@ -2448,7 +2470,7 @@ def render_opencode_config(policy: dict[str, Any]) -> dict[str, Any]:
     resources = [f"shell:{pattern}" for pattern in deny]
     resources.extend(f"{tool}:{name}" for tool in ("read", "edit", "write") for name in opencode_secret_resources())
     policies = [{"action": "tool.use", "resource": resource, "effect": "deny"} for resource in resources]
-    return {"permissions": permissions, "policies": policies}
+    return {"permissions": permissions, "policies": policies, "mcp": {"servers": opencode_mcp_servers()}}
 
 
 def render_opencode_auto_mode_rules(policy: dict[str, Any]) -> dict[str, list[str]]:
@@ -2554,10 +2576,17 @@ def opencode_config_errors(text: str) -> list[str]:
     label = "opencode output config/opencode.json"
     try:
         config = json.loads(text)
-        permissions, policies = config["permissions"], config["policies"]
+        permissions, policies, servers = config["permissions"], config["policies"], config["mcp"]["servers"]
     except (ValueError, KeyError, TypeError):
-        return [f"{label}: expected permissions and policies"]
+        return [f"{label}: expected permissions, policies and mcp.servers"]
     errors: list[str] = []
+    if sorted(servers) != sorted(opencode_mcp_servers()):
+        errors.append(f"{label}: mcp.servers must list every server of claude/configs/mcp.base.json")
+    for name, server in servers.items():
+        if server.get("codemode") is not False or server.get("type") not in ("local", "remote"):
+            errors.append(f"{label}: MCP server {name} must be local or remote with codemode false")
+        if "${" in json.dumps(server):
+            errors.append(f"{label}: MCP server {name} holds a variable OpenCode does not expand")
     if not permissions or permissions[0] != opencode_rule("*", "ask"):
         errors.append(f"{label}: the first permission rule must ask for every action")
     if any(rule["action"] == "*" and rule["effect"] == "allow" for rule in permissions):
@@ -2675,6 +2704,14 @@ def validate_opencode_regressions(
             {worker: with_rule(worker, opencode_rule("context7_query-docs", "allow"))},
         ),
         ("a forbidden token", {"skills/b-plan/SKILL.md": outputs["skills/b-plan/SKILL.md"] + "mcp__codegraph__x"}),
+        (
+            "an MCP server without codemode false",
+            {
+                "config/opencode.json": json.dumps(
+                    {**config, "mcp": {"servers": {**config["mcp"]["servers"], "context7": {"type": "remote"}}}}
+                )
+            },
+        ),
         (
             "a config without the catch-all ask",
             {"config/opencode.json": json.dumps({**config, "permissions": config["permissions"][1:]})},

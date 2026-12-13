@@ -1,11 +1,21 @@
 # OpenCode runtime
 
 The hand-written parts of the OpenCode runtime, which is proposed to replace Pi
-([ADR-059](../docs/decisions/ADR-059-opencode-replaces-pi.md)). No installer ships it yet.
+([ADR-059](../docs/decisions/ADR-059-opencode-replaces-pi.md)). `./install.sh --runtime=opencode` installs it under
+`~/.config/opencode`; it has not passed a live check yet.
+
+The installer adds its own permission rules, policies, and MCP servers to `opencode.json`, its kernel block to
+`AGENTS.md`, and its files beside them; `--uninstall` removes only what `b-agentic/install.json` records. It regroups
+your permission rules so that deny wins over ask and ask over allow, keeps an MCP server of yours that differs from the
+managed one, and stops before writing on a commented `opencode.json` or an `opencode.jsonc`.
+
+A repository's own configuration can remove the plugin. To lock it, add `b-agentic` to `plugins` in
+`/etc/opencode/opencode.json` yourself, with sudo; if the plugin then fails to load, OpenCode may treat that name as a
+package and install it.
 
 - `bin/` holds the helper wrappers. They set `B_AGENTIC_HELPER_DIR`, so `b-state`, `b-run` and `b-snapshot` take
-  `OPENCODE_SESSION_ID` as the lock owner and never an inherited Claude Code or Pi session id. Run stats are not kept
-  on OpenCode yet.
+  `OPENCODE_SESSION_ID` as the lock owner and never an inherited Claude Code or Pi session id. Run stats go to
+  `~/.config/opencode/b-agentic/run-stats.jsonl`. The plugin puts this folder first on the shell tool's `PATH`.
 - `plugins/b-agentic/` is the guard plugin: likely-secret paths and `.b-agentic` run artifacts on the file tools, an
   ask for worktree removal and for a billed `alexandria` lookup, the verify reminder, and run, spec and shell context.
   It reuses the hook modules of `claude/hooks`, which it loads from `b-agentic/hooks/` beside the `plugins/` folder.
