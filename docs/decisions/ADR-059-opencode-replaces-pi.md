@@ -103,7 +103,6 @@ skips for OpenCode.
 - Whether the main session keeps its id across compaction and `--continue`, and the id a child session sees.
 - The installer must put the OpenCode helper folder on `PATH` ahead of Claude Code's, or a session started from a Claude
   Code shell runs the Claude Code wrappers.
-- `worker-profile` still trims blank lines before a Claude Code or Pi profile. Whether those loaders do is not checked.
 - Run stats are not kept for OpenCode runs; they are skipped by name, and can be recorded once a store exists.
 - The LLM judge with a ChatGPT subscription login, which was not tested.
 - Whether the plugin can detect a non-interactive run and deny instead of asking.
