@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "format": "json-subset-of-yaml",
-  "description": "Canonical activation contract for managed MCP, plugin, and delegated-agent capabilities across equal main-flow runtimes (ADR-032). Each capability carries a tier: shared (complete on both runtimes), adapted (runtime-adapted under a shared contract), or exclusive (one-runtime extra requiring a runtimes proper subset). Status remains local and non-sensitive; it never claims authentication, external verification, or usage.",
+  "description": "Canonical activation contract for managed MCP, plugin, and delegated-agent capabilities across main-flow runtimes (ADR-032). Each capability carries a tier: shared (complete on both runtimes), adapted (runtime-adapted under a shared contract), or exclusive (one-runtime extra requiring a runtimes proper subset). Status remains local and non-sensitive; it never claims authentication, external verification, or usage.",
   "capabilities": [
     {
       "id": "agent.b-agentic-subagents",
