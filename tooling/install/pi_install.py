@@ -64,7 +64,13 @@ STRICTNESS = {"allow": 0, "ask": 1, "deny": 2}
 # Files Pi itself reads and writes in the agent directory: never a config target, even through a link.
 PI_OWNED_FILES = ("auth.json", "models.json", "models-store.json", "keybindings.json")
 # Folders whose files the wrappers, the guard extension, and the hooks execute or read as policy.
-EXECUTED_ROOTS = ("b-agentic/bin/", "b-agentic/hooks/", "b-agentic/references/", "extensions/b-agentic/")
+EXECUTED_ROOTS = (
+    "b-agentic/bin/",
+    "b-agentic/hooks/",
+    "b-agentic/references/",
+    "extensions/b-agentic/",
+    "extensions/b-subagent/",
+)
 # The hook files claude/hooks ships and the owned extension imports (HOOK_FILES in guard.mjs).
 HOOK_FILES = (
     "b-path-guard.mjs",
@@ -85,6 +91,7 @@ PERMISSION_CONFIG = "extensions/pi-permission-system/config.json"
 # the permission config's `authorizerChain` names; the package enables neither itself.
 CLASSIFIER_CONFIG = "extensions/pi-permission-classifier/config.json"
 CLASSIFIER_CONFIG_TEXT = "{}\n"
+# The pi-subagents configuration earlier installs merged into (ADR-058): only its owned keys are still removed.
 SUBAGENT_CONFIG = "extensions/subagent/config.json"
 # Before 20.9.0 the permission system rejects the whole config file for the unknown `authorizerChain` key, and before
 # 0.6.0 the classifier registers only its old link name. The installer cannot tell which version Pi will load for a
@@ -139,7 +146,9 @@ def safe_relative(relative: Any) -> str:
     parts = Path(relative).parts
     if Path(relative).is_absolute() or not parts or ".." in parts or parts[0] not in MANAGED_ROOTS:
         raise InstallError(f"unsafe managed path: {relative!r}")
-    if parts[0] == "extensions" and (len(parts) < 2 or parts[1] not in ("b-agentic", "pi-permission-system")):
+    if parts[0] == "extensions" and (
+        len(parts) < 2 or parts[1] not in ("b-agentic", "b-subagent", "pi-permission-system")
+    ):
         raise InstallError(f"unsafe managed path: {relative!r}")
     return relative
 
@@ -312,7 +321,11 @@ class Installer:
             f"  {self.ui.style('settings', 'green')}: settings.json {verb(settings['text'], 'merged')}",
             f"  {self.ui.style('permission', 'green')}: {PERMISSION_CONFIG} {verb(permission['text'], 'merged')}",
             f"  {self.ui.style('classifier', 'green')}: {CLASSIFIER_CONFIG} {classifier_state}",
-            f"  {self.ui.style('subagent', 'green')}: {SUBAGENT_CONFIG} {verb(subagent['text'], 'merged')}",
+            *(
+                [f"  {self.ui.style('retired', 'green')}: {SUBAGENT_CONFIG} owned entries removed"]
+                if subagent["text"] is not None or subagent["delete"]
+                else []
+            ),
             f"  {self.ui.style('mcp', 'green')}: mcp.json {verb(mcp['text'], 'merged')}",
             f"  {self.ui.style('optional', 'green')}: {optional_components.summary(self.components, self.selection)}",
         ]
@@ -456,7 +469,7 @@ class Installer:
             "config/settings.json",
             "config/permission.json",
             "config/mcp.json",
-            "config/subagent.json",
+            "config/b-subagent.json",
         ):
             if required not in self.rendered:
                 raise InstallError(f"the rendered Pi tree has no {required}")
@@ -492,6 +505,10 @@ class Installer:
         extension = self.source / "pi" / "extensions" / "b-agentic"
         for name in ("index.ts", "guard.mjs"):
             files[f"extensions/b-agentic/{name}"] = (extension / name).read_bytes()
+        child = self.source / "pi" / "extensions" / "b-subagent"
+        for name in ("core.mjs", "index.ts"):
+            files[f"extensions/b-subagent/{name}"] = (child / name).read_bytes()
+        files["extensions/b-subagent/config.json"] = rendered["config/b-subagent.json"].encode()
         guard_text = (extension / "guard.mjs").read_text()
         for name in HOOK_FILES:
             if f'"{name}"' not in guard_text:
@@ -579,6 +596,15 @@ class Installer:
         if not self.dry_run:
             self.backup(plan["target"])
             self.write_bytes(plan["target"], plan["text"].encode())
+        self.say(message)
+
+    def retire_config(self, plan: dict[str, Any], message: str) -> None:
+        if not plan["delete"]:
+            self.write_config(plan, message)
+            return
+        if not self.dry_run:
+            self.backup(plan["target"])
+            self.remove_file(plan["target"])
         self.say(message)
 
     # -- manifest -------------------------------------------------------------
@@ -1190,36 +1216,12 @@ class Installer:
         }
 
     def plan_subagent(self, manifest: dict[str, Any]) -> dict[str, Any]:
-        path = self.agent_dir / SUBAGENT_CONFIG
-        target = self.config_target(path)
-        existed = target.exists()
-        config = read_json(target)
-        desired = self.rendered_config("subagent")
-        recorded: dict[str, Any] = {}
-        for key, value in desired.items():
-            candidates = self.subagent_candidates(manifest, key)
-            if key not in config:
-                config[key] = value
-                recorded[key] = value
-            elif same_json_value(config[key], value):
-                if candidates:
-                    recorded[key] = value
-            elif any(same_json_value(config[key], candidate) for candidate in candidates):
-                config[key] = value
-                recorded[key] = value
-            else:
-                self.warn(f"kept your subagent setting '{key}' in {path} (differs from b-agentic's)")
-        for key in self.subagent_keys(manifest):
-            if key in recorded or key not in config:
-                continue
-            if any(same_json_value(config[key], candidate) for candidate in self.subagent_candidates(manifest, key)):
-                del config[key]
-        text = json_text(config)
+        """Retire the pi-subagents keys an earlier install owns; a user's own values stay."""
+        removal = self.plan_subagent_removal(manifest) or {}
         return {
-            "target": target,
-            "text": text if not existed or target.read_text() != text else None,
-            "recorded": recorded,
-            "created": bool(manifest.get("created", {}).get("subagent", False)) or not existed,
+            "target": removal.get("target"),
+            "text": removal.get("text"),
+            "delete": bool(removal.get("delete")),
         }
 
     # -- operations -----------------------------------------------------------
@@ -1240,6 +1242,7 @@ class Installer:
         for name in sorted(registry.get("workers", {})):
             files.append(f"agents/{name}.md")
         files.extend(("extensions/b-agentic/index.ts", "extensions/b-agentic/guard.mjs"))
+        files.extend(f"extensions/b-subagent/{name}" for name in ("core.mjs", "index.ts", "config.json"))
         files.extend(f"b-agentic/hooks/{name}" for name in HOOK_FILES)
         files.extend(
             f"b-agentic/bin/{path.name}"
@@ -1406,7 +1409,7 @@ class Installer:
             "permission": permission["created"],
             "permission_chain": permission["chain_created"],
             "mcp": mcp["created"],
-            "subagent": subagent["created"],
+            "subagent": False,
         }
         final = {
             "schema": MANIFEST_SCHEMA,
@@ -1419,7 +1422,7 @@ class Installer:
             "permission_chain": permission["chain"],
             "classifier_sha256": classifier["sha256"],
             "mcp": {"servers": mcp["recorded"]},
-            "subagent": subagent["recorded"],
+            "subagent": {},
             "optional_components": dict(self.selection),
         }
         if not self.dry_run:
@@ -1435,7 +1438,12 @@ class Installer:
         old_created = previous.get("created", {}).get("permission_chain", False)
         intent.update(
             {
-                "created": {**created, "permission_chain": bool(created["permission_chain"] or old_created)},
+                "created": {
+                    **created,
+                    "permission_chain": bool(created["permission_chain"] or old_created),
+                    # A run cut short before the retired config is cleared must still know b-agentic created it.
+                    "subagent": bool(previous.get("created", {}).get("subagent", False)),
+                },
                 "optional_components": dict(self.selection),
             }
         )
@@ -1456,11 +1464,6 @@ class Installer:
         pending_servers = {name: list(entries) for name, entries in old_pending.get("mcp_servers", {}).items()}
         for name, entry in mcp["recorded"].items():
             pending_servers[name] = merge_unique(pending_servers.get(name, []), [entry])
-        pending_subagent = {key: list(values) for key, values in old_pending.get("subagent", {}).items()}
-        for key, value in subagent["recorded"].items():
-            values = pending_subagent.setdefault(key, [])
-            if not any(same_json_value(value, existing) for existing in values):
-                values.append(value)
         intent["pending"] = {
             "files": pending_files,
             "kernel": merge_unique(old_pending.get("kernel", []), [kernel["sha256"]] if kernel["sha256"] else []),
@@ -1471,7 +1474,7 @@ class Installer:
                 old_pending.get("settings_theme", []),
                 [settings["record"]["theme"]] if settings["record"].get("theme") else [],
             ),
-            "subagent": pending_subagent,
+            "subagent": old_pending.get("subagent", {}),
         }
         if not self.dry_run and self.has_changes(plan):
             self.write_manifest(intent)
@@ -1488,7 +1491,7 @@ class Installer:
         self.create_classifier(classifier)
         final["classifier_sha256"] = classifier["sha256"]
         self.write_config(mcp, f"MCP servers merged in {self.agent_dir / 'mcp.json'}")
-        self.write_config(subagent, f"subagent config merged in {self.agent_dir / SUBAGENT_CONFIG}")
+        self.retire_config(subagent, f"subagent config entries removed from {self.agent_dir / SUBAGENT_CONFIG}")
         self.write_config(settings, f"settings merged in {self.agent_dir / 'settings.json'}")
         for path in files["removals"]:
             if not self.dry_run:
@@ -1517,6 +1520,7 @@ class Installer:
                 plan[key]["text"] is not None
                 for key in ("kernel", "settings", "permission", "mcp", "classifier", "subagent")
             )
+            or plan["subagent"]["delete"]
         )
 
     def write_kernel(self, kernel: dict[str, Any]) -> None:

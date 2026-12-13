@@ -4,6 +4,7 @@
 - Date: 2026-11-13
 - Superseded by: [ADR-019](ADR-019-opencode-second-runtime.md), which replaced Pi with OpenCode as the second runtime
 - Supersedes: ADR-008 (Claude Code only); also the second-runtime non-goal in ADR-001
+- Note: [ADR-058](ADR-058-owned-pi-subagent-extension.md) ends the `pi-subagents` specialists and required-child registration this record describes.
 
 ## Context
 

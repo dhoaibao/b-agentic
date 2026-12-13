@@ -4,6 +4,8 @@
 - Date: 2026-11-21
 - Note: [ADR-032](ADR-032-equal-runtimes-three-tier-support.md) supersedes the opt-in secondary-runtime framing and the four-weeks-unused kill criterion below; Pi and Claude Code are equal main-flow runtimes under the three-tier model, while Claude Code stays the default install and Pi stays rendered at install time. [ADR-033](ADR-033-opt-in-vendor-tool-installs.md) supersedes the "installer never installs Pi" rule below for explicit `[y/N]` prompts on an interactive terminal after sync.
 - Supersedes: [ADR-020](ADR-020-claude-code-only-again.md) and [ADR-027](ADR-027-antigravity-runtime-removed.md) (no-second-runtime decision), and the no-second-runtime lines of [ADR-001](ADR-001-b-agentic-design-record.md). Claude Code stays the default runtime and `install.sh --runtime=pi` installs the opt-in Pi runtime under `~/.pi/agent`.
+- Superseded in part by [ADR-058](ADR-058-owned-pi-subagent-extension.md): `pi-subagents` leaves the package list, and b-agentic's own `b-subagent`
+  extension gates and starts children.
 
 ## Context
 

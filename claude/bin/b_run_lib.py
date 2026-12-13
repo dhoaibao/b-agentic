@@ -1655,7 +1655,7 @@ PI_WORKER_FRONTMATTER = frozenset(
         "thinking",
     }
 )
-PI_WORKER_EXCLUDED = ("subagent", "ask_user_question")
+PI_WORKER_EXCLUDED = ("b-subagent", "ask_user_question")
 MAX_AGENT_FILES = 2000
 _NAME_LINE = re.compile(r"^(\s*)(\?\s*)?([\"']?)name\3\s*:(.*)$", re.IGNORECASE)
 _PLAIN_LINE = re.compile(r"([A-Za-z][A-Za-z0-9_-]*):(?:[ \t]+(.*))?")
@@ -1767,37 +1767,19 @@ def _pi_worker_problems(fields: dict[str, str], read_only: set[str]) -> list[str
     return problems
 
 
-def _pi_settings_problems(scopes: list[tuple[str, Path]]) -> list[str]:
-    problems: list[str] = []
-    for scope, path in scopes:
-        if not path.exists() and not path.is_symlink():
-            continue
-        try:
-            data = json.loads(read_file(path).decode())
-        except (OSError, Refused, UnicodeDecodeError, ValueError):
-            problems.append(f"{scope} settings {path} could not be read safely")
-            continue
-        subagents = data.get("subagents") if isinstance(data, dict) else None
-        if not isinstance(subagents, dict):
-            continue
-        overrides = subagents.get("agentOverrides")
-        if isinstance(overrides, dict) and WORKER_NAME in overrides:
-            problems.append(f"{scope} settings {path}: subagents.agentOverrides.{WORKER_NAME} overrides the worker")
-        by_provider = subagents.get("agentOverridesByProvider")
-        if isinstance(by_provider, dict) and any(
-            isinstance(entry, dict) and WORKER_NAME in entry for entry in by_provider.values()
-        ):
-            problems.append(f"{scope} settings {path}: subagents.agentOverridesByProvider overrides {WORKER_NAME}")
-        for key in ("agentScanDirs", "agentExcludeDirs", "defaultSubagentOnlyExtensions"):
-            if key in subagents and subagents[key] != []:
-                problems.append(
-                    f"{scope} settings {path}: subagents.{key} alters child discovery or extensions outside the profile"
-                )
-        if "defaultExtensions" in subagents:
-            problems.append(
-                f"{scope} settings {path}: subagents.defaultExtensions alters child extensions outside the profile"
-            )
-    return problems
+def _pi_settings_problems(path: Path) -> list[str]:
+    """b-subagent reads overrides from the user's settings only, and takes none for the worker."""
+    if not path.exists() and not path.is_symlink():
+        return []
+    try:
+        data = json.loads(read_file(path).decode())
+    except (OSError, Refused, UnicodeDecodeError, ValueError):
+        return [f"user settings {path} could not be read safely"]
+    child = data.get("b-subagent") if isinstance(data, dict) else None
+    overrides = child.get("agentOverrides") if isinstance(child, dict) else None
+    if isinstance(overrides, dict) and WORKER_NAME in overrides:
+        return [f"user settings {path}: b-subagent.agentOverrides.{WORKER_NAME} overrides the worker"]
+    return []
 
 
 def _agent_files(folder: Path) -> tuple[list[Path], list[str]]:
@@ -1851,18 +1833,11 @@ def cmd_worker_profile(args: dict) -> dict:
             folders.append(folder)
     if pi_mode:
         pi_home = Path(os.environ.get("PI_CODING_AGENT_DIR") or (Path.home() / ".pi" / "agent")).expanduser()
-        scopes = [
-            item
-            for folder in folders
-            for item in (("project", folder / ".pi" / "agents"), ("project", folder / ".agents"))
-        ]
-        scopes.extend([("user", pi_home / "agents"), ("user", Path.home() / ".agents")])
-        settings_scopes = [("project", folder / ".pi" / "settings.json") for folder in folders]
-        settings_scopes.append(("user", pi_home / "settings.json"))
+        scopes = [("project", folder / ".pi" / "agents") for folder in folders]
+        scopes.append(("user", pi_home / "agents"))
     else:
         scopes = [("project", folder / ".claude" / "agents") for folder in folders]
         scopes.append(("user", Path.home() / ".claude" / "agents"))
-        settings_scopes = []
     problems: list[str] = []
     found: list[str] = []
     user_named: list[tuple[str, dict[str, str]]] = []
@@ -1894,7 +1869,7 @@ def cmd_worker_profile(args: dict) -> dict:
     if len(user_named) > 1:
         problems.append(f"user: more than one profile may be {WORKER_NAME}: " + ", ".join(n for n, _ in user_named))
     if pi_mode:
-        problems += _pi_settings_problems(settings_scopes)
+        problems += _pi_settings_problems(pi_home / "settings.json")
     if not found:
         problems.append("no b-worker profile is installed")
     return {"ok": not problems, "source": found[0] if found else "none", "profiles": len(found), "problems": problems}

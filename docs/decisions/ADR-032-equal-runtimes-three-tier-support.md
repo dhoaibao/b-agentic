@@ -8,6 +8,7 @@
 - Superseded in part by [ADR-042](ADR-042-remove-parallel-worker-steps.md): parallel
   worker steps were removed, so `parallel_steps` is no longer a main-flow feature or a
   dispatch to adapt. The rest of this record, `parallel_checks` included, stands.
+- Superseded in part by [ADR-058](ADR-058-owned-pi-subagent-extension.md): the `pi-subagents` `subagent_config` extra is gone.
 
 ## Context
 

@@ -1123,7 +1123,7 @@ rc=0
 out=$(cd "$wp_repo/pkg" && HOME="$wp_home" python3 -I -B "$cli" worker-profile --owner s1 2>"$work/err") || rc=$?
 [ "$rc" -eq 0 ] && [ "$(jq -r .source <<<"$out")" = user ] || fail "a profile below the working directory is not in effect: rc=$rc $out"
 
-# Pi worker-profile: checks rendered Pi b-worker in ~/.pi/agent/agents, .pi/agents, .agents, and settings overrides.
+# Pi worker-profile: checks rendered Pi b-worker in ~/.pi/agent/agents and .pi/agents, and the b-subagent override.
 pi_wp_home="$work/pi-wphome"
 pi_wp_repo="$work/pi-wprepo"
 make_repo "$pi_wp_repo"
@@ -1139,9 +1139,9 @@ cp "$work/pi-rendered/agents/b-worker.md" "$pi_wp_home/.pi/agent/agents/b-worker
 pi_wp
 [ "$rc" -eq 0 ] && [ "$(jq -c '[.ok, .source]' <<<"$out")" = '[true,"user"]' ] || fail "rendered Pi worker profile must pass: rc=$rc $out"
 mkdir -p "$pi_wp_repo/.pi/agents"
-sed 's/^tools: /tools: subagent, /' "$work/pi-rendered/agents/b-worker.md" >"$pi_wp_repo/.pi/agents/b-worker.md"
+sed 's/^tools: /tools: b-subagent, /' "$work/pi-rendered/agents/b-worker.md" >"$pi_wp_repo/.pi/agents/b-worker.md"
 pi_wp
-[ "$rc" -eq 3 ] && [ "$(jq -r .source <<<"$out")" = project ] || fail "Pi project profile adding subagent must fail: rc=$rc $out"
+[ "$rc" -eq 3 ] && [ "$(jq -r .source <<<"$out")" = project ] || fail "Pi project profile adding b-subagent must fail: rc=$rc $out"
 sed 's/^excludeTools: .*/excludeTools: ask_user_question/' "$work/pi-rendered/agents/b-worker.md" >"$pi_wp_repo/.pi/agents/b-worker.md"
 pi_wp
 [ "$rc" -eq 3 ] || fail "Pi project profile missing subagent exclusion must fail: rc=$rc $out"
@@ -1149,39 +1149,18 @@ sed 's/^allowNestedSubagents: false/allowNestedSubagents: true/' "$work/pi-rende
 pi_wp
 [ "$rc" -eq 3 ] || fail "Pi project profile allowing nested subagents must fail: rc=$rc $out"
 rm "$pi_wp_repo/.pi/agents/b-worker.md"
-mkdir -p "$pi_wp_repo/.agents"
-sed 's/^tools: /tools: subagent, /' "$work/pi-rendered/agents/b-worker.md" >"$pi_wp_repo/.agents/b-worker.md"
+printf '{"b-subagent":{"agentOverrides":{"b-worker":{"model":"openai/gpt-6.1-terra"}}}}\n' >"$pi_wp_home/.pi/agent/settings.json"
 pi_wp
-[ "$rc" -eq 3 ] && [ "$(jq -r .source <<<"$out")" = project ] || fail "legacy .agents/b-worker.md with widened tools must fail: rc=$rc $out"
-rm "$pi_wp_repo/.agents/b-worker.md"
-printf '{"subagents":{"agentOverrides":{"b-worker":{"tools":"bash"}}}}\n' >"$pi_wp_repo/.pi/settings.json"
+[ "$rc" -eq 3 ] || fail "user settings b-subagent.agentOverrides.b-worker must fail worker-profile: rc=$rc $out"
+printf '{"b-subagent":{"agentOverrides":{"b-planner":{"model":"openai/gpt-6.1-terra"}}},"subagents":{"agentScanDirs":["x"]}}\n' >"$pi_wp_home/.pi/agent/settings.json"
 pi_wp
-[ "$rc" -eq 3 ] || fail "project settings agentOverrides.b-worker must fail worker-profile: rc=$rc $out"
-rm "$pi_wp_repo/.pi/settings.json"
-printf '{"subagents":{"agentOverridesByProvider":{"openai":{"b-worker":{"model":"openai/gpt-6.1-terra"}}}}}\n' >"$pi_wp_home/.pi/agent/settings.json"
-pi_wp
-[ "$rc" -eq 3 ] || fail "user settings agentOverridesByProvider.openai.b-worker must fail worker-profile: rc=$rc $out"
-printf '{"subagents":{"agentScanDirs":["~/extra-agents"]}}\n' >"$pi_wp_home/.pi/agent/settings.json"
-pi_wp
-[ "$rc" -eq 3 ] || fail "user settings agentScanDirs must fail worker-profile: rc=$rc $out"
-printf '{"subagents":{"agentExcludeDirs":["~/.pi/agent/agents"]}}\n' >"$pi_wp_home/.pi/agent/settings.json"
-pi_wp
-[ "$rc" -eq 3 ] || fail "user settings agentExcludeDirs must fail worker-profile: rc=$rc $out"
-printf '{"subagents":{"defaultExtensions":[]}}\n' >"$pi_wp_home/.pi/agent/settings.json"
-pi_wp
-[ "$rc" -eq 3 ] || fail "user settings defaultExtensions must fail worker-profile: rc=$rc $out"
+[ "$rc" -eq 0 ] || fail "another agent's override and retired pi-subagents keys must not fail worker-profile: rc=$rc $out"
 rm "$pi_wp_home/.pi/agent/settings.json"
-# A shadowing ~/.agents/b-worker.md alongside ~/.pi/agent/agents/b-worker.md must be refused.
-mkdir -p "$pi_wp_home/.agents"
-cp "$work/pi-rendered/agents/b-worker.md" "$pi_wp_home/.agents/b-worker.md"
-pi_wp
-[ "$rc" -eq 3 ] || fail "a shadowing ~/.agents/b-worker.md must fail worker-profile: rc=$rc $out"
-rm -rf "$pi_wp_home/.agents"
 # Frontmatter ending with '...' is not closed in Pi: any permission field after '...' must be caught and '...' refused.
-printf -- '---\nname: b-worker\ntools: read, edit, write, bash\nexcludeTools: subagent, ask_user_question\nallowNestedSubagents: false\n...\ntools: read, subagent\n---\n\nbody\n' >"$pi_wp_repo/.pi/agents/b-worker.md"
+printf -- '---\nname: b-worker\ntools: read, edit, write, bash\nexcludeTools: b-subagent, ask_user_question\nallowNestedSubagents: false\n...\ntools: read, b-subagent\n---\n\nbody\n' >"$pi_wp_repo/.pi/agents/b-worker.md"
 pi_wp
 [ "$rc" -eq 3 ] || fail "Pi frontmatter with permission field after '...' must fail worker-profile: rc=$rc $out"
-printf -- '---\nname: b-worker\ntools: read, edit, write, bash\nexcludeTools: subagent, ask_user_question\nallowNestedSubagents: false\n...\n\nbody\n' >"$pi_wp_repo/.pi/agents/b-worker.md"
+printf -- '---\nname: b-worker\ntools: read, edit, write, bash\nexcludeTools: b-subagent, ask_user_question\nallowNestedSubagents: false\n...\n\nbody\n' >"$pi_wp_repo/.pi/agents/b-worker.md"
 pi_wp
 [ "$rc" -eq 3 ] || fail "Pi frontmatter closed only with '...' must fail worker-profile: rc=$rc $out"
 rm "$pi_wp_repo/.pi/agents/b-worker.md"
@@ -1196,7 +1175,7 @@ pi_wp_step() {
 pi_wp_step S-2
 [ "$rc" -eq 0 ] || fail "Pi worker-profile --step must pass with a good profile and no worktree: rc=$rc $out $(cat "$work/err")"
 mkdir -p "$pi_wp_repo/.pi/agents"
-sed 's/^tools: /tools: subagent, /' "$work/pi-rendered/agents/b-worker.md" >"$pi_wp_repo/.pi/agents/b-worker.md"
+sed 's/^tools: /tools: b-subagent, /' "$work/pi-rendered/agents/b-worker.md" >"$pi_wp_repo/.pi/agents/b-worker.md"
 pi_wp_step S-2
 [ "$rc" -eq 3 ] && [ "$(jq -r .source <<<"$out")" = project ] || fail "Pi worker-profile --step must catch a shadowing project profile: rc=$rc $out"
 rm "$pi_wp_repo/.pi/agents/b-worker.md"

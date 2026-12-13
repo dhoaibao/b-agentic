@@ -3,6 +3,7 @@
 declare module "@earendil-works/pi-coding-agent" {
   export const VERSION: string;
   export type ExtensionAPI = any;
+  export function getAgentDir(): string;
 }
 declare module "@earendil-works/pi-ai/compat" {
   export type Api = any;

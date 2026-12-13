@@ -4,8 +4,8 @@ b-agentic installs Claude Code by default (`./install.sh`) and treats Pi (`./ins
 first-class runtime across every main flow under the three-tier feature model
 ([ADR-030](../docs/decisions/ADR-030-pi-runtime-rendered-at-install.md),
 [ADR-032](../docs/decisions/ADR-032-equal-runtimes-three-tier-support.md)). This folder holds the hand-written parts
-of the Pi runtime: the helper wrappers, one owned extension, and the vendored Dracula theme (a Pi-only Tier 3 extra).
-Everything else Pi needs (kernel, skills, prompt templates, agents, permission, subagent, and MCP configuration) is
+of the Pi runtime: the helper wrappers, two owned extensions, and the vendored Dracula theme (a Pi-only Tier 3 extra).
+Everything else Pi needs (kernel, skills, prompt templates, agents, permission, `b-subagent`, and MCP configuration) is
 rendered from the same sources as the Claude Code files when you install, and the rendered tree is never committed.
 
 ## Install and remove
@@ -51,8 +51,8 @@ RTK's Pi hook (`rtk init -g --agent pi --hook-only --auto-patch`). That extensio
   [operational reference](../REFERENCE.md) for the one `PATH` line, which no install writes.
 - `extensions/b-agentic/`: the guard (`guard.mjs`) and its Pi entry point (`index.ts`). The guard reuses the Claude Code hook
   modules, so both runtimes judge secret paths, `.b-agentic` writes and shell inspection the same way. It also gates the
-  user's `!` shell commands for `.b-agentic` and secret paths, refuses a `subagent` tool launch whose child session cannot
-  be gated, injects the run context, injects a one-shot Bash tool shell advisory on `session_start` (`startup`,
+  user's `!` shell commands for `.b-agentic` and secret paths, refuses every third-party `subagent*` tool and a
+  `b-subagent` call whose child cannot be gated, injects the run context, injects a one-shot Bash tool shell advisory on `session_start` (`startup`,
   `resume`, `new`) and `session_compact` via `context` (using Pi's `getShellConfig` and effective
   `pi.getSettings().shellPath`, noting a different `SHELL`, and failing open without copying Claude's `b-shell-context.mjs`),
   schedules the shared detached CodeGraph session worker (`b-codegraph-session.mjs` + `b_codegraph_worker.py`) on
@@ -66,18 +66,19 @@ RTK's Pi hook (`rtk init -g --agent pi --hook-only --auto-patch`). That extensio
   needs is missing. It does not enforce the main session's shell rules: the permission package does, and nothing automated
   proves that package is active, so after an upgrade confirm by hand: ask the model to run `sudo true` with its `bash`
   tool and expect a tool result that reports the permission denial, not a shell error (a `!` or RPC shell command does not
-  exercise that package). Slash and RPC launches of a specialist are not covered by the subagent gate (see ADR-030).
+  exercise that package).
+- `extensions/b-subagent/`: the `b-subagent` tool (`core.mjs`, its Pi entry `index.ts`, and the rendered `config.json`).
 
 - `themes/dracula.json`: vendored byte-for-byte from `dracula/pi-coding-agent` (MIT License) and installed to
   `~/.pi/agent/themes/dracula.json` as a sha256-tracked managed file. `settings.json` sets `"theme": "dracula"` only
   when `"theme"` is absent (existing user themes stay silently untouched; `--uninstall` removes `"theme"` only while
   it still matches the recorded value).
 
-## Packages and subagent config
+## Packages
 
 Settings name these npm packages without versions, in this order: `pi-permission-classifier` (judges the asks of the
-permission system, so it loads first), `@gotgenes/pi-permission-system` (the permission rules), `pi-subagents`
-(read-only specialists and the `b-reviewer` gate), and `@juicesharp/rpiv-ask-user-question`. The list lives in
+permission system, so it loads first), `@gotgenes/pi-permission-system` (the permission rules), and
+`@juicesharp/rpiv-ask-user-question`. The list lives in
 [`references/runtimes.yaml`](../references/runtimes.yaml).
 
 The classifier enables itself in neither place, so the installer does both: it adds `permission-judge` to the
@@ -93,11 +94,38 @@ since Pi ignores a project config until then. If your settings give the permissi
 spec (a pin, a range or a tag), the installer leaves both alone and warns.
 Standalone classifier verdicts were not itemized separately in the 2026-11-23 acceptance confirmation (see [ADR-030](../docs/decisions/ADR-030-pi-runtime-rendered-at-install.md)).
 
-The installer also merges default `pi-subagents` settings (`{"inlineToolDisplay": "summary", "asyncWidget": false, "fleetView": false}`, defined in [`references/runtimes.yaml`](../references/runtimes.yaml)) key by key into `~/.pi/agent/extensions/subagent/config.json`:
+## Delegation: `b-subagent`
 
-- User-only keys stay untouched, and differing values for shipped keys stay with a warning naming the key.
-- Only keys added or owned by `b-agentic` are recorded in `b-agentic/install.json`; `--uninstall` removes only those
-  unchanged owned keys and deletes `extensions/subagent/config.json` when `b-agentic` created it and it becomes `{}`.
+The read-only specialists, the `b-reviewer` gate, and `b-worker` run through b-agentic's own tool,
+`b-subagent` (`agent`, `task`; [ADR-058](../docs/decisions/ADR-058-owned-pi-subagent-extension.md)). Each call starts
+one `pi` process:
+
+```text
+pi --mode json -p --no-session -ne -e <guard> -e <permission system> [-e builtin:mcp] [-e <provider>]
+   --tools ... --model ... --thinking ... --system-prompt <profile body> --approve|--no-approve
+```
+
+The task goes through stdin. `-ne` drops every discovered, configured, and built-in extension, so a child has only what
+is named; a missing file refuses the call before a child starts, and Pi exits when a named one fails to load. Built-in
+MCP is loaded only for a profile that names an MCP tool, because Pi's `--tools` filters MCP tools only then. The call
+waits and returns the child's final text (the start and end are kept past 50 KB). Several calls in one message run at
+the same time, at most four children at once. Aborting the call stops the child.
+
+- Profiles come from a trusted project's `.pi/agents/`, else `~/.pi/agent/agents/`. An unknown agent or profile key, a
+  blank `tools` list, `allowNestedSubagents` other than `false`, or a read-only agent with `edit` or `write` is refused.
+- A provider that an extension registers is declared in [`references/runtimes.yaml`](../references/runtimes.yaml)
+  (`b_subagent.providers`; `antigravity` needs `pi-antigravity`, which you install). An unmapped installed package is
+  never loaded into a child, so RTK's `rtk.ts` does not rewrite a child's commands.
+- To change a read-only agent's model, set it in `~/.pi/agent/settings.json`; `b-worker` takes no override:
+  `{"b-subagent": {"agentOverrides": {"b-planner": {"model": "openai/gpt-6.2-sol", "thinking": "high"}}}}`.
+- A child's permission `ask` is passed to the parent session and refused when no parent can answer. Whether it reaches a
+  live interactive parent is checked by hand, not by a test.
+- An MCP server slower than Pi's 10-second first-prompt wait is missing from that child.
+- There are no background runs or resume yet.
+
+An install over an earlier `pi-subagents` setup removes the `npm:pi-subagents` entry only when b-agentic added it, and
+removes only its unchanged keys from `extensions/subagent/config.json`. If you installed `pi-subagents` yourself it
+stays, but the guard refuses its `subagent*` tools.
 
 ## Run stats
 
@@ -119,7 +147,7 @@ Recording stats also remembers this checkout's path in `~/.pi/agent/b-agentic/ru
 
 ## Maintenance gate
 
-Because Pi and its four npm packages stay unpinned, run `tests/pi/spike.sh` by hand after every Pi or package upgrade
+Because Pi and its three npm packages stay unpinned, run `tests/pi/spike.sh` by hand after every Pi or package upgrade
 ([ADR-032](../docs/decisions/ADR-032-equal-runtimes-three-tier-support.md)). Any failure blocks claiming Pi main-flow
 parity until fixed; demoting or removing Pi requires a new ADR. Known limits and accepted Pi safety divergences are
 recorded in [ADR-030](../docs/decisions/ADR-030-pi-runtime-rendered-at-install.md#consequences) and
