@@ -581,17 +581,24 @@ def opencode_permission_errors(config: dict, agent_rules: dict[str, list[dict]],
     return errors
 
 
+def opencode_frontmatter_rules(text: str) -> list[dict]:
+    """The permission rules of an agent file: rule lines of its frontmatter only, never of its body."""
+    head = text.removeprefix("---\n").partition("\n---\n")[0]
+    return [json.loads(line[4:]) for line in head.splitlines() if line.startswith("  - ")]
+
+
 def opencode_errors(policy: dict) -> list[str]:
     from tooling.generate.registry_sync import load_agents, load_skills, render_opencode_outputs
 
     outputs, _ = render_opencode_outputs(load_skills(), load_agents(), policy)
     config = json.loads(outputs["config/opencode.json"])
     agent_rules = {
-        path: [json.loads(line[4:]) for line in text.splitlines() if line.startswith("  - ")]
-        for path, text in outputs.items()
-        if path.startswith("agents/")
+        path: opencode_frontmatter_rules(text) for path, text in outputs.items() if path.startswith("agents/")
     }
     errors = opencode_permission_errors(config, agent_rules, policy)
+    listed = '---\nmode: subagent\npermissions:\n  - {"effect": "deny"}\n---\n\n  - a body list item\n'
+    if opencode_frontmatter_rules(listed) != [{"effect": "deny"}]:
+        errors.append("opencode permission regression: a body line was read as a permission rule")
 
     def seeded(**changes: list) -> dict:
         return {**config, **changes}
