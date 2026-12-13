@@ -1697,7 +1697,8 @@ _PLAIN_LINE = re.compile(r"([A-Za-z][A-Za-z0-9_-]*):(?:[ \t]+(.*))?")
 def _scalar(raw: str) -> str | None:
     """A plain or simply quoted one-line value without its comment; None when YAML could read it another way."""
     value = re.sub(r"\s+#.*$", "", raw.strip()).strip()
-    if not value or value[0] in "&*!|>[{%@`" or "\\" in value:
+    # A leading `#` is a comment with no value, which YAML then takes from the lines below.
+    if not value or value[0] in "#&*!|>[{%@`" or "\\" in value:
         return None
     if value[0] in "\"'":
         if len(value) < 2 or value[-1] != value[0] or value[0] in value[1:-1]:
@@ -1707,31 +1708,44 @@ def _scalar(raw: str) -> str | None:
 
 
 def _profile(stem: str, text: str, pi_mode: bool = False) -> tuple[bool, dict[str, str], list[str]]:
-    """Whether a file may be the worker profile, with its fields and the problems of reading it."""
-    body = text.lstrip("﻿").replace("\r\n", "\n").replace("\r", "\n").lstrip()
-    lines = body.split("\n")
+    """Whether a file may be the worker profile, with its fields and the problems of reading it.
+
+    The text is taken as the runtime takes it: Claude Code drops one BOM and Pi none, and neither trims blank space.
+    A candidate whose frontmatter the runtime could read another way is refused, not interpreted.
+    """
+    lines = (text if pi_mode else text.removeprefix("\ufeff")).replace("\r\n", "\n").split("\n")
     candidate = stem.casefold() == WORKER_NAME
     if not lines[0].startswith("---"):
         return candidate, {}, ["the profile has no frontmatter"] if candidate else []
-    closers = ("---",) if pi_mode else ("---", "...")
-    end = next((i for i in range(1, len(lines)) if lines[i].strip() in closers), None)
-    if lines[0].strip() != "---" or end is None:
+    end = next((i for i in range(1, len(lines)) if lines[i].rstrip(" \t") == "---"), None)
+    if lines[0].rstrip(" \t") != "---" or end is None:
         return True, {}, ["the frontmatter cannot be read safely: its opening or its end is not a plain line"]
     region = lines[1:end]
+    # A runtime's YAML also breaks lines at a lone CR, U+2028 and the like, so names are looked for after every one.
+    segments = "\n".join(region).splitlines()
+    # Claude Code ends the block at the first `---` anywhere and Pi at a line starting with it, and each takes an
+    # unprintable character its own way.
+    two_readings = any("---" in line or line.strip() == "..." for line in region) or any(
+        not char.isprintable() and char != "\t" for line in lines[: end + 1] for char in line
+    )
+    mentioned = candidate or any(WORKER_NAME in line.casefold() for line in segments)
+    two_readings = two_readings and mentioned
+    # Pi also loads an agent by an alias, when no agent has the name itself.
+    aliased = pi_mode and mentioned and any(line.lstrip().startswith(("alias:", "aliases:")) for line in segments)
     unclear = False
     names: list[tuple[int, str | None]] = []
-    for line in region:
+    for line in segments:
         if pi_mode and line.strip() == "...":
             unclear = True
+        # A file is someone else only if every top-level line is a plain key or list item: an anchored, tagged,
+        # aliased or quoted key could spell "name" out of sight.
+        if line.strip() and line[0] not in " \t#" and not line.startswith(("- ", "-\t")) and line.rstrip() != "-":
+            unclear = unclear or not _PLAIN_LINE.fullmatch(line.rstrip())
         found = _NAME_LINE.match(line)
         if found:
             value = None if found.group(2) or found.group(3) else _scalar(found.group(4))
             names.append((len(found.group(1)), value))
-        # At the left margin these start a flow mapping, a complex key, or a quoted key (which can spell
-        # "name" with an escape): none of them is read here.
-        if line and line[0] in "{[?\"'":
-            unclear = True
-    content = next((line for line in region if line.strip() and not line.lstrip().startswith("#")), "")
+    content = next((line for line in segments if line.strip() and not line.lstrip().startswith("#")), "")
     unclear = unclear or content[:1] in (" ", "\t") or content.lstrip()[:1] in ("{", "[")
     unclear = unclear or any(value is None for _, value in names)
     unclear = unclear or sum(1 for indent, _ in names if indent == 0) > 1
@@ -1739,17 +1753,18 @@ def _profile(stem: str, text: str, pi_mode: bool = False) -> tuple[bool, dict[st
         indent > 0 and value and value.strip().casefold() == WORKER_NAME for indent, value in names
     )
     # A merge key can bring a name in from an anchor defined anywhere.
-    unclear = unclear or any("<<" in line for line in region)
+    unclear = unclear or any("<<" in line for line in segments)
     named = any(value and value.strip().casefold() == WORKER_NAME for _, value in names)
-    if not (candidate or named or unclear):
+    unclear = unclear or aliased
+    if not (candidate or named or unclear or two_readings):
         return False, {}, []
     fields: dict[str, str] = {}
     problems: list[str] = []
     for line in region:
         if not line.strip() or line.startswith("#"):
             continue
-        if pi_mode and line.strip() == "...":
-            problems.append("non-Pi '...' delimiter line in frontmatter")
+        if line.strip() == "...":
+            problems.append("a '...' delimiter line in the frontmatter")
             continue
         plain = _PLAIN_LINE.fullmatch(line.rstrip())
         if not plain:
@@ -1761,10 +1776,18 @@ def _profile(stem: str, text: str, pi_mode: bool = False) -> tuple[bool, dict[st
             problems.append(f"frontmatter key {key!r} appears twice")
         elif value is None:
             problems.append(f"the value of {key!r} cannot be read safely")
+        elif pi_mode and "#" in raw:
+            problems.append(f"the value of {key!r} holds '#', which Pi keeps as part of it")
+        elif raw.strip()[:1] not in ('"', "'") and (": " in value or value.endswith(":") or value.startswith("- ")):
+            problems.append(f"YAML cannot read the value of {key!r} unquoted")
         else:
             fields[key] = value
     if unclear:
         problems.append("the profile's name cannot be established from its frontmatter")
+    if two_readings:
+        problems.append(
+            "the frontmatter can be read two ways: --- before the closing line, a '...' line, or an unprintable character"
+        )
     return True, fields, problems
 
 
@@ -1821,6 +1844,7 @@ def _opencode_profile(stem: str, text: str) -> tuple[bool, dict[str, str], list[
         in_rules = in_frontmatter and line == "permissions:"
         # A stand-in value, so the key is read, and counted twice if repeated, like any other.
         kept.append("permissions: listed" if in_rules else line)
+    # Read as for Pi, whose extra refusals (a `#` in a value, an alias) only err toward refusing here.
     may_be_worker, fields, problems = _profile(stem, "\n".join(kept), pi_mode=True)
     if unclear and may_be_worker:
         problems.append("the frontmatter cannot be read as OpenCode reads it: an unprintable character or indented ---")
