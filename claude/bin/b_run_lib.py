@@ -89,11 +89,13 @@ RUN_ID = re.compile(r"^\d{8}-[a-z0-9][a-z0-9-]{0,40}$")
 OWNER = re.compile(r"^[A-Za-z0-9._:-]{1,80}$")
 # Mirrors helperDir() in b-state-core.mjs: the Claude Code helper folder, compared to tell the runtime.
 DEFAULT_HELPER_DIR = "~/.claude/b-agentic/bin"
+# The OpenCode wrappers set exactly this folder.
+OPENCODE_HELPER_DIR = "~/.config/opencode/b-agentic/bin"
 SAFE_HELPER_DIR = re.compile(r"(?:~/|/)[A-Za-z0-9._~/-]*")
 
 
 def helper_dir() -> str:
-    # B_AGENTIC_HELPER_DIR only selects the runtime (see on_pi), never printed text (ADR-045); a value
+    # B_AGENTIC_HELPER_DIR only selects the runtime (see runtime_name), never printed text (ADR-045); a value
     # that is not a ~/ or absolute path of safe characters is ignored.
     value = os.environ.get("B_AGENTIC_HELPER_DIR")
     if value is None or not SAFE_HELPER_DIR.fullmatch(value):
@@ -101,9 +103,21 @@ def helper_dir() -> str:
     return value.rstrip("/") or DEFAULT_HELPER_DIR
 
 
+def runtime_name() -> str:
+    # Mirrors runtimeName() in b-state-core.mjs.
+    folder = helper_dir()
+    if folder == DEFAULT_HELPER_DIR:
+        return "claude"
+    return "opencode" if folder == OPENCODE_HELPER_DIR else "pi"
+
+
 def on_pi() -> bool:
     # Mirrors onPi() in b-state-core.mjs.
-    return helper_dir() != DEFAULT_HELPER_DIR
+    return runtime_name() == "pi"
+
+
+# The session variable each runtime's write owner comes from.
+OWNER_VARS = {"claude": "CLAUDE_CODE_SESSION_ID", "pi": "PI_SESSION_ID", "opencode": "OPENCODE_SESSION_ID"}
 
 
 MAX_FILE = 1 << 20
@@ -914,12 +928,15 @@ def require_lock(directory: Path, owner: str) -> None:
 def default_owner(args: dict) -> str:
     # The same order as b-state.mjs, which takes the lock this owner must hold.
     # An explicit --owner, even an empty one, is never replaced by a session variable.
+    # OpenCode takes its own id alone: it may have inherited another runtime's.
     owner = args.get("owner")
-    if owner is None:
+    runtime = runtime_name()
+    if owner is None and runtime == "opencode":
+        owner = os.environ.get(OWNER_VARS[runtime], "")
+    elif owner is None:
         owner = os.environ.get("CLAUDE_CODE_SESSION_ID", "") or os.environ.get("PI_SESSION_ID", "")
     if not OWNER.fullmatch(owner):
-        variable = "PI_SESSION_ID" if on_pi() else "CLAUDE_CODE_SESSION_ID"
-        raise Invalid(f"pass --owner NAME or set {variable}")
+        raise Invalid(f"pass --owner NAME or set {OWNER_VARS[runtime]}")
     return owner
 
 
@@ -1656,6 +1673,22 @@ PI_WORKER_FRONTMATTER = frozenset(
     }
 )
 PI_WORKER_EXCLUDED = ("subagent", "ask_user_question")
+OPENCODE_WORKER_FRONTMATTER = frozenset({"name", "description", "mode", "model"})
+# Mirrors runtimes.opencode.denied_worker_actions; each managed server's `<server>_*` is required too.
+OPENCODE_WORKER_DENIED = (
+    "subagent",
+    "question",
+    "skill",
+    "execute",
+    "webfetch",
+    "websearch",
+    "automation_*",
+    "opencode_*",
+    "classify",
+    "generate_*",
+)
+# OpenCode still reads the older singular and `mode` folders, so a worker file there counts too.
+OPENCODE_AGENT_FOLDERS = ("agents", "agent", "modes", "mode")
 MAX_AGENT_FILES = 2000
 _NAME_LINE = re.compile(r"^(\s*)(\?\s*)?([\"']?)name\3\s*:(.*)$", re.IGNORECASE)
 _PLAIN_LINE = re.compile(r"([A-Za-z][A-Za-z0-9_-]*):(?:[ \t]+(.*))?")
@@ -1733,6 +1766,90 @@ def _profile(stem: str, text: str, pi_mode: bool = False) -> tuple[bool, dict[st
     if unclear:
         problems.append("the profile's name cannot be established from its frontmatter")
     return True, fields, problems
+
+
+def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    keys = [key for key, _ in pairs]
+    if len(keys) != len(set(keys)):
+        raise ValueError("a key appears twice")
+    return dict(pairs)
+
+
+def _opencode_rule(line: str) -> dict[str, str] | None:
+    """One permission rule written as a JSON object on its own list line, or None for anything else."""
+    if not line.startswith("  - {"):
+        return None
+    try:
+        rule = json.loads(line[4:], object_pairs_hook=_unique_object)
+    except ValueError:
+        return None
+    if set(rule) != {"action", "resource", "effect"} or not all(isinstance(value, str) for value in rule.values()):
+        return None
+    return rule
+
+
+def _opencode_profile(stem: str, text: str) -> tuple[bool, dict[str, str], list[str], list[dict[str, str]]]:
+    """_profile for a file whose `permissions:` list holds one JSON rule per line; other lists are refused.
+
+    OpenCode needs `---` as the first characters, a BOM aside, so nothing else is trimmed here: a file behind a
+    blank line has no frontmatter for it, and so none of these rules.
+    """
+    lines = text.removeprefix("\ufeff").replace("\r\n", "\n").split("\n")
+    if not lines[0].startswith("---"):
+        candidate = stem.casefold() == WORKER_NAME
+        unread = ["OpenCode reads no frontmatter: the first line must open it"] if candidate else []
+        return candidate, {}, unread, []
+    end = next((i for i in range(1, len(lines)) if lines[i].rstrip(" \t") == "---"), len(lines))
+    # What the two could read differently: a lone CR or an unprintable character, and a `---` that only
+    # trimming would take as the end.
+    unclear = any(
+        any(not char.isprintable() and char != "\t" for char in line) or (index and line.strip() == "---")
+        for index, line in enumerate(lines[:end])
+    )
+    rules: list[dict[str, str]] = []
+    kept: list[str] = []
+    in_frontmatter = True
+    in_rules = False
+    for index, line in enumerate(lines):
+        if index and line.strip() == "---":
+            in_frontmatter = False
+        if in_frontmatter and in_rules:
+            rule = _opencode_rule(line)
+            if rule is not None:
+                rules.append(rule)
+                continue
+        in_rules = in_frontmatter and line == "permissions:"
+        # A stand-in value, so the key is read, and counted twice if repeated, like any other.
+        kept.append("permissions: listed" if in_rules else line)
+    may_be_worker, fields, problems = _profile(stem, "\n".join(kept), pi_mode=True)
+    if unclear and may_be_worker:
+        problems.append("the frontmatter cannot be read as OpenCode reads it: an unprintable character or indented ---")
+    return may_be_worker, fields, problems, rules
+
+
+def _opencode_worker_problems(
+    fields: dict[str, str], rules: list[dict[str, str]], read_only: set[str], servers: list[str]
+) -> list[str]:
+    problems: list[str] = []
+    for key in sorted(set(fields) - OPENCODE_WORKER_FRONTMATTER - {"permissions"}):
+        problems.append(f"frontmatter key {key!r} is not one the OpenCode worker profile carries")
+    if fields.get("mode") != "subagent":
+        problems.append("mode must be 'subagent'")
+    if not rules:
+        problems.append("the permissions list is missing or empty: without it the worker has every tool")
+    for rule in rules:
+        action, effect = rule["action"], rule["effect"]
+        if rule["resource"] != "*":
+            problems.append(f"the rule for {action!r} must cover every resource")
+        if effect == "allow" and action not in read_only:
+            problems.append(f"allow of {action!r}: only a read-only MCP tool may be allowed")
+        elif effect not in ("allow", "deny"):
+            problems.append(f"rule effect {effect!r} for {action!r} must be allow or deny")
+    denied = {rule["action"] for rule in rules if rule["effect"] == "deny" and rule["resource"] == "*"}
+    for required in (*OPENCODE_WORKER_DENIED, *(f"{server}_*" for server in servers)):
+        if required not in denied:
+            problems.append(f"permissions must deny {required!r}")
+    return problems
 
 
 def _worker_problems(fields: dict[str, str], read_only: set[str]) -> list[str]:
@@ -1822,9 +1939,19 @@ def cmd_worker_profile(args: dict) -> dict:
     """Check the b-worker profile in effect against the worker's allowlist (read-only)."""
     root = repo_root()
     policy = read_json(mcp_policy_path(), "mcp_operations.yaml")
-    pi_mode = on_pi()
+    runtime = runtime_name()
+    pi_mode = runtime == "pi"
+    servers = list(policy.get("servers") or {})
+
+    def tool_name(server: str, tool: str) -> str:
+        if pi_mode:
+            return f"mcp:{server}/{tool}"
+        if runtime == "opencode":
+            return f"{server}_{re.sub(r'[^A-Za-z0-9_-]', '_', tool)}"
+        return f"mcp__{server}__{tool}"
+
     read_only = {
-        (f"mcp:{server}/{tool}" if pi_mode else f"mcp__{server}__{tool}")
+        tool_name(server, tool)
         for server, record in (policy.get("servers") or {}).items()
         for tool, classification in (record.get("tools") or {}).items()
         if classification == "read-only"
@@ -1849,7 +1976,17 @@ def cmd_worker_profile(args: dict) -> dict:
             if folder == home_resolved:
                 break
             folders.append(folder)
-    if pi_mode:
+    if runtime == "opencode":
+        # OpenCode reads project folders from the launch folder up to the filesystem root.
+        scopes = [
+            ("project", folder / ".opencode" / name)
+            for folder in (here, *here.parents)
+            for name in OPENCODE_AGENT_FOLDERS
+        ]
+        user_home = Path.home() / ".config" / "opencode"
+        scopes.extend(("user", user_home / name) for name in OPENCODE_AGENT_FOLDERS)
+        settings_scopes = []
+    elif pi_mode:
         pi_home = Path(os.environ.get("PI_CODING_AGENT_DIR") or (Path.home() / ".pi" / "agent")).expanduser()
         scopes = [
             item
@@ -1867,6 +2004,7 @@ def cmd_worker_profile(args: dict) -> dict:
     found: list[str] = []
     user_named: list[tuple[str, dict[str, str]]] = []
     check_profile = _pi_worker_problems if pi_mode else _worker_problems
+    rules_of: dict[str, list[dict[str, str]]] = {}
     for scope, folder in scopes:
         if not folder.is_dir():
             continue
@@ -1880,7 +2018,12 @@ def cmd_worker_profile(args: dict) -> dict:
             except (OSError, Refused, UnicodeDecodeError):
                 problems.append(f"{label} is not a readable regular text file")
                 continue
-            may_be_worker, fields, issues = _profile(path.stem, text, pi_mode=pi_mode)
+            if runtime == "opencode":
+                # The folder name tells `agents` from the older `agent` and `mode` folders.
+                label = f"{scope} profile {path.relative_to(folder.parent)}"
+                may_be_worker, fields, issues, rules_of[label] = _opencode_profile(path.stem, text)
+            else:
+                may_be_worker, fields, issues = _profile(path.stem, text, pi_mode=pi_mode)
             if may_be_worker:
                 named.append((label, fields))
                 problems += [f"{label}: {issue}" for issue in issues]
@@ -1889,7 +2032,12 @@ def cmd_worker_profile(args: dict) -> dict:
         elif len(named) > 1:
             problems.append(f"{scope}: more than one profile may be {WORKER_NAME}: " + ", ".join(n for n, _ in named))
         for label, fields in named:
-            problems += [f"{label}: {issue}" for issue in check_profile(fields, read_only)]
+            found_problems = (
+                _opencode_worker_problems(fields, rules_of[label], read_only, servers)
+                if runtime == "opencode"
+                else check_profile(fields, read_only)
+            )
+            problems += [f"{label}: {issue}" for issue in found_problems]
         found += [scope] * len(named)
     if len(user_named) > 1:
         problems.append(f"user: more than one profile may be {WORKER_NAME}: " + ", ".join(n for n, _ in user_named))
@@ -3548,8 +3696,12 @@ def cmd_stats(schema: dict, args: dict) -> dict:
     started = time.monotonic()
     block = _stats_block(schema)
     repo_key = stats_repo_key(root)
-    runtime = "pi" if on_pi() else "claude"
+    runtime = runtime_name()
     out: dict = {"ok": True, "created": False, "appended": 0, "already": 0, "skipped": {}}
+    if runtime not in STATS_HOMES:
+        out["skipped"]["no-store"] = 1
+        out["registry"] = "skipped:no-store"
+        return out
     if repo_key is None:
         out["skipped"]["no-repo-key"] = 1
         out["registry"] = "skipped:no-repo-key"
@@ -3678,8 +3830,7 @@ def run(argv: list[str]) -> tuple[int, str]:
     # Help is settled right after the arguments parse, before the schema, stdin, or the repository are touched.
     if args.get("help") or positional[:1] == ["help"]:
         text = (__doc__ or "").strip()
-        if on_pi():
-            text = text.replace("(default: CLAUDE_CODE_SESSION_ID)", "(default: PI_SESSION_ID)")
+        text = text.replace("(default: CLAUDE_CODE_SESSION_ID)", f"(default: {OWNER_VARS[runtime_name()]})")
         return 0, text + "\n"
     if not positional:
         raise Invalid(f"missing command; commands: {', '.join(COMMANDS)}; --help prints usage")

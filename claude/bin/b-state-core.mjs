@@ -4,16 +4,18 @@ import { createHash } from "node:crypto";
 
 export const STATE_SCHEMA = 1;
 
-// The runtime whose wrapper ran init, recorded in state.json (see onPi). A run started
+// The runtime whose wrapper ran init, recorded in state.json (see runtimeName). A run started
 // before the field existed carries none, so it is optional and never filled in later.
-export const RUNTIMES = ["claude", "pi"];
+export const RUNTIMES = ["claude", "pi", "opencode"];
 
 // The Claude Code helper folder. Printed commands name the helpers alone (ADR-045).
 export const DEFAULT_HELPER_DIR = "~/.claude/b-agentic/bin";
+// The OpenCode wrappers set exactly this folder.
+export const OPENCODE_HELPER_DIR = "~/.config/opencode/b-agentic/bin";
 const SAFE_HELPER_DIR = /^(?:~\/|\/)[A-Za-z0-9._~/-]*$/;
 
 // A runtime that installs the wrappers elsewhere sets B_AGENTIC_HELPER_DIR. It only
-// selects the runtime (see onPi), never printed text; a value that is not a ~/ or
+// selects the runtime (see runtimeName), never printed text; a value that is not a ~/ or
 // absolute path of safe characters is ignored.
 export function helperDir(env = process.env) {
   const value = env.B_AGENTIC_HELPER_DIR;
@@ -23,15 +25,28 @@ export function helperDir(env = process.env) {
   return value.replace(/\/+$/, "") || DEFAULT_HELPER_DIR;
 }
 
-// Pi runs the helpers when a runtime overrides the wrapper folder, and uses
-// PI_SESSION_ID for locks. b_run_lib.py mirrors it as on_pi().
-export function onPi(env = process.env) {
-  return helperDir(env) !== DEFAULT_HELPER_DIR;
+// Which runtime runs the helpers: the OpenCode folder is OpenCode, any other override is Pi,
+// and none is Claude Code. b_run_lib.py mirrors it as runtime_name().
+export function runtimeName(env = process.env) {
+  const dir = helperDir(env);
+  if (dir === DEFAULT_HELPER_DIR) return "claude";
+  return dir === OPENCODE_HELPER_DIR ? "opencode" : "pi";
 }
 
-// The session variable the missing-owner message names.
+// Mirrored by on_pi() in b_run_lib.py.
+export function onPi(env = process.env) {
+  return runtimeName(env) === "pi";
+}
+
+// The session variable each runtime's lock owner comes from, named when it is missing.
+const OWNER_VARS = {
+  claude: "CLAUDE_CODE_SESSION_ID",
+  pi: "PI_SESSION_ID",
+  opencode: "OPENCODE_SESSION_ID",
+};
+
 export function ownerVar(env = process.env) {
-  return onPi(env) ? "PI_SESSION_ID" : "CLAUDE_CODE_SESSION_ID";
+  return OWNER_VARS[runtimeName(env)];
 }
 
 export const PHASES = [
