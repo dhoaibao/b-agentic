@@ -520,6 +520,112 @@ def pi_errors(policy: dict) -> list[str]:
     return errors
 
 
+OPENCODE_SECRETS = (".env", "app/.env", "/abs/.env.local", "certs/server.pem", "aws/credentials.json", "x/secrets.yaml")
+OPENCODE_READABLE = (".env.example", "app/.env.example", "src/main.py")
+
+
+def opencode_verdict(config: dict, action: str, resource: str) -> str:
+    """A matching policy denies; otherwise the last matching permission rule wins, as OpenCode documents."""
+    target = f"{action}:{resource}"
+    if any(glob_matches(policy["resource"], target) for policy in config["policies"]):
+        return "deny"
+    for rule in reversed(config["permissions"]):
+        if glob_matches(rule["action"], action) and glob_matches(rule["resource"], resource):
+            return rule["effect"]
+    return "unmatched"
+
+
+def opencode_loosening(config: dict, rule: dict) -> str | None:
+    """Why this agent allow rule would win over a global ask or deny, or None. Agent rules apply after global ones."""
+    action = rule["action"]
+    if "*" in action or "?" in action:
+        return f"allows a pattern of actions: {action}"
+    matching = [item for item in config["permissions"] if glob_matches(item["action"], action)]
+    last_whole = max((index for index, item in enumerate(matching) if item["resource"] == "*"), default=None)
+    if last_whole is None or any(item["effect"] != "allow" for item in matching[last_whole:]):
+        return f"allows {action}, which the global rules ask about or deny"
+    return None
+
+
+def opencode_permission_errors(config: dict, agent_rules: dict[str, list[dict]], policy: dict) -> list[str]:
+    from tooling.generate.registry_sync import opencode_tool_name
+
+    errors: list[str] = []
+    for server, record in policy["servers"].items():
+        for tool, classification in record["tools"].items():
+            name = opencode_tool_name(server, tool)
+            expected = policy["classes"][classification]["native_permission"]
+            actual = opencode_verdict(config, name, "*")
+            if actual != expected:
+                errors.append(f"opencode {server}:{tool} resolves to {actual}, expected {expected}")
+    for name in ("nowhere_tool", "datagrip_execute_tool", "execute", "webfetch"):
+        if opencode_verdict(config, name, "*") != "ask":
+            errors.append(f"opencode must ask for a tool nobody classified: {name}")
+    for command, expected in SHELL_DECISIONS.items():
+        for prefix in ("", "rtk "):
+            actual = opencode_verdict(config, "shell", prefix + command)
+            if actual != expected:
+                errors.append(f"opencode shell policy: {prefix + command!r} resolves to {actual}, expected {expected}")
+    for tool in ("read", "edit", "write"):
+        for path in OPENCODE_SECRETS:
+            if opencode_verdict(config, tool, path) != "deny":
+                errors.append(f"opencode must deny {tool} of a protected path: {path}")
+        for path in OPENCODE_READABLE:
+            if opencode_verdict(config, tool, path) == "deny":
+                errors.append(f"opencode must not deny {tool} of {path}")
+    for agent, rules in sorted(agent_rules.items()):
+        for rule in rules:
+            reason = opencode_loosening(config, rule) if rule["effect"] != "deny" else None
+            if reason:
+                errors.append(f"opencode {agent} {reason}")
+    return errors
+
+
+def opencode_errors(policy: dict) -> list[str]:
+    from tooling.generate.registry_sync import load_agents, load_skills, render_opencode_outputs
+
+    outputs, _ = render_opencode_outputs(load_skills(), load_agents(), policy)
+    config = json.loads(outputs["config/opencode.json"])
+    agent_rules = {
+        path: [json.loads(line[4:]) for line in text.splitlines() if line.startswith("  - ")]
+        for path, text in outputs.items()
+        if path.startswith("agents/")
+    }
+    errors = opencode_permission_errors(config, agent_rules, policy)
+
+    def seeded(**changes: list) -> dict:
+        return {**config, **changes}
+
+    permissions, policies = config["permissions"], config["policies"]
+    mcp_name = "codegraph_codegraph_explore"
+    denied_command = next(command for command, verdict in SHELL_DECISIONS.items() if verdict == "deny")
+    without_that_deny = [item for item in policies if not glob_matches(item["resource"], f"shell:{denied_command}")]
+    mutations = (
+        (
+            "a drifted MCP verdict",
+            seeded(permissions=[*permissions, {"action": mcp_name, "resource": "*", "effect": "deny"}]),
+        ),
+        ("a missing catch-all ask", seeded(permissions=permissions[1:])),
+        (
+            "a shell allow after the asks",
+            seeded(permissions=[*permissions, {"action": "shell", "resource": "*", "effect": "allow"}]),
+        ),
+        ("a dropped shell deny", seeded(policies=without_that_deny)),
+        (
+            "a dropped secret deny",
+            seeded(policies=[item for item in policies if not item["resource"].startswith("read:")]),
+        ),
+    )
+    for label, candidate in mutations:
+        if not opencode_permission_errors(candidate, agent_rules, policy):
+            errors.append(f"opencode permission regression: {label} was not detected")
+    for action in ("shell", "*", "codegraph_*", "notion_notion-create-pages"):
+        loosened = {**agent_rules, "probe": [{"action": action, "resource": "*", "effect": "allow"}]}
+        if not any("opencode probe " in error for error in opencode_permission_errors(config, loosened, policy)):
+            errors.append(f"opencode permission regression: an agent allowing {action} was not detected")
+    return errors
+
+
 def main() -> int:
     from tooling.generate.registry_sync import (
         SETTINGS_TEMPLATE_PATH,
@@ -854,10 +960,11 @@ def main() -> int:
     if playwright_child_errors("probe", ["mcp__codegraph__codegraph_explore"]):
         errors.append("playwright regression: a child without Playwright tools was refused")
     errors.extend(pi_errors(policy))
+    errors.extend(opencode_errors(policy))
     if errors:
         print("\n".join(errors), file=sys.stderr)
         return 1
-    print("Claude Code and Pi MCP operation policy regression passed.")
+    print("Claude Code, Pi, and OpenCode MCP operation policy regression passed.")
     return 0
 
 

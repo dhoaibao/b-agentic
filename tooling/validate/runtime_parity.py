@@ -293,6 +293,7 @@ def validate(runtime: str, texts: dict[str, str], skills: list[dict]) -> list[st
 ELIGIBILITY = {
     "claude": "contains none of `Edit`, `Write`, `NotebookEdit`",
     "pi": "contains none of `edit`, `write`",
+    "opencode": "denies the `edit` action",
 }
 
 
@@ -304,14 +305,13 @@ def marker_errors(sources: dict[str, str]) -> list[str]:
     return []
 
 
-def pi_texts(skills: list[dict]) -> dict[str, str]:
-    """The Pi kernel and skills rendered in memory, as the installer renders them; nothing is written."""
+def rendered_texts(runtime: str, skills: list[dict]) -> dict[str, str]:
+    """A non-Claude runtime's kernel and skills rendered in memory, as --render writes them; nothing is written."""
     sys.path.insert(0, str(ROOT))
     from tooling.generate import registry_sync
 
-    outputs, _ = registry_sync.render_pi_outputs(
-        registry_sync.load_skills(), registry_sync.load_agents(), registry_sync.load_policy()
-    )
+    render = {"pi": registry_sync.render_pi_outputs, "opencode": registry_sync.render_opencode_outputs}[runtime]
+    outputs, _ = render(registry_sync.load_skills(), registry_sync.load_agents(), registry_sync.load_policy())
     texts = {"kernel": outputs["kernel.md"]}
     texts.update({skill["name"]: outputs[f"skills/{skill['name']}/SKILL.md"] for skill in skills})
     return texts
@@ -320,10 +320,10 @@ def pi_texts(skills: list[dict]) -> dict[str, str]:
 def main() -> int:
     skills = json.loads((ROOT / "skills/registry.yaml").read_text())["skills"]
     errors: list[str] = []
-    runtimes = (("claude", "references/kernel.template.md", "skills"), ("pi", "", ""))
+    runtimes = (("claude", "references/kernel.template.md", "skills"), ("pi", "", ""), ("opencode", "", ""))
     for runtime, kernel, directory in runtimes:
-        if runtime == "pi":
-            texts = pi_texts(skills)
+        if runtime != "claude":
+            texts = rendered_texts(runtime, skills)
         else:
             paths = {"kernel": ROOT / kernel}
             paths.update({skill["name"]: ROOT / directory / skill["name"] / "SKILL.md" for skill in skills})
@@ -360,7 +360,7 @@ def main() -> int:
     if errors:
         print("\n".join(errors), file=sys.stderr)
         return 1
-    print("Runtime instruction parity checks passed (Claude Code and Pi; live behavior unverified).")
+    print("Runtime instruction parity checks passed (Claude Code, Pi, and OpenCode; live behavior unverified).")
     return 0
 
 

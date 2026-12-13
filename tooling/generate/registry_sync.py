@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Render Claude Code delivery assets from b-agentic's canonical sources.
 
-With `--render pi --out DIR` it renders Pi (kernel, skills, prompt templates, agents) into a
-new or empty DIR outside the checkout; the install step calls this, and no Pi file is ever committed. `--check`
-and `--self-test` render Pi in memory and fail on any Pi output error (ADR-030, ADR-032).
+With `--render pi --out DIR` it renders Pi (kernel, skills, prompt templates, agents), and with `--render
+opencode` the OpenCode tree (kernel, skills, commands, agents, permissions; no installer ships it, ADR-059), into
+a new or empty DIR outside the checkout; no rendered file is ever committed. `--check` and `--self-test` render
+both in memory and fail on any output error (ADR-030, ADR-032).
 """
 
 from __future__ import annotations
@@ -50,6 +51,7 @@ RUNTIME_BLOCK_OPEN = re.compile(r"^ *<!-- runtime: ([a-z]+(?:,[a-z]+)*) -->$")
 RUNTIME_BLOCK_CLOSE = re.compile(r"^ *<!-- /runtime -->$")
 
 MAX_KERNEL_BYTES = 12_000
+CLAUDE_MCP_TOOL_FORMAT = "mcp__{server}__{tool}"
 MAX_KERNEL_LINES = 100
 README_SKILLS_START = "<!-- generated:skills-table:start -->"
 README_SKILLS_END = "<!-- generated:skills-table:end -->"
@@ -498,6 +500,17 @@ def apply_glossary(text: str, runtime: str, hits: set[str] | None = None) -> str
             if hits is not None:
                 hits.add(entry["from"])
             text = text.replace(entry["from"], entry["to"])
+    return rename_mcp_tools(text, runtime)
+
+
+def rename_mcp_tools(text: str, runtime: str) -> str:
+    """Rewrite `mcp__<server>__` prefixes of the policy's servers into the runtime's own tool-name format."""
+    template = RUNTIMES[runtime].get("mcp_tool_format", CLAUDE_MCP_TOOL_FORMAT)
+    if template == CLAUDE_MCP_TOOL_FORMAT:
+        return text
+    # Longest first, so `playwright_ext` is not rewritten as `playwright`.
+    for server in sorted(load_policy()["servers"], key=len, reverse=True):
+        text = text.replace(f"mcp__{server}__", template.partition("{tool}")[0].format(server=server))
     return text
 
 
@@ -1407,10 +1420,12 @@ def worker_tool_list(agents: dict[str, dict[str, Any]], policy: dict[str, Any]) 
     return [*WORKER_TOOLS, *worker_mcp_tools(agents, policy)]
 
 
+PROMPT_TOOLS = {"claude": "AskUserQuestion", "pi": "ask_user_question", "opencode": "question"}
+
+
 def render_worker_body(name: str, runtime: str = "claude") -> list[str]:
-    is_pi = runtime == "pi"
     config_dir = RUNTIMES[runtime]["config_dir"]
-    prompt_tool = "ask_user_question" if is_pi else "AskUserQuestion"
+    prompt_tool = PROMPT_TOOLS[runtime]
     return [
         f"You are the b-agentic `{name}` subagent: a writer child of a `/b-flow` run. The main session gives you exactly one approved plan step with its packet and waits; it edits nothing while you work. Do not route, ask the user, delegate, or launch a nested subagent.",
         "",
@@ -2304,11 +2319,382 @@ def validate_pi_regressions(
             errors.append("pi regression: drifted thinking on fixture must fail output checks")
     finally:
         RUNTIMES["pi"]["agents"] = saved_agents
-    errors.extend(validate_pi_write_path(outputs))
+    errors.extend(validate_render_write_path("pi", outputs))
     return errors
 
 
-def validate_pi_write_path(outputs: dict[str, str]) -> list[str]:
+OPENCODE_NEVER_DENIED = {"*", "shell", "read"}
+
+
+def opencode_tool_name(server: str, tool: str) -> str:
+    name = re.sub(r"[^A-Za-z0-9_-]", "_", tool)
+    return RUNTIMES["opencode"]["mcp_tool_format"].format(server=server, tool=name)
+
+
+def opencode_rule(action: str, effect: str, resource: str = "*") -> dict[str, str]:
+    return {"action": action, "resource": resource, "effect": effect}
+
+
+def opencode_allowed_tools(
+    name: str, agents: dict[str, dict[str, Any]], policy: dict[str, Any], *, worker: bool
+) -> list[str]:
+    """The child's MCP allowlist (ADR-023) in OpenCode's tool names."""
+    if worker:
+        claude_names = worker_mcp_tools(agents, policy)
+    else:
+        claude_names = [*agent_mcp_tools(agents[name], policy), *agents[name].get("conditional_tools", [])]
+    ids = {
+        mcp_tool_name(server, tool): opencode_tool_name(server, tool)
+        for server, record in policy["servers"].items()
+        for tool in record["tools"]
+    }
+    return [ids[claude_name] for claude_name in claude_names]
+
+
+def opencode_agent_rules(denied: list[str], allowed: list[str], policy: dict[str, Any]) -> list[dict[str, str]]:
+    """Deny rules, then the allowlist. An agent rule wins over the global ones, so it never allows anything else.
+
+    Every server deny precedes every allow: `playwright_*` also matches the `playwright_ext` tools.
+    """
+    return [
+        *(opencode_rule(action, "deny") for action in denied),
+        *(opencode_rule(f"{server}_*", "deny") for server in policy["servers"]),
+        *(opencode_rule(tool, "allow") for tool in allowed),
+    ]
+
+
+def render_opencode_agent_file(
+    description: str, entry: dict[str, Any], rules: list[dict[str, str]], body: list[str]
+) -> str:
+    return "\n".join(
+        [
+            "---",
+            f"description: {json.dumps(description)}",
+            "mode: subagent",
+            *([f"model: {entry['model']}"] if "model" in entry else []),
+            "permissions:",
+            # A JSON object is a YAML flow mapping, so each rule stays one checkable line.
+            *(f"  - {json.dumps(rule)}" for rule in rules),
+            "---",
+            "",
+            *body,
+        ]
+    )
+
+
+def opencode_specialist_body(name: str, skills: list[dict[str, Any]]) -> list[str]:
+    config_dir = RUNTIMES["opencode"]["config_dir"]
+    skill_list = " or ".join(
+        f"`{skill['name']}`"
+        for skill in skills
+        if skill["execution"]["mode"] == "subagent" and skill["execution"]["agent"] == name
+    )
+    return [
+        f"You are the b-agentic `{name}` subagent. The main session delegates only {skill_list} to you and has already selected the exact skill; do not route again or launch a nested subagent.",
+        "",
+        f"Read and execute the named skill from the installed `{config_dir}/skills/<name>/SKILL.md` for the supplied bounded task. Return that skill's own Output format; do not substitute a profile-specific template. The skill's Delegation boundary directs the main session to delegate; you are the named child, so execute its steps.",
+        "",
+        "Remain read-only. Do not edit, write, commit, stage, run generators or fixers, or ask the user questions. Do not execute external/shared mutation, local upload, lifecycle, or authentication actions; report the required operation to the main session. A returned result is not authority to change files, commit, push, or report task completion. If a required tool is absent, tell the main session rather than bypassing the allowlist.",
+        "",
+        TURN_BUDGET_NOTICE,
+        "",
+        "<!-- Managed by b-agentic. Generated from skills/registry.yaml. Do not edit this file. -->",
+        "",
+    ]
+
+
+def render_opencode_command(skill: dict[str, Any]) -> str:
+    """A thin `/b-<name>` command that points at the installed OpenCode skill."""
+    name = skill["name"]
+    first_sentence = skill["prompt"]["description"].split(". ")[0].rstrip(".") + "."
+    return "\n".join(
+        [
+            "---",
+            f"description: {json.dumps(first_sentence, ensure_ascii=False)}",
+            "---",
+            "",
+            f"Read the installed `{RUNTIMES['opencode']['config_dir']}/skills/{name}/SKILL.md` and follow it for this request.",
+            "",
+            "Arguments: $ARGUMENTS",
+            "",
+            "<!-- Generated from skills/registry.yaml. Edit that source, not this file. -->",
+            "",
+        ]
+    )
+
+
+def opencode_secret_resources() -> list[str]:
+    """The denied secret files as OpenCode resources, at the root of the project and in any folder."""
+    names = [glob.removeprefix("**/") for glob in DENY_READ_GLOBS]
+    return [form for name in names for form in (name, f"*/{name}")]
+
+
+def render_opencode_config(policy: dict[str, Any]) -> dict[str, Any]:
+    """The global `permissions` and `policies` the installer merges; a later permission rule wins.
+
+    The leading catch-all asks for every tool nobody named, a user's own MCP server included. Hard denies are
+    policies, which neither a project nor `--auto` can override. MCP servers are not defined here yet.
+    """
+    ask, deny = shell_pattern_rules()
+    denied = set(deny)
+    permissions = [opencode_rule("*", "ask")]
+    permissions.extend(opencode_rule(action, "allow") for action in RUNTIMES["opencode"]["native_allow_actions"])
+    for server, record in policy["servers"].items():
+        for tool, class_name in record["tools"].items():
+            verdict = policy["classes"][class_name]["native_permission"]
+            permissions.append(opencode_rule(opencode_tool_name(server, tool), verdict))
+    permissions.extend(opencode_rule("shell", "ask", pattern) for pattern in ask if pattern not in denied)
+    resources = [f"shell:{pattern}" for pattern in deny]
+    resources.extend(f"{tool}:{name}" for tool in ("read", "edit", "write") for name in opencode_secret_resources())
+    policies = [{"action": "tool.use", "resource": resource, "effect": "deny"} for resource in resources]
+    return {"permissions": permissions, "policies": policies}
+
+
+def render_opencode_outputs(
+    skills: list[dict[str, Any]],
+    agents: dict[str, dict[str, Any]],
+    policy: dict[str, Any],
+    workers: dict[str, dict[str, Any]] | None = None,
+) -> tuple[dict[str, str], set[str]]:
+    """Every rendered OpenCode file keyed by its path under the target directory, and the glossary entries that matched."""
+    workers = workers if workers is not None else load_workers()
+    opencode = RUNTIMES["opencode"]
+    hits: set[str] = set()
+    outputs = {"kernel.md": render_runtime_kernel(skills, policy, "opencode", hits)}
+    for skill in skills:
+        outputs[f"skills/{skill['name']}/SKILL.md"] = render_skill_file(skill, "opencode", hits)
+        outputs[f"commands/{skill['name']}.md"] = render_opencode_command(skill)
+    for name, agent in agents.items():
+        allowed = opencode_allowed_tools(name, agents, policy, worker=False)
+        outputs[f"agents/{name}.md"] = render_opencode_agent_file(
+            agent["description"],
+            opencode["agents"].get(name, {}),
+            opencode_agent_rules(opencode["denied_agent_actions"], allowed, policy),
+            opencode_specialist_body(name, skills),
+        )
+    for name, worker in workers.items():
+        allowed = opencode_allowed_tools(name, agents, policy, worker=True)
+        outputs[f"agents/{name}.md"] = render_opencode_agent_file(
+            worker["description"],
+            opencode["workers"].get(name, {}),
+            opencode_agent_rules(opencode["denied_worker_actions"], allowed, policy),
+            render_worker_body(name, "opencode"),
+        )
+    outputs["config/opencode.json"] = json.dumps(render_opencode_config(policy), indent=2) + "\n"
+    return outputs, hits
+
+
+def opencode_agent_errors(path: str, text: str, agents: dict[str, dict[str, Any]], policy: dict[str, Any]) -> list[str]:
+    opencode = RUNTIMES["opencode"]
+    name = PurePosixPath(path).stem
+    is_worker = name in MANAGED_WORKER_NAMES
+    if not is_worker and name not in MANAGED_SUBAGENT_NAMES:
+        return [f"opencode output {path}: unexpected agent"]
+    label = f"opencode output {path}"
+    head, separator, _body = text.partition("\n---\n")
+    if not separator:
+        return [f"{label}: missing frontmatter"]
+    lines = head.removeprefix("---\n").splitlines()
+    rules: list[dict[str, str]] = []
+    for line in lines:
+        if line.startswith("  - "):
+            try:
+                rules.append(json.loads(line[4:]))
+            except ValueError:
+                return [f"{label}: unreadable permission rule {line!r}"]
+    errors: list[str] = []
+    if "mode: subagent" not in lines:
+        errors.append(f"{label}: an agent must set mode: subagent")
+    entry = opencode["workers" if is_worker else "agents"].get(name, {})
+    model = next((line.removeprefix("model: ") for line in lines if line.startswith("model: ")), None)
+    if model != entry.get("model"):
+        errors.append(f"{label}: expected model {entry.get('model')!r}")
+    allowed = opencode_allowed_tools(name, agents, policy, worker=is_worker)
+    listed = [rule["action"] for rule in rules if rule["effect"] != "deny"]
+    if sorted(listed) != sorted(allowed) or any(rule["effect"] == "ask" for rule in rules):
+        errors.append(f"{label}: the only rules that are not denies must allow exactly {sorted(allowed)}")
+    for index, rule in enumerate(rules):
+        if rule["resource"] != "*":
+            errors.append(f"{label}: an agent rule must cover every resource: {rule['action']}")
+        if rule["effect"] != "allow":
+            continue
+        server = next((item for item in policy["servers"] if rule["action"].startswith(f"{item}_")), None)
+        if server is None or opencode_rule(f"{server}_*", "deny") not in rules[:index]:
+            errors.append(f"{label}: {rule['action']} must be an MCP tool allowed after its server deny")
+    denied = {rule["action"] for rule in rules if rule["effect"] == "deny"}
+    required = opencode["denied_worker_actions" if is_worker else "denied_agent_actions"]
+    missing = sorted(({*required, *(f"{server}_*" for server in policy["servers"])}) - denied)
+    if missing:
+        errors.append(f"{label}: missing deny rules {missing}")
+    if is_worker and "edit" in denied:
+        errors.append(f"{label}: the worker must be able to edit")
+    return errors
+
+
+def opencode_config_errors(text: str) -> list[str]:
+    """What the rendered config must keep; mcp_policy.py checks each verdict against the policy."""
+    label = "opencode output config/opencode.json"
+    try:
+        config = json.loads(text)
+        permissions, policies = config["permissions"], config["policies"]
+    except (ValueError, KeyError, TypeError):
+        return [f"{label}: expected permissions and policies"]
+    errors: list[str] = []
+    if not permissions or permissions[0] != opencode_rule("*", "ask"):
+        errors.append(f"{label}: the first permission rule must ask for every action")
+    if any(rule["action"] == "*" and rule["effect"] == "allow" for rule in permissions):
+        errors.append(f"{label}: no rule may allow every action")
+    if any(policy["effect"] != "deny" or policy["action"] != "tool.use" for policy in policies):
+        errors.append(f"{label}: every policy must deny tool use")
+    return errors
+
+
+def opencode_output_errors(
+    outputs: dict[str, str],
+    hits: set[str],
+    skills: list[dict[str, Any]],
+    agents: dict[str, dict[str, Any]],
+    policy: dict[str, Any],
+) -> list[str]:
+    """What a rendered OpenCode tree must satisfy; the check never writes into the checkout."""
+    errors: list[str] = []
+    for path, text in sorted(outputs.items()):
+        parts = PurePosixPath(path).parts
+        if PurePosixPath(path).is_absolute() or ".." in parts or "." in parts or "\\" in path:
+            errors.append(f"opencode output {path!r}: the path must stay inside the target directory")
+        for token in forbidden_hits(text, "opencode"):
+            errors.append(f"opencode output {path}: forbidden token {token!r}")
+        if "<!-- runtime" in text or "<!-- /runtime" in text:
+            errors.append(f"opencode output {path}: unresolved runtime marker")
+    for entry in RUNTIMES["opencode"].get("glossary", []):
+        if entry["from"] not in hits:
+            errors.append(
+                f"opencode glossary entry matches nothing and has drifted from the prompts: {entry['from'][:70]!r}"
+            )
+    kernel = outputs.get("kernel.md", "")
+    if len(kernel.encode()) > MAX_KERNEL_BYTES:
+        errors.append(f"opencode kernel exceeds the {MAX_KERNEL_BYTES:,} byte kernel budget")
+    if len(kernel.splitlines()) > MAX_KERNEL_LINES:
+        errors.append(f"opencode kernel exceeds the {MAX_KERNEL_LINES} line kernel budget")
+    for skill in skills:
+        name = skill["name"]
+        if f"commands/{name}.md" not in outputs:
+            errors.append(f"opencode output: missing command commands/{name}.md")
+        body = outputs.get(f"skills/{name}/SKILL.md")
+        if body is None:
+            errors.append(f"opencode output: missing skill skills/{name}/SKILL.md")
+            continue
+        description = re.search(r"^description: (.*)$", body, re.M)
+        if description is None or len(description.group(1)) > PI_SKILL_DESCRIPTION_LIMIT:
+            errors.append(
+                f"opencode output skills/{name}/SKILL.md: description missing or over {PI_SKILL_DESCRIPTION_LIMIT} characters"
+            )
+    for name in sorted(MANAGED_SUBAGENT_NAMES | MANAGED_WORKER_NAMES):
+        if f"agents/{name}.md" not in outputs:
+            errors.append(f"opencode output: missing agent agents/{name}.md")
+    for path, text in sorted(outputs.items()):
+        if path.startswith("agents/"):
+            errors.extend(opencode_agent_errors(path, text, agents, policy))
+    flow = outputs.get("skills/b-flow/SKILL.md", "")
+    for clause, message in (
+        ("--gate reviewer", "the review gate must be recorded as reviewer"),
+        ("b-worker", "must include b-worker guidance"),
+        ("one `shell` tool call per check", "must include parallel_checks guidance"),
+    ):
+        if flow and clause not in flow:
+            errors.append(f"opencode output skills/b-flow/SKILL.md: {message}")
+    errors.extend(opencode_config_errors(outputs.get("config/opencode.json", "")))
+    return errors
+
+
+def validate_opencode_regressions(
+    skills: list[dict[str, Any]],
+    agents: dict[str, dict[str, Any]],
+    policy: dict[str, Any],
+    workers: dict[str, dict[str, Any]],
+) -> list[str]:
+    """Seeded mutations of the rendered OpenCode tree and of its runtime entry must each be caught."""
+    if "opencode" not in RUNTIMES:
+        return []
+    errors: list[str] = []
+    outputs, hits = render_opencode_outputs(skills, agents, policy, workers)
+
+    def caught(changed: dict[str, str], seen: set[str] = hits) -> bool:
+        return bool(opencode_output_errors({**outputs, **changed}, seen, skills, agents, policy))
+
+    if caught({}):
+        return ["opencode regression: the unmutated render must pass its own checks"]
+
+    def with_rule(path: str, rule: dict[str, str]) -> str:
+        head, separator, body = outputs[path].partition("\n---\n")
+        return f"{head}\n  - {json.dumps(rule)}{separator}{body}"
+
+    def without_rule(path: str, action: str) -> str:
+        return outputs[path].replace(f"  - {json.dumps(opencode_rule(action, 'deny'))}\n", "")
+
+    reviewer, worker = "agents/b-reviewer.md", "agents/b-worker.md"
+    config = json.loads(outputs["config/opencode.json"])
+    mutations: list[tuple[str, dict[str, str]]] = [
+        *(
+            (f"an agent allowing {action}", {reviewer: with_rule(reviewer, opencode_rule(action, "allow"))})
+            for action in ("shell", "edit", "read", "*", "notion_notion-search")
+        ),
+        *(
+            (f"an agent without its {action} deny", {reviewer: without_rule(reviewer, action)})
+            for action in ("edit", "subagent", "question", "execute")
+        ),
+        (
+            "a worker allowing another MCP tool",
+            {worker: with_rule(worker, opencode_rule("context7_query-docs", "allow"))},
+        ),
+        ("a forbidden token", {"skills/b-plan/SKILL.md": outputs["skills/b-plan/SKILL.md"] + "mcp__codegraph__x"}),
+        (
+            "a config without the catch-all ask",
+            {"config/opencode.json": json.dumps({**config, "permissions": config["permissions"][1:]})},
+        ),
+        (
+            "a config that allows everything",
+            {
+                "config/opencode.json": json.dumps(
+                    {**config, "permissions": [*config["permissions"], opencode_rule("*", "allow")]}
+                )
+            },
+        ),
+        (
+            "a policy that allows",
+            {
+                "config/opencode.json": json.dumps(
+                    {**config, "policies": [{**config["policies"][0], "effect": "allow"}]}
+                )
+            },
+        ),
+    ]
+    for label, changed in mutations:
+        if not caught(changed):
+            errors.append(f"opencode regression: {label} was not detected")
+    if not caught({}, set()):
+        errors.append("opencode regression: a drifted glossary entry was not detected")
+
+    entry = RUNTIMES["opencode"]
+    for label, key, value in (
+        ("an unknown agent", "agents", {**entry["agents"], "b-extra": {}}),
+        ("a model without a provider", "workers", {"b-worker": {"model": "gpt"}}),
+        ("an editing tool list without edit", "editing_tools", ["write"]),
+        ("a denied shell", "denied_agent_actions", [*entry["denied_agent_actions"], "shell"]),
+        (
+            "a specialist that may edit",
+            "denied_agent_actions",
+            [a for a in entry["denied_agent_actions"] if a != "edit"],
+        ),
+        ("a catch-all native allow", "native_allow_actions", [*entry["native_allow_actions"], "*"]),
+    ):
+        if not validate_opencode_runtime({**entry, key: value}, "probe"):
+            errors.append(f"opencode regression: {label} was not detected")
+    errors.extend(validate_render_write_path("opencode", outputs))
+    return errors
+
+
+def validate_render_write_path(runtime: str, outputs: dict[str, str]) -> list[str]:
     """The --render entry point writes exactly the rendered file set, and refuses a checkout, non-empty, or Claude target."""
     import contextlib
     import io
@@ -2317,16 +2703,16 @@ def validate_pi_write_path(outputs: dict[str, str]) -> list[str]:
     errors: list[str] = []
     with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
         with tempfile.TemporaryDirectory() as tmp:
-            target = Path(tmp) / "pi"
-            if write_runtime_tree("pi", target) != 0:
-                errors.append("pi regression: rendering into a new directory must succeed")
+            target = Path(tmp) / runtime
+            if write_runtime_tree(runtime, target) != 0:
+                errors.append(f"{runtime} regression: rendering into a new directory must succeed")
             written = {path.relative_to(target).as_posix() for path in target.rglob("*") if path.is_file()}
             if written != set(outputs):
-                errors.append("pi regression: the rendered directory must hold exactly the rendered file set")
-            if write_runtime_tree("pi", target) != 2:
-                errors.append("pi regression: a non-empty target directory must be refused")
+                errors.append(f"{runtime} regression: the rendered directory must hold exactly the rendered file set")
+            if write_runtime_tree(runtime, target) != 2:
+                errors.append(f"{runtime} regression: a non-empty target directory must be refused")
         with tempfile.TemporaryDirectory() as tmp:
-            target = Path(tmp) / "pi"
+            target = Path(tmp) / runtime
             real_write = Path.write_text
             calls = {"count": 0}
 
@@ -2337,30 +2723,49 @@ def validate_pi_write_path(outputs: dict[str, str]) -> list[str]:
                 return real_write(self, *args, **kwargs)
 
             with mock.patch.object(Path, "write_text", failing_write):
-                if write_runtime_tree("pi", target) != 1:
-                    errors.append("pi regression: a failed write must fail the render")
+                if write_runtime_tree(runtime, target) != 1:
+                    errors.append(f"{runtime} regression: a failed write must fail the render")
             if target.exists() or any(Path(tmp).iterdir()):
-                errors.append("pi regression: a failed write must leave neither the target nor a staging directory")
-            if write_runtime_tree("pi", target) != 0:
-                errors.append("pi regression: a render must succeed again after a failed one")
+                errors.append(
+                    f"{runtime} regression: a failed write must leave neither the target nor a staging directory"
+                )
+            if write_runtime_tree(runtime, target) != 0:
+                errors.append(f"{runtime} regression: a render must succeed again after a failed one")
         with tempfile.TemporaryDirectory() as tmp:
-            target = Path(tmp) / "pi"
+            target = Path(tmp) / runtime
             target.mkdir()
             with mock.patch.object(os, "replace", side_effect=OSError("simulated rename failure")):
-                if write_runtime_tree("pi", target) != 1:
-                    errors.append("pi regression: a failed final rename must fail the render")
+                if write_runtime_tree(runtime, target) != 1:
+                    errors.append(f"{runtime} regression: a failed final rename must fail the render")
             if not target.is_dir() or any(target.iterdir()):
-                errors.append("pi regression: a failed final rename must leave the empty target as it was")
-            if {path.name for path in Path(tmp).iterdir()} != {"pi"}:
-                errors.append("pi regression: a failed final rename must leave no staging directory")
-            if write_runtime_tree("pi", target) != 0 or not (target / "kernel.md").is_file():
-                errors.append("pi regression: a render must replace an existing empty target")
-        inside = ROOT / "skills" / "pi-selftest-target"
-        if write_runtime_tree("pi", inside) != 2 or inside.exists():
-            errors.append("pi regression: a target inside the checkout must be refused and left uncreated")
-        if write_runtime_tree("claude", Path(tempfile.gettempdir()) / "pi-selftest-claude") != 2:
-            errors.append("pi regression: the claude runtime must be refused by --render")
+                errors.append(f"{runtime} regression: a failed final rename must leave the empty target as it was")
+            if {path.name for path in Path(tmp).iterdir()} != {runtime}:
+                errors.append(f"{runtime} regression: a failed final rename must leave no staging directory")
+            if write_runtime_tree(runtime, target) != 0 or not (target / "kernel.md").is_file():
+                errors.append(f"{runtime} regression: a render must replace an existing empty target")
+        inside = ROOT / "skills" / f"{runtime}-selftest-target"
+        if write_runtime_tree(runtime, inside) != 2 or inside.exists():
+            errors.append(f"{runtime} regression: a target inside the checkout must be refused and left uncreated")
+        if write_runtime_tree("claude", Path(tempfile.gettempdir()) / f"{runtime}-selftest-claude") != 2:
+            errors.append(f"{runtime} regression: the claude runtime must be refused by --render")
     return errors
+
+
+def render_runtime(
+    runtime: str,
+    skills: list[dict[str, Any]],
+    agents: dict[str, dict[str, Any]],
+    policy: dict[str, Any],
+    workers: dict[str, dict[str, Any]],
+) -> tuple[dict[str, str], list[str]]:
+    """One rendered runtime tree in memory, and what is wrong with it."""
+    if runtime == "pi":
+        outputs, hits = render_pi_outputs(skills, agents, policy, workers)
+        return outputs, pi_output_errors(outputs, hits)
+    if runtime == "opencode":
+        outputs, hits = render_opencode_outputs(skills, agents, policy, workers)
+        return outputs, opencode_output_errors(outputs, hits, skills, agents, policy)
+    return {}, [f"no renderer for runtime {runtime!r}"]
 
 
 def write_runtime_tree(runtime: str, out: Path) -> int:
@@ -2393,8 +2798,7 @@ def write_runtime_tree(runtime: str, out: Path) -> int:
     if errors:
         print("\n".join(errors), file=sys.stderr)
         return 1
-    outputs, hits = render_pi_outputs(skills, agents, policy, workers)
-    errors = pi_output_errors(outputs, hits)
+    outputs, errors = render_runtime(runtime, skills, agents, policy, workers)
     if errors:
         print("\n".join(errors), file=sys.stderr)
         return 1
@@ -2692,6 +3096,9 @@ def validate_regressions(
         errors.append("MCP policy regression: retired exposure field must fail")
     errors.extend(validate_runtime_regressions())
     errors.extend(validate_pi_regressions(skills, agents, policy))
+    errors.extend(
+        validate_opencode_regressions(skills, agents, policy, workers if workers is not None else load_workers())
+    )
     return errors
 
 
@@ -2898,6 +3305,43 @@ def validate_pi_runtime(config: dict[str, Any], label: str) -> list[str]:
     return errors
 
 
+def validate_opencode_runtime(config: dict[str, Any], label: str) -> list[str]:
+    """Shape checks for the opencode entry: agents only deny, never shell or read, and specialists cannot edit."""
+    errors: list[str] = []
+    for key in ("native_allow_actions", "denied_agent_actions", "denied_worker_actions"):
+        non_empty_string_list(config.get(key), f"{label}.{key}", errors)
+    if config.get("mcp_tool_format") != "{server}_{tool}":
+        errors.append(f"{label}.mcp_tool_format: OpenCode names an MCP tool {{server}}_{{tool}}")
+    if "edit" not in (config.get("editing_tools") or []):
+        errors.append(f"{label}.editing_tools: must include 'edit'")
+    native = config.get("native_allow_actions") or []
+    if "*" in native or "shell" not in native:
+        errors.append(f"{label}.native_allow_actions: must name each action, shell included")
+    for key, required in (
+        ("denied_agent_actions", {"edit", "subagent", "question", "execute"}),
+        ("denied_worker_actions", {"subagent", "question", "execute"}),
+    ):
+        denied = set(config.get(key) or [])
+        if not required <= denied:
+            errors.append(f"{label}.{key}: must include {sorted(required)}")
+        forbidden = OPENCODE_NEVER_DENIED | ({"edit"} if key == "denied_worker_actions" else set())
+        if denied & forbidden:
+            errors.append(f"{label}.{key}: must not include {sorted(denied & forbidden)}")
+    for field_name, expected_names in (("agents", MANAGED_SUBAGENT_NAMES), ("workers", MANAGED_WORKER_NAMES)):
+        entries = config.get(field_name)
+        if not isinstance(entries, dict) or set(entries) != expected_names:
+            errors.append(f"{label}.{field_name}: keys must be exactly {sorted(expected_names)}")
+            continue
+        for name, entry in entries.items():
+            if not isinstance(entry, dict) or set(entry) - {"model"}:
+                errors.append(f"{label}.{field_name}.{name}: expected an object holding at most a model")
+            elif "model" in entry and not PI_AGENT_MODEL.fullmatch(str(entry["model"])):
+                errors.append(f"{label}.{field_name}.{name}.model: must be provider/model")
+    if "mcp__" not in (config.get("forbidden_tokens") or []):
+        errors.append(f"{label}.forbidden_tokens: must include 'mcp__'")
+    return errors
+
+
 def validate_runtimes() -> list[str]:
     errors: list[str] = []
     for name, config in RUNTIMES.items():
@@ -2931,6 +3375,8 @@ def validate_runtimes() -> list[str]:
             errors.append(f"{label}.mcp_tool_format: must contain {{server}} and {{tool}}")
         if name == "pi":
             errors.extend(validate_pi_runtime(config, label))
+        if name == "opencode":
+            errors.extend(validate_opencode_runtime(config, label))
     claude = RUNTIMES["claude"]
     if claude.get("mcp_tool_format") != "mcp__{server}__{tool}":
         errors.append("runtimes.claude: MCP format must be mcp__{server}__{tool}")
@@ -2969,11 +3415,10 @@ def sync_outputs(check: bool) -> int:
     if errors:
         print("\n".join(errors), file=sys.stderr)
         return 1
-    if "pi" in RUNTIMES:
-        pi_outputs, pi_hits = render_pi_outputs(skills, agents, policy, workers)
-        pi_errors = pi_output_errors(pi_outputs, pi_hits)
-        if pi_errors:
-            print("\n".join(pi_errors), file=sys.stderr)
+    for runtime in sorted(set(RUNTIMES) - {"claude"}):
+        _, runtime_errors = render_runtime(runtime, skills, agents, policy, workers)
+        if runtime_errors:
+            print("\n".join(runtime_errors), file=sys.stderr)
             return 1
     outputs = render_outputs(skills, agents, policy, workers)
     stale = [path for path, content in outputs.items() if not path.exists() or path.read_text() != content]
@@ -2993,7 +3438,7 @@ def main() -> int:
     parser.add_argument("--check", action="store_true", help="fail when generated outputs are stale")
     parser.add_argument("--self-test", action="store_true", help="verify invalid canonical contracts fail validation")
     parser.add_argument(
-        "--render", metavar="RUNTIME", help="render a non-Claude runtime (pi) into --out, never the checkout"
+        "--render", metavar="RUNTIME", help="render a non-Claude runtime (pi, opencode) into --out, never the checkout"
     )
     parser.add_argument("--out", metavar="DIR", help="new or empty directory outside the checkout for --render")
     args = parser.parse_args()
