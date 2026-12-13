@@ -375,6 +375,21 @@ the agent call overrides them, `CLAUDE_CODE_EFFORT_LEVEL` overrides the effort, 
 `CLAUDE_CODE_SUBAGENT_MODEL` overrides the model only together with
 `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1`.
 
+Before delegating, the main session runs `b-run specialist-profile <name>`
+(`worker-profile` is the same check for `b-worker`). It reads every file that may
+be that agent's profile in the project and user agents folders as strictly as the
+worker gate does, and refuses a missing or empty tools list, an editing tool, or
+frontmatter the runtime could read another way. So an override must keep plain
+`key: value` lines, with `tools` on one line. On Pi it also needs the generated
+`excludeTools` and `allowNestedSubagents: false`, and a settings override of the
+agent may set only `model`, `thinking`, `fallbackModels`, `fast`, or
+`defaultProvider`; on OpenCode the `permissions` list must deny `edit`, and a
+rule that is not a deny must name one action literally, never `edit` or an allow of
+`shell`. A not-ok result means the subagent is
+unavailable. It also runs outside a git worktree. Each report's `unchecked` field
+names the agent sources no file check reads, such as `--agents` JSON. The call is
+an instruction to the main session, not a hook.
+
 Pi models are the `provider/model` values of the `pi` entry in
 `references/runtimes.yaml`, all at thinking `high`. On 2026-12-09 the user chose
 them for cost per task, ruling out GPT-6.2 Astra and Fable 5.2 on price:
@@ -391,8 +406,10 @@ measured. These are inferences from benchmarks, not replays on this repository.
 The `antigravity` provider comes from a Pi provider package the user installs;
 b-agentic pins no npm packages, so a Pi install without that provider sets the
 five read-only agents' `model` under `subagents.agentOverrides` (or
-`agentOverridesByProvider`) in the user's Pi settings; `b-worker` keeps its
-rendered profile, since `b-run worker-profile` refuses any override of it.
+`agentOverridesByProvider`) in the user's Pi settings, which
+`b-run specialist-profile` accepts while the override sets only model keys;
+`b-worker` keeps its rendered profile, since `b-run worker-profile` refuses any
+override of it.
 
 ## Review gate
 

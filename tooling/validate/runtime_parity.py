@@ -281,6 +281,8 @@ def validate(runtime: str, texts: dict[str, str], skills: list[dict]) -> list[st
             f"`{name}` runs only in the `{agent}` subagent.",
             "never fall back to self-execution",
             "do not delegate again",
+            f"run `b-run specialist-profile {agent}`",
+            "a not-ok result, any other exit, or a missing `b-run` as the subagent being unavailable",
         ):
             if clause not in texts[name]:
                 errors.append(f"{runtime}: delegation contract missing for {name}: {clause}")
@@ -291,9 +293,9 @@ def validate(runtime: str, texts: dict[str, str], skills: list[dict]) -> list[st
 
 
 ELIGIBILITY = {
-    "claude": "contains none of `Edit`, `Write`, `NotebookEdit`",
-    "pi": "contains none of `edit`, `write`",
-    "opencode": "denies the `edit` action",
+    "claude": "refuses one that could grant `Edit`, `Write`, `NotebookEdit`",
+    "pi": "refuses one that could grant `edit`, `write`",
+    "opencode": "refuses one that could grant the `edit` action",
 }
 
 

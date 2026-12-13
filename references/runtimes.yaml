@@ -21,7 +21,7 @@
       "mcp_tool_format": "mcp__{server}__{tool}",
       "arguments_placeholder": "$ARGUMENTS",
       "delegation_unavailable": "A missing or editing-capable agent profile, or `general-purpose` fallback, counts as unavailable.",
-      "profile_check": "confirm the effective `{agent}.md` (project `.claude/agents/` over `~/.claude/agents/`) is readable and its parsed frontmatter `tools` value, normalized to a list (comma-separated scalar or YAML sequence), is explicit, non-empty, and contains none of {editing} (a missing, blank, or null `tools` grants every tool), then call the `Agent` tool with `subagent_type` `{agent}` and a bounded task naming `{name}`"
+      "profile_check": "run `b-run specialist-profile {agent}`, which reads every file that may be the `{agent}` profile (project `.claude/agents/` and `~/.claude/agents/`) and refuses one that could grant {editing} (a missing or empty `tools` grants every tool); continue only on exit 0 with `ok` true, and treat a not-ok result, any other exit, or a missing `b-run` as the subagent being unavailable; then call the `Agent` tool with `subagent_type` `{agent}` and a bounded task naming `{name}`"
     },
     "pi": {
       "config_dir": "~/.pi/agent",
@@ -48,7 +48,7 @@
       "mcp_tool_format": "mcp__{server}__{tool}",
       "arguments_placeholder": "the arguments supplied with the invocation",
       "delegation_unavailable": "A missing or editing-capable agent profile, or an unknown-agent error, counts as unavailable.",
-      "profile_check": "confirm the effective `{agent}.md` (project `.pi/agents/` over `~/.pi/agent/agents/`) is readable and its parsed frontmatter `tools` value, normalized to a list (comma-separated scalar or YAML sequence), is explicit, non-empty, and contains none of {editing} (a missing, blank, or null `tools` grants every tool), then call the `subagent` tool with `agent` `{agent}` and a task naming `{name}`",
+      "profile_check": "run `b-run specialist-profile {agent}`, which reads every file that may be the `{agent}` profile (project `.pi/agents/` and `~/.pi/agent/agents/`) and refuses one that could grant {editing} (a missing or empty `tools` grants every tool); continue only on exit 0 with `ok` true, and treat a not-ok result, any other exit, or a missing `b-run` as the subagent being unavailable; then call the `subagent` tool with `agent` `{agent}` and a task naming `{name}`",
       "packages": [
         "npm:pi-permission-classifier",
         "npm:@gotgenes/pi-permission-system",
@@ -150,7 +150,7 @@
       "mcp_tool_format": "{server}_{tool}",
       "arguments_placeholder": "the arguments supplied with the invocation",
       "delegation_unavailable": "A missing or editing-capable agent profile, or an unknown-agent error, counts as unavailable.",
-      "profile_check": "confirm the effective `{agent}.md` (project `.opencode/agents/` over `~/.config/opencode/agents/`) is readable, its frontmatter `permissions` list denies the `edit` action (which covers {editing}), and no rule in it allows `edit`, `shell`, or `*` (a missing `permissions` list grants every tool), then call the `subagent` tool for agent `{agent}` with a task naming `{name}`",
+      "profile_check": "run `b-run specialist-profile {agent}`, which reads every file that may be the `{agent}` profile (project `.opencode/agents/` and `~/.config/opencode/agents/`) and refuses one that could grant the `edit` action (which covers {editing}), or an `allow` of `shell` or `*` (a missing `permissions` list grants every tool); continue only on exit 0 with `ok` true, and treat a not-ok result, any other exit, or a missing `b-run` as the subagent being unavailable; then call the `subagent` tool for agent `{agent}` with a task naming `{name}`",
       "glossary": [
         {
           "from": "start each as its own harness background command (`run_in_background`), edit nothing while one runs, wait for every completion notification, then record them one at a time",

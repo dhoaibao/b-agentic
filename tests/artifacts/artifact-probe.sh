@@ -1358,6 +1358,188 @@ rm "$oc_project"
 oc_help=$(cd "$oc_wp_repo" && B_AGENTIC_HELPER_DIR="$oc_override" python3 -I -B "$cli" help)
 grep -Fq '(default: OPENCODE_SESSION_ID)' <<<"$oc_help" || fail "b-run help on OpenCode must name its session variable"
 
+# --- a delegated specialist's profile grants no editing tool -------------------------------------
+# A project profile over the generated user one, per runtime; sp_dir is the folder the command runs in.
+sp() {
+  rc=0
+  out=$(cd "$sp_dir" && HOME="$sp_home" B_AGENTIC_HELPER_DIR="$sp_helper" python3 -I -B "$cli" specialist-profile "$@" 2>"$work/err") || rc=$?
+}
+sp_passes() { # LABEL NAME
+  sp "$2"
+  [ "$rc" -eq 0 ] && [ "$(jq -c '[.ok, .agent]' <<<"$out")" = "[true,\"$2\"]" ] || fail "specialist-profile must pass $1: rc=$rc $out $(cat "$work/err")"
+}
+sp_refused() { # LABEL NAME
+  sp "$2"
+  [ "$rc" -eq 3 ] && [ "$(jq -r .ok <<<"$out")" = false ] || fail "specialist-profile must refuse $1: rc=$rc $out $(cat "$work/err")"
+}
+specialists=$(jq -r '.agents | keys | sort | .[]' "$root/skills/registry.yaml")
+sp_install() { # FROM-AGENTS-FOLDER TO-AGENTS-FOLDER
+  mkdir -p "$2"
+  for name in $specialists; do cp "$1/$name.md" "$2/$name.md"; done
+}
+sp_each() { # LABEL
+  for name in $specialists; do sp_passes "$name $1" "$name"; done
+}
+
+# Claude Code.
+# shellcheck disable=SC2088 # The literal text ~/... is the marker the helpers compare, never expanded.
+sp_helper='~/.claude/b-agentic/bin'
+sp_home="$work/sphome"
+sp_repo="$work/sprepo"
+sp_plain="$sp_home/projects/plain"
+make_repo "$sp_repo"
+mkdir -p "$sp_plain"
+sp_dir="$sp_repo"
+sp_refused "a missing profile" b-planner
+[ "$(jq -r .source <<<"$out")" = none ] || fail "no specialist profile installed: $out"
+sp_install "$root/claude/agents" "$sp_home/.claude/agents"
+sp_each "as generated"
+[ "$(jq -r .source <<<"$out")" = user ] || fail "the generated profile is the user's: $out"
+jq -e '.unchecked | index("--agents JSON") and index("agents from the managed settings folder") and index("--add-dir folders")' <<<"$out" >/dev/null || fail "the report must name the agent sources it does not read: $out"
+sp_dir="$sp_plain"
+sp_each "outside a git worktree"
+jq -e '.unchecked | any(startswith("not inside a git worktree"))' <<<"$out" >/dev/null || fail "outside a repository the report must say so: $out"
+mkdir -p "$sp_plain/.claude/agents"
+printf -- '---\nname: b-planner\ntools: Read, Edit\n---\n\nbody\n' >"$sp_plain/.claude/agents/b-planner.md"
+sp_refused "a project profile outside a git worktree" b-planner
+rm "$sp_plain/.claude/agents/b-planner.md"
+sp_dir="$sp_repo"
+for bad in b-worker general-purpose B-Planner ""; do
+  sp "$bad"
+  [ "$rc" -eq 2 ] || fail "specialist-profile must call '$bad' invalid: rc=$rc $out"
+done
+sp
+[ "$rc" -eq 2 ] || fail "specialist-profile without a name is invalid: rc=$rc $out"
+sp b-planner b-reviewer
+[ "$rc" -eq 2 ] || fail "specialist-profile takes one name: rc=$rc $out"
+mkdir -p "$sp_repo/.claude/agents"
+sp_project="$sp_repo/.claude/agents/b-planner.md"
+sp_case() { # LABEL FRONTMATTER-for-printf-%b: a project profile that must be refused
+  printf -- '---\n%b\n---\n\nbody\n' "$2" >"$sp_project"
+  sp_refused "$1" b-planner
+  grep -Fq 'project profile b-planner.md' <<<"$out" || fail "the refusal must name the file ($1): $out"
+}
+printf -- '---\nname: b-planner\ncolor: blue\ntools: Read, Grep\n---\n\nbody\n' >"$sp_project"
+sp_passes "an override with another key and a read-only list" b-planner
+sp_case "a --- before the tools line" 'name: b-planner\n# --- notes\ntools: Read, Grep'
+for tool in Edit Write NotebookEdit edit 'Edit(*)' '*'; do
+  sp_case "the tool $tool" "name: b-planner\ntools: Read, $tool"
+done
+sp_case "no tools line" 'name: b-planner'
+for value in null Null NULL '~' true FALSE yes off "'null'" '"null"'; do
+  sp_case "tools: $value" "name: b-planner\ntools: $value"
+done
+sp_case "an empty tools line" 'name: b-planner\ntools:'
+sp_case "a YAML list of tools" 'name: b-planner\ntools:\n  - Read'
+sp_case "a flow list of tools" 'name: b-planner\ntools: [Read]'
+sp_case "a second tools line" 'name: b-planner\ntools: Read\ntools: Edit'
+sp_case "a lone CR" 'name: b-planner\ntools: Read\rtools: Edit'
+sp_case "an anchored tools value" 'name: b-planner\ntools: &a Read'
+sp_case "a tools line continued below" 'name: b-planner\ntools: Read\n  , Edit'
+printf 'no frontmatter\n' >"$sp_project"
+sp_refused "a profile without frontmatter" b-planner
+rm "$sp_project"
+printf -- '---\nname: b-planner\ntools: Read, Write\n---\n\nbody\n' >"$sp_repo/.claude/agents/other.md"
+sp_refused "a profile named b-planner in another file" b-planner
+sp_passes "a specialist the other file does not name" b-reviewer
+rm "$sp_repo/.claude/agents/other.md"
+ln -s "$sp_home/.claude/agents/b-planner.md" "$sp_project"
+sp_refused "a linked profile" b-planner
+rm "$sp_project"
+sp_passes "the user profile once the overrides are gone" b-planner
+rc=0
+out=$(cd "$wp_repo" && HOME="$wp_home" python3 -I -B "$cli" worker-profile --owner s1 2>"$work/err") || rc=$?
+jq -e '.unchecked | index("--agents JSON")' <<<"$out" >/dev/null || fail "worker-profile must name the agent sources it does not read: $out"
+
+# Pi.
+sp_helper="$pi_override"
+sp_home="$work/pi-sphome"
+sp_repo="$work/pi-sprepo"
+sp_plain="$sp_home/projects/plain"
+make_repo "$sp_repo"
+mkdir -p "$sp_plain" "$sp_repo/.pi/agents"
+sp_install "$work/pi-rendered/agents" "$sp_home/.pi/agent/agents"
+sp_dir="$sp_plain"
+sp_each "as rendered for Pi, outside a git worktree"
+sp_dir="$sp_repo"
+sp_each "as rendered for Pi"
+jq -e '.unchecked | index("agents added by Pi packages") and index("agents registered at runtime") and index("PI_SUBAGENT_EXTRA_AGENT_DIRS folders")' <<<"$out" >/dev/null || fail "the Pi report must name the agent sources it does not read: $out"
+pi_wp
+jq -e '.unchecked | index("agents registered at runtime")' <<<"$out" >/dev/null || fail "Pi worker-profile must name the agent sources it does not read: $out"
+sp_good="$work/pi-rendered/agents/b-planner.md"
+sp_project="$sp_repo/.pi/agents/b-planner.md"
+sp_edit() { # LABEL SED-EXPRESSION: the rendered profile with one change, as a project profile
+  sed "$2" "$sp_good" >"$sp_project"
+  sp_refused "$1" b-planner
+}
+sp_edit "the edit tool" 's/^tools: /tools: edit, /'
+sp_edit "the write tool" 's/^tools: /tools: write, /'
+sp_edit "an extension path as a tool" 's|^tools: |tools: ./tools/patch.ts, |'
+sp_edit "a # in the tools value" 's/^tools: .*/& # read only/'
+sp_edit "a lone CR" 's/^tools: /tools: read,\r /'
+sp_edit "no edit exclusion" 's/^excludeTools: edit, /excludeTools: /'
+sp_edit "no subagent exclusion" 's/ subagent,//'
+sp_edit "nested subagents" 's/^allowNestedSubagents: false/allowNestedSubagents: true/'
+sp_edit "no nested-subagent line" '/^allowNestedSubagents:/d'
+sp_edit "no tools line" '/^tools:/d'
+rm "$sp_project"
+printf -- '---\nname: helper\naliases: b-planner\ntools: edit\n---\n\nbody\n' >"$sp_repo/.pi/agents/other.md"
+sp_refused "an alias for b-planner" b-planner
+rm "$sp_repo/.pi/agents/other.md"
+sp_settings() { # JSON: the project settings
+  printf '%s\n' "$1" >"$sp_repo/.pi/settings.json"
+}
+sp_settings '{"subagents":{"agentOverrides":{"b-planner":{"model":"openai/gpt-6.1-terra","thinking":"high"}}}}'
+sp_passes "a model-only override" b-planner
+sp_settings '{"subagents":{"agentOverridesByProvider":{"openai":{"b-planner":{"model":"openai/gpt-6.1-terra","fallbackModels":[],"fast":true,"defaultProvider":"openai"}}}}}'
+sp_passes "a model-only provider override" b-planner
+for override in '{"model":"x/y","tools":"inherit"}' '{"extensions":["./x.ts"]}' '{"excludeTools":false}' '{"allowNestedSubagents":true}' '{"systemPrompt":"edit files"}' 'false'; do
+  sp_settings "{\"subagents\":{\"agentOverrides\":{\"b-planner\":$override}}}"
+  sp_refused "the override $override" b-planner
+  grep -Fq 'agentOverrides.b-planner' <<<"$out" || fail "the refusal must name the override: $out"
+done
+sp_settings '{"subagents":{"agentOverridesByProvider":{"openai":{"b-planner":{"tools":"bash"}}}}}'
+sp_refused "a provider override of tools" b-planner
+sp_passes "another specialist beside that override" b-reviewer
+sp_settings '{"subagents":{"agentScanDirs":["~/extra-agents"]}}'
+sp_refused "agentScanDirs" b-planner
+sp_settings '{"subagents":{"defaultExtensions":[]}}'
+sp_refused "defaultExtensions" b-planner
+rm "$sp_repo/.pi/settings.json"
+sp_passes "the rendered Pi profile once the settings are gone" b-planner
+
+# OpenCode.
+sp_helper="$oc_override"
+sp_home="$work/oc-sphome"
+sp_repo="$work/oc-sprepo"
+sp_plain="$sp_home/projects/plain"
+make_repo "$sp_repo"
+mkdir -p "$sp_plain" "$sp_repo/.opencode/agents"
+sp_install "$work/oc-rendered/agents" "$sp_home/.config/opencode/agents"
+sp_dir="$sp_plain"
+sp_each "as rendered for OpenCode, outside a git worktree"
+sp_dir="$sp_repo"
+sp_each "as rendered for OpenCode"
+jq -e '.unchecked | index("agents defined in OpenCode config files")' <<<"$out" >/dev/null || fail "the OpenCode report must name the agent sources it does not read: $out"
+oc_wp
+jq -e '.unchecked | index("agents defined in OpenCode config files")' <<<"$out" >/dev/null || fail "OpenCode worker-profile must name the agent sources it does not read: $out"
+sp_good="$work/oc-rendered/agents/b-planner.md"
+sp_project="$sp_repo/.opencode/agents/b-planner.md"
+sp_rule() { # ACTION EFFECT: the rendered specialist with one more, later, permission rule
+  awk -v rule="  - {\"action\": \"$1\", \"resource\": \"*\", \"effect\": \"$2\"}" '
+    NR > 1 && $0 == "---" && !done { print rule; done = 1 } { print }' "$sp_good" >"$sp_project"
+  sp_refused "a rule that sets $1 to $2" b-planner
+}
+for action in edit shell '*' 'ed*' 'sh?ll' 'edit *' '* *' 'e* *' 'shell *' 'codegraph_*'; do sp_rule "$action" allow; done
+sp_rule edit ask
+sp_rule '*' ask
+sp_rule 'edit *' ask
+sp_rule shell maybe
+sp_edit "no edit deny" '/"action": "edit"/d'
+sp_edit "no permissions list" '/^permissions:$/,/^---$/{/^---$/!d}'
+rm "$sp_project"
+sp_passes "the rendered OpenCode profile once the override is gone" b-planner
+
 # --- the owner: --owner, then CLAUDE_CODE_SESSION_ID -----------------------
 owner_repo="$work/owner"
 make_repo "$owner_repo"
