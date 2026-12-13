@@ -1809,7 +1809,7 @@ registry_file() {
 }
 rm -f "$rg_file" "$rg_pi/run-stats-repos.jsonl"
 repos
-has '. == {ok: true, registries: {claude: {status: "absent", disabled: false, truncated: false, lines: 0, malformed: 0}, pi: {status: "absent", disabled: false, truncated: false, lines: 0, malformed: 0}}, repos: [], omitted_repos: 0}' "no registry, no repository"
+has '. == {ok: true, registries: {claude: {status: "absent", disabled: false, truncated: false, lines: 0, malformed: 0}, pi: {status: "absent", disabled: false, truncated: false, lines: 0, malformed: 0}, opencode: {status: "absent", disabled: false, truncated: false, lines: 0, malformed: 0}}, repos: [], omitted_repos: 0}' "no registry, no repository"
 registry_file "$rg_file" <<'PY'
 a, b = "a" * 16, "b" * 16
 lines = [(a, "/one"), (b, "/other"), b"not json", b"[1]", (a, "/two"), (a, "/one"),

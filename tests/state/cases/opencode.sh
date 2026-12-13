@@ -1,12 +1,12 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154,SC2034,SC2088,SC2030,SC2031 # Variables are shared with state-probe.sh and the other files it sources; the quoted tilde is the literal text the CLI compares.
-# The helpers on OpenCode: the recorded runtime, run stats that are not kept yet, and the opencode/bin wrappers.
+# The helpers on OpenCode: the recorded runtime, its own run-stats store, and the opencode/bin wrappers.
 oc_dir='~/.config/opencode/b-agentic/bin'
 # Every install home exists, so a store written under any of them would show up.
 homes=("$HOME/.claude/b-agentic" "$HOME/.pi/agent/b-agentic" "$HOME/.config/opencode/b-agentic")
 mkdir -p "${homes[@]}"
 
-# --- a whole run records runtime opencode and writes no run stats ------------
+# --- a whole run records runtime opencode and writes its own run stats -------
 repoOC="$work/repoOC"
 B_AGENTIC_HELPER_DIR="$oc_dir" to_commit "$repoOC" current
 [ "$(jq -r .runtime "$(sfile "$repoOC")")" = opencode ] || fail "init under the OpenCode folder must record runtime opencode"
@@ -14,12 +14,15 @@ git -C "$repoOC" add f.txt
 git -C "$repoOC" commit -qm feature
 B_AGENTIC_HELPER_DIR="$oc_dir" ok "$repoOC" s1 record commit "$(git -C "$repoOC" rev-parse HEAD)"
 B_AGENTIC_HELPER_DIR="$oc_dir" ok "$repoOC" s1 advance "done"
-[ "$(jq -r .run_stats <<<"$out")" = "skipped:no-store" ] || fail "a finished OpenCode run must report skipped:no-store: $out"
+[ "$(jq -r .run_stats <<<"$out")" = "written" ] || fail "a finished OpenCode run must write its run stats: $out"
 B_AGENTIC_HELPER_DIR="$oc_dir" ok "$repoOC" s1 show
 recorded=$(cd "$repoOC" && B_AGENTIC_HELPER_DIR="$oc_dir" python3 -I -B "$run_cli" stats --record) || fail "stats --record on OpenCode must succeed"
-[ "$(jq -c '[.appended, .skipped, .registry]' <<<"$recorded")" = '[0,{"no-store":1},"skipped:no-store"]' ] \
-  || fail "stats --record on OpenCode must skip with no-store: $recorded"
-[ -z "$(find "${homes[@]}" -type f)" ] || fail "OpenCode must write no run-stats or registry file: $(find "${homes[@]}" -type f)"
+[ "$(jq -c '[.appended, .already]' <<<"$recorded")" = '[0,1]' ] || fail "stats --record on OpenCode must find the line stored: $recorded"
+[ "$(wc -l <"${homes[2]}/run-stats.jsonl")" -eq 1 ] && [ "$(jq -r .runtime "${homes[2]}/run-stats.jsonl")" = opencode ] \
+  || fail "the OpenCode store must hold the run's line"
+[ -z "$(find "${homes[0]}" "${homes[1]}" -type f)" ] || fail "OpenCode must write nothing to another runtime's store"
+reported=$(cd "$repoOC" && B_AGENTIC_HELPER_DIR="$oc_dir" python3 -I -B "$run_cli" stats) || fail "stats on OpenCode must succeed"
+grep -Fq 'opencode' <<<"$reported" || fail "the stats report must list the OpenCode store: $reported"
 recorded=$(cd "$repoOC" && python3 -I -B "$run_cli" stats --record) || fail "stats --record on Claude Code must succeed"
 [ "$(jq -c '.appended, .skipped["other-runtime"]' <<<"$recorded")" = $'0\n1' ] || fail "Claude Code must leave an OpenCode run to its own store: $recorded"
 

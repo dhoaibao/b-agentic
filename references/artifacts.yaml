@@ -111,7 +111,8 @@
         "type": "enum",
         "values": [
           "claude",
-          "pi"
+          "pi",
+          "opencode"
         ],
         "optional": true
       },

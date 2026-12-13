@@ -37,11 +37,11 @@ Commands (JSON results on stdout, one-line errors on stderr):
                            appends the numbers-only line of this repository's finished runs (or one
                            run) that are not in the store yet, and remembers this checkout's path in
                            run-stats-repos.jsonl beside it (ADR-037); run-stats.off turns both off
-  stats --repos            read-only: one compact JSON line of the repository keys in both runtimes'
+  stats --repos            read-only: one compact JSON line of the repository keys in every runtime's
                            registries with their checkout paths; the only output that adds a registered
                            path: printed paths reach the model provider
   stats --summary [--since YYYY-MM-DD] [--section repo|kit]  read-only: one compact JSON line of
-                           numbers from both runtimes' stores (ADR-035): totals and distributions with
+                           numbers from every runtime's store (ADR-035): totals and distributions with
                            counts of what is missing or left out, over all runs and by runtime; --section
                            gives them by repository key or by kit version instead; --since keeps the runs
                            dated on or after that day
@@ -2540,7 +2540,11 @@ STATS_SALT = "b-agentic-run-stats:v1:"
 # The reason b-state-core.mjs BUDGET_REASON gives the run time budget's block (ADR-039).
 BUDGET_REASON = "run time budget reached"
 # The install home of each runtime, below the user's home: the store lives beside the installed helpers.
-STATS_HOMES = {"claude": (".claude", "b-agentic"), "pi": (".pi", "agent", "b-agentic")}
+STATS_HOMES = {
+    "claude": (".claude", "b-agentic"),
+    "pi": (".pi", "agent", "b-agentic"),
+    "opencode": (".config", "opencode", "b-agentic"),
+}
 STATS_LOCK_SECONDS = 1.0
 
 
@@ -3443,7 +3447,7 @@ def _summary_by_kit(rows: list, phases: list[str]) -> dict:
 
 
 def _stats_summary(root: Path, schema: dict, since: str | None, section: str | None) -> dict:
-    """Numbers only, from the two stores' checked lines: nothing is written and no run folder is read."""
+    """Numbers only, from the stores' checked lines: nothing is written and no run folder is read."""
     block = _stats_block(schema)
     fields = block["fields"]
     phases = fields["dur_s"]["keys"]
