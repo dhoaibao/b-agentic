@@ -205,6 +205,10 @@ Results recorded:
   1.9.0 with `pi-subagents` 0.90.0, `@gotgenes/pi-permission-system` 47.0.0, `pi-permission-classifier` 0.7.2 and
   `@juicesharp/rpiv-ask-user-question` 2.16.0. The opt-in classifier check was not run, and no live `/b-flow` run was
   repeated.
+- **2026-12-13** (maintenance gate, [ADR-032](ADR-032-equal-runtimes-three-tier-support.md)): **failed**. `pi-subagents`
+  0.90.0 on Pi 1.10.0 cannot start agents that select MCP tools, as recorded in commit `666907e4`; every specialist and
+  `b-worker` selects one. `tests/pi/spike.sh` starts no agent with an MCP tool, so it does not catch this. Pi main-flow
+  parity is not claimed until this is fixed. [ADR-059](ADR-059-opencode-replaces-pi.md) proposes replacing Pi.
 
 Optional (still unverified, not required for acceptance): settle the billing and terms of a Claude Pro or Max login in
 Pi through `b-research` (listed under Consequences above).

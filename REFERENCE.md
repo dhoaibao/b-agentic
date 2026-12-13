@@ -2,7 +2,7 @@
 
 [Back to the public overview](README.md)
 
-This reference defines b-agentic's equal main-flow runtimes: the default
+This reference defines b-agentic's runtimes: the default
 `./install.sh` runtime Claude Code (with the read-only `b-reviewer` subagent as
 the reviewer;
 [ADR-003](docs/decisions/ADR-003-subagent-review-gate.md),
@@ -170,9 +170,11 @@ steps (`bun`, `node`, `git`, and offline setup).
 
 ## Pi runtime
 
-Claude Code stays the `./install.sh` default, while Pi (`--runtime=pi`) has
-equal first-class parity across every `b-agentic` main flow under the three-tier
-feature model ([ADR-030](docs/decisions/ADR-030-pi-runtime-rendered-at-install.md),
+Claude Code stays the `./install.sh` default. Pi (`--runtime=pi`) is designed for
+parity across every `b-agentic` main flow, but that parity is not currently
+claimed: since 2026-12-13, `pi-subagents` 0.90.0 on Pi 1.10.0 cannot start agents
+that select MCP tools, which every specialist and `b-worker` does. Parity follows
+the three-tier feature model ([ADR-030](docs/decisions/ADR-030-pi-runtime-rendered-at-install.md),
 [ADR-032](docs/decisions/ADR-032-equal-runtimes-three-tier-support.md); what ships is
 described in [pi/README.md](pi/README.md)). Features are classified in
 `references/capabilities.yaml` and ADR-032 as `shared` (Tier 1, identical across
@@ -295,7 +297,7 @@ theme, subagent config, classifier, and `/b-*` prompt templates):
   package). The guard refuses only `subagent` tool launches whose child
   session cannot be gated; slash and RPC launches are not covered (see ADR-030).
 - The Pi review gate is the read-only `b-reviewer` subagent (`adapted` Tier 2);
-  `b-worker` steps are supported via `subagent`
+  `b-worker` steps are designed to run via `subagent`, which fails today for the reason above
   ([ADR-031](docs/decisions/ADR-031-pi-worker-steps.md)). Claude-only and
   Pi-only extras (`b-statusline` and `NotebookEdit` on Claude;
   `dracula` theme and classifier config on Pi) stay `exclusive` Tier 3 extras

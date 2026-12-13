@@ -1,7 +1,8 @@
 # Pi runtime
 
-b-agentic installs Claude Code by default (`./install.sh`) and treats Pi (`./install.sh --runtime=pi`) as an equal
-first-class runtime across every main flow under the three-tier feature model
+b-agentic installs Claude Code by default (`./install.sh`) and supports Pi (`./install.sh --runtime=pi`). Main-flow
+parity is **not currently claimed**: since 2026-12-13, `pi-subagents` 0.90.0 on Pi 1.10.0 cannot start agents that
+select MCP tools, which every specialist and `b-worker` does. Parity is defined by the three-tier feature model
 ([ADR-030](../docs/decisions/ADR-030-pi-runtime-rendered-at-install.md),
 [ADR-032](../docs/decisions/ADR-032-equal-runtimes-three-tier-support.md)). This folder holds the hand-written parts
 of the Pi runtime: the helper wrappers, one owned extension, and the vendored Dracula theme (a Pi-only Tier 3 extra).

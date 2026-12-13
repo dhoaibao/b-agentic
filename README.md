@@ -1,6 +1,6 @@
 # b-agentic
 
-**A slim personal workflow kernel with equal main-flow parity across Claude Code (default install) and Pi.**
+**A slim personal workflow kernel for Claude Code (default install) and Pi. Pi main-flow parity is not currently claimed.**
 
 b-agentic routes coding work to focused skills, preserves evidence and review
 gates, and keeps the main session responsible for worktree changes (an approved
@@ -12,7 +12,7 @@ Changed-code review runs in the read-only `b-reviewer` subagent.
 - [Operational reference](REFERENCE.md) — install, lifecycle, safety, review gate, MCP, and validation.
 - [Configuration layout](claude/configs/README.md) for Claude Code — managed paths and ownership boundaries.
 - [Project guidance](AGENTS.md), the [ADR-001 design record](docs/decisions/ADR-001-b-agentic-design-record.md), and [ADR-020 Claude Code only again](docs/decisions/ADR-020-claude-code-only-again.md) (Claude Code is the default runtime).
-- [Pi runtime](pi/README.md) — equal main-flow runtime (`./install.sh --runtime=pi`, [ADR-030](docs/decisions/ADR-030-pi-runtime-rendered-at-install.md), [ADR-032](docs/decisions/ADR-032-equal-runtimes-three-tier-support.md)).
+- [Pi runtime](pi/README.md) — second runtime, parity not currently claimed (`./install.sh --runtime=pi`, [ADR-030](docs/decisions/ADR-030-pi-runtime-rendered-at-install.md), [ADR-032](docs/decisions/ADR-032-equal-runtimes-three-tier-support.md)).
 
 ## Install
 

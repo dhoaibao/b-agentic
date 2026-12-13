@@ -2,8 +2,10 @@
 
 ## Repository Purpose
 
-b-agentic is a slim personal workflow kernel with equal main-flow parity across
-Claude Code (default `./install.sh` runtime) and Pi (`./install.sh --runtime=pi`),
+b-agentic is a slim personal workflow kernel for Claude Code (default
+`./install.sh` runtime) and Pi (`./install.sh --runtime=pi`; main-flow parity is
+not currently claimed, see
+[ADR-030](docs/decisions/ADR-030-pi-runtime-rendered-at-install.md#acceptance)),
 with `b-reviewer` as the independent reviewer on both
 ([ADR-043](docs/decisions/ADR-043-remove-codex-review-gate.md);
 [ADR-030](docs/decisions/ADR-030-pi-runtime-rendered-at-install.md),
@@ -28,7 +30,7 @@ and installer/validation tooling. See the [public overview](README.md) and
 ### Canonical sources and change flows
 
 - `skills/registry.yaml` owns skill metadata, routing, phase, execution ownership, optional components, specialist-agent profiles, and `workers` (`b-worker`); each `skills/*/prompt.md` owns its canonical skill body. `tooling/generate/registry_sync.py` renders `SKILL.md` files, agents, the settings template, the `README.md` skills table, and kernel delivery blocks (and renders the Pi tree at install time via `--render pi`), so edit sources and regenerate rather than hand-editing output.
-- `references/kernel.template.md`, `references/mcp_operations.yaml`, `references/capabilities.yaml`, `references/runtimes.yaml`, and `references/artifacts.yaml` own runtime guidance, capability policy, per-runtime vocabulary, and `b-flow` run artifact schemas (canonical sources use Claude Code wording; `references/runtimes.yaml` holds the `claude` entry, which is the identity render, and the `pi` entry with the `<!-- runtime: NAME[,NAME] -->` marker, glossary, and `kernel_overrides` mechanism). The installer consumes generated output; the [operational reference](REFERENCE.md) documents the installed boundary. Earlier second runtimes were removed by [ADR-008](docs/decisions/ADR-008-claude-code-only.md), [ADR-020](docs/decisions/ADR-020-claude-code-only-again.md), and [ADR-027](docs/decisions/ADR-027-antigravity-runtime-removed.md) (their last trees are in the [operational reference](REFERENCE.md)); Pi returns rendered at install time under [ADR-030](docs/decisions/ADR-030-pi-runtime-rendered-at-install.md) and [ADR-031](docs/decisions/ADR-031-pi-worker-steps.md), with equal main-flow parity and three feature tiers in [ADR-032](docs/decisions/ADR-032-equal-runtimes-three-tier-support.md).
+- `references/kernel.template.md`, `references/mcp_operations.yaml`, `references/capabilities.yaml`, `references/runtimes.yaml`, and `references/artifacts.yaml` own runtime guidance, capability policy, per-runtime vocabulary, and `b-flow` run artifact schemas (canonical sources use Claude Code wording; `references/runtimes.yaml` holds the `claude` entry, which is the identity render, and the `pi` entry with the `<!-- runtime: NAME[,NAME] -->` marker, glossary, and `kernel_overrides` mechanism). The installer consumes generated output; the [operational reference](REFERENCE.md) documents the installed boundary. Earlier second runtimes were removed by [ADR-008](docs/decisions/ADR-008-claude-code-only.md), [ADR-020](docs/decisions/ADR-020-claude-code-only-again.md), and [ADR-027](docs/decisions/ADR-027-antigravity-runtime-removed.md) (their last trees are in the [operational reference](REFERENCE.md)); Pi returns rendered at install time under [ADR-030](docs/decisions/ADR-030-pi-runtime-rendered-at-install.md) and [ADR-031](docs/decisions/ADR-031-pi-worker-steps.md), with the equal main-flow parity goal and three feature tiers in [ADR-032](docs/decisions/ADR-032-equal-runtimes-three-tier-support.md).
 
 ### Project constraints and boundaries
 
