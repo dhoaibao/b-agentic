@@ -56,8 +56,22 @@ missing-classifier warning and the version floor. The other items follow from AD
 - Auto mode decides an ask in this order: deterministic rules; `typesafe/jev-latest`, which allows only when every safe
   answer is at least 0.8 and denies when a hazard is at least 0.9; an LLM judge, by default `openai/gpt-6-luna`; then the
   user. Each judge call has its own timeout, an error goes to the next step, and the plugin never allows on an error.
-  The judge defaults are written only when no configuration exists.
-- Pushes, pull request creation and external mutations are never sent to the judges. They always go to the user.
+  The judge defaults are written only when no configuration exists. A push or force-push hazard goes to the user
+  instead of being denied.
+- As in Claude Code, every shell command is reviewed, not only a listed few: `permissions` do not allow `shell`, so
+  without the plugin the user is asked for each one. Plain read-only inspection inside the project is allowed without a
+  judge (user decision).
+- The whole managed ask list, pushes, pull request creation and external mutations among it, is never sent to the judges.
+  It always goes to the user (user decision). The same holds for a command that matches a deny pattern inside a wrapper, and for any command naming `push` or `publish`.
+- The judges see shell, `webfetch` and `websearch` asks. Every other ask goes to the user: managed `ask` MCP tools by the
+  rule above, and a user's own MCP server or `execute` because the plugin cannot see their arguments.
+- The LLM judge also sees the user's own messages, never assistant text or tool output; if one is too long or looks like
+  a secret, none is sent. Jev sees no messages (user decision).
+- A read-only specialist asking for anything but `shell` is denied without a judge (user decision).
+- Any project-level OpenCode configuration pauses the judges, and an `allow` of `shell`, `webfetch`, `websearch` or
+  `execute` it causes is raised back to an ask. Read-only inspection still runs (user decision). The pause lasts until
+  OpenCode restarts, since it may keep what it loaded.
+- A file write to an OpenCode or git configuration asks the user.
 - `--auto` and automatic session acceptance are not supported.
 - The plugin adds a context line that says auto mode is active, and the OpenCode kernel tells the model to warn when the
   line is missing. No status line is ported yet.
@@ -72,7 +86,11 @@ missing-classifier warning and the version floor. The other items follow from AD
 
 - Auto mode is not a copy of Claude Code's: there is no Anthropic classifier and no server-side scan of tool results.
 - Each judged ask costs a Jev call and sometimes an LLM call. In the spike the median was about 0.4 s and 3 s.
-- Commands and tool arguments that are judged are sent to TypeSafe and to the LLM provider.
+- Commands and URLs that are judged are sent to TypeSafe and to the LLM provider, and the user's messages to the LLM
+  provider. Text that looks like a credential, or is over 8 KiB, is not sent; the check is a pattern list, not a proof.
+- A repository that ships its own OpenCode configuration has no judges: most of its shell commands ask.
+- A project `providers` setting redirects the plugin's judge calls (observed), and a project `permissions` rule can allow
+  a shell command over the global ask (observed). Both are why project configuration pauses the judges.
 - A plugin that fails to load is logged but not shown. Under `--auto` its asks run, and only `policies` denies hold.
 - From OpenCode's source and issues, not tested in the spike: a saved "Always allow" outranks a configured ask and the
   hook still runs. Whether the plugin can enforce the user-only list over such a rule is not known.
@@ -87,10 +105,20 @@ skips for OpenCode.
 
 ### Open
 
-- Whether the judges see user messages.
-- A user's own MCP server stays in Code Mode, where an ask does not carry the call's arguments. Whether auto mode sends
-  such asks to the user instead of a judge.
-- A specialist asks, and is not denied, for a tool nobody named. Whether the plugin should deny it.
+- The project-configuration pause covers `opencode.json(c)` and `.opencode` agent, plugin and tool folders from the working
+  folder upwards, outside HOME's own entries, and the `OPENCODE_CONFIG` variables. A project plugin runs code inside
+  OpenCode whatever the pause does, and a remote or organisation configuration is not checked. Which other places
+  OpenCode reads is inferred from the 2.5.1 binary, not tested.
+- The read-only rule and the ask-list match read command text. A push built from variables or substitutions is seen only
+  by the judges; a shell write to an OpenCode or git configuration is judged, not forced to the user.
+- `git diff`, `show` and `log` ask when a likely-secret file is tracked now; one deleted earlier in history is not
+  seen.
+- A judged shell command that sets a `git` config key such as `core.fsmonitor` makes later read-only `git` commands run
+  that program without a judge.
+- A saved "Always allow" reaching the hook as `allow`, the specialist name on an ask, and the shape of synthetic messages
+  are not tried live. Judge accuracy is not measured.
+- The plugin's machine-path pattern (`MACHINE_PATH`) is copied by hand from OpenCode 2.5.1. Recheck it after every
+  upgrade, with the other live probes.
 - OpenCode's own worktree removal tool is checked as `edit`. The plugin raises it to an ask; whether a saved "Always
   allow" for `edit` outranks that ask is not tried.
 - A project configuration can remove the plugin (observed), leaving `permissions` and `policies`. The user accepted this
@@ -98,8 +126,7 @@ skips for OpenCode.
   the installer ships.
 - OpenCode runs without a plugin that fails to load. The plugin does not see file writes by Bun globals in full Code
   Mode, and a plugin that rewrites input after it is caught only where `evaluate` names the target (`read` and `edit`).
-- The plugin checks no shell command, and the verify reminder waits while any background work is listed, a long-running
-  background shell included.
+- The verify reminder waits while any background work is listed, a long-running background shell included.
 - The plugin lists a `grep` tree with `rg` from `PATH` and refuses the search without it.
 - Whether OpenCode reads `~/.opencode` from a working directory outside HOME is not verified.
 - With OpenCode's `machines` flag, a path may name a computer and `cd` moves the working folder, which a plugin cannot
@@ -118,8 +145,8 @@ skips for OpenCode.
 - Run stats are not kept for OpenCode runs; they are skipped by name, and can be recorded once a store exists.
 - The LLM judge with a ChatGPT subscription login, which was not tested.
 - Whether the plugin can detect a non-interactive run and deny instead of asking.
-- Not tested: a long-running background service loading the plugin, the TUI, judge calls made from inside a plugin,
-  including aborting them, and a project configuration overriding global permissions.
+- Not tested: a long-running background service loading the plugin, the TUI, and real Jev or LLM calls made from inside
+  the plugin; only mock judges were used.
 
 ### Acceptance
 

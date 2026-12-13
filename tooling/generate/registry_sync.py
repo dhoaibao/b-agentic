@@ -2432,8 +2432,9 @@ def opencode_secret_resources() -> list[str]:
 def render_opencode_config(policy: dict[str, Any]) -> dict[str, Any]:
     """The global `permissions` and `policies` the installer merges; a later permission rule wins.
 
-    The leading catch-all asks for every tool nobody named, a user's own MCP server included. Hard denies are
-    policies, which neither a project nor `--auto` can override. MCP servers are not defined here yet.
+    The leading catch-all asks for every tool nobody named, `shell` and a user's own MCP server included, so the
+    plugin's auto mode decides each command and without the plugin the user is asked. Hard denies are policies,
+    which neither a project nor `--auto` can override. MCP servers are not defined here yet.
     """
     ask, deny = shell_pattern_rules()
     denied = set(deny)
@@ -2448,6 +2449,22 @@ def render_opencode_config(policy: dict[str, Any]) -> dict[str, Any]:
     resources.extend(f"{tool}:{name}" for tool in ("read", "edit", "write") for name in opencode_secret_resources())
     policies = [{"action": "tool.use", "resource": resource, "effect": "deny"} for resource in resources]
     return {"permissions": permissions, "policies": policies}
+
+
+def render_opencode_auto_mode_rules(policy: dict[str, Any]) -> dict[str, list[str]]:
+    """What the plugin's auto mode never leaves to a judge, and the agents it holds to their own tools."""
+    ask, deny = shell_pattern_rules()
+    return {
+        # The deny patterns too: `policies` match a command's start, so a wrapped one would reach a judge.
+        "user_only_shell": [*ask, *(pattern for pattern in deny if pattern not in set(ask))],
+        "user_only_tools": [
+            opencode_tool_name(server, tool)
+            for server, record in policy["servers"].items()
+            for tool, class_name in record["tools"].items()
+            if policy["classes"][class_name]["native_permission"] == "ask"
+        ],
+        "specialists": sorted(MANAGED_SUBAGENT_NAMES),
+    }
 
 
 def render_opencode_outputs(
@@ -2481,6 +2498,7 @@ def render_opencode_outputs(
             render_worker_body(name, "opencode"),
         )
     outputs["config/opencode.json"] = json.dumps(render_opencode_config(policy), indent=2) + "\n"
+    outputs["b-agentic/auto-mode-rules.json"] = json.dumps(render_opencode_auto_mode_rules(policy), indent=2) + "\n"
     return outputs, hits
 
 
@@ -2544,6 +2562,8 @@ def opencode_config_errors(text: str) -> list[str]:
         errors.append(f"{label}: the first permission rule must ask for every action")
     if any(rule["action"] == "*" and rule["effect"] == "allow" for rule in permissions):
         errors.append(f"{label}: no rule may allow every action")
+    if any(rule["action"] == "shell" and rule["effect"] == "allow" for rule in permissions):
+        errors.append(f"{label}: no rule may allow shell; auto mode decides each command")
     if any(policy["effect"] != "deny" or policy["action"] != "tool.use" for policy in policies):
         errors.append(f"{label}: every policy must deny tool use")
     return errors
@@ -2604,6 +2624,13 @@ def opencode_output_errors(
         if flow and clause not in flow:
             errors.append(f"opencode output skills/b-flow/SKILL.md: {message}")
     errors.extend(opencode_config_errors(outputs.get("config/opencode.json", "")))
+    rules = json.dumps(render_opencode_auto_mode_rules(policy), indent=2) + "\n"
+    if outputs.get("b-agentic/auto-mode-rules.json") != rules:
+        errors.append(
+            "opencode output b-agentic/auto-mode-rules.json: it must list the managed ask and deny rules and specialists"
+        )
+    if kernel.count("`b-agentic auto mode:`") != 1:
+        errors.append("opencode kernel must tell the model to warn when the auto mode line is missing")
     return errors
 
 
@@ -2661,6 +2688,19 @@ def validate_opencode_regressions(
             },
         ),
         (
+            "a config that allows shell",
+            {
+                "config/opencode.json": json.dumps(
+                    {**config, "permissions": [*config["permissions"], opencode_rule("shell", "allow")]}
+                )
+            },
+        ),
+        (
+            "auto mode rules without the ask list",
+            {"b-agentic/auto-mode-rules.json": '{"user_only_shell": [], "user_only_tools": [], "specialists": []}\n'},
+        ),
+        ("a kernel without the auto mode warning", {"kernel.md": outputs["kernel.md"].replace("auto mode:", "mode:")}),
+        (
             "a policy that allows",
             {
                 "config/opencode.json": json.dumps(
@@ -2687,6 +2727,7 @@ def validate_opencode_regressions(
             [a for a in entry["denied_agent_actions"] if a != "edit"],
         ),
         ("a catch-all native allow", "native_allow_actions", [*entry["native_allow_actions"], "*"]),
+        ("a native shell allow", "native_allow_actions", [*entry["native_allow_actions"], "shell"]),
     ):
         if not validate_opencode_runtime({**entry, key: value}, "probe"):
             errors.append(f"opencode regression: {label} was not detected")
@@ -3315,8 +3356,8 @@ def validate_opencode_runtime(config: dict[str, Any], label: str) -> list[str]:
     if "edit" not in (config.get("editing_tools") or []):
         errors.append(f"{label}.editing_tools: must include 'edit'")
     native = config.get("native_allow_actions") or []
-    if "*" in native or "shell" not in native:
-        errors.append(f"{label}.native_allow_actions: must name each action, shell included")
+    if "*" in native or "shell" in native:
+        errors.append(f"{label}.native_allow_actions: must name each action, and never shell")
     for key, required in (
         ("denied_agent_actions", {"edit", "subagent", "question", "execute"}),
         ("denied_worker_actions", {"subagent", "question", "execute"}),

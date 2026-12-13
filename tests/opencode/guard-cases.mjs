@@ -50,6 +50,18 @@ writeFileSync(join(repo, ".env.example"), "KEY=\n");
 symlinkSync(join(repo, ".env"), join(repo, "plain-name"));
 symlinkSync(join(repo, ".b-agentic"), join(repo, "artifacts"));
 
+// Auto mode has its own cases (auto-mode-cases.mjs); here it only needs a rules file to stand on.
+const rulesFile = join(work, "auto-mode-rules.json");
+writeFileSync(
+  rulesFile,
+  JSON.stringify({
+    user_only_shell: ["git push *"],
+    user_only_tools: [],
+    specialists: [],
+  }),
+);
+const judgesFile = join(work, "auto-mode.json");
+
 const parents = { child: "root", grandchild: "child" };
 const session = async (sessionID) => ({
   parentID: parents[sessionID],
@@ -64,6 +76,9 @@ const build = (options = {}) =>
     synthetic: async (sessionID, text) => sent.push([sessionID, text]),
     listFiles: () => ["src/index.ts"],
     codegraphLauncher: (cwd) => scheduled.push(cwd),
+    rulesFile,
+    judgesFile,
+    env: {},
     ...options,
   });
 
@@ -389,6 +404,45 @@ test("the permission hook checks the resolved targets again", async () => {
   assert.equal(fine.effect, "allow");
 });
 
+test("a write to OpenCode or git configuration is raised to an ask, or refused without one", async () => {
+  symlinkSync(join(repo, ".git"), join(repo, "gitdir"));
+  for (const [tool, input] of /** @type {[string, any][]} */ ([
+    ["write", { path: "opencode.json", content: "{}" }],
+    ["edit", { path: ".opencode/agents/x.md" }],
+    ["write", { path: ".git/config", content: "x" }],
+    ["write", { path: "gitdir/config", content: "x" }],
+    ["write", { path: join(work, "global", "opencode.jsonc"), content: "x" }],
+    ["write", { path: join(work, "global", "notes.txt"), content: "x" }],
+    ["patch", { patchText: patch("*** Add File: sub/opencode.json", "+{}") }],
+  ])) {
+    const asking = await build({ configDir: join(work, "global") });
+    asking.setCanAsk(true);
+    const call = event(tool, input);
+    await asking.before(call);
+    const request = {
+      sessionID: "root",
+      action: "edit",
+      resources: ["x"],
+      effect: "allow",
+    };
+    await asking.evaluate(request);
+    assert.equal(request.effect, "ask", JSON.stringify(input));
+    const silent = await build({ configDir: join(work, "global") });
+    assert.match(await refusal(silent, tool, input), /cannot ask/);
+  }
+  const plain = await build({ configDir: join(work, "global") });
+  plain.setCanAsk(true);
+  await plain.before(event("write", { path: "src/opencode.ts", content: "" }));
+  const request = {
+    sessionID: "root",
+    action: "edit",
+    resources: ["src/opencode.ts"],
+    effect: "allow",
+  };
+  await plain.evaluate(request);
+  assert.equal(request.effect, "allow");
+});
+
 // AC-5
 const done = (tool, input, extra) => ({
   ...event(tool, input, extra),
@@ -472,10 +526,12 @@ test("context goes to the session the user talks to; a subagent gets the shell l
     await lines("root"),
     /OpenCode shell tool shell: \/usr\/bin\/bash\./,
   );
-  assert.equal(
+  assert.match(
     await lines("child"),
-    "b-agentic shell context: OpenCode shell tool shell: /usr/bin/bash.",
+    /^b-agentic shell context: OpenCode shell tool shell: \/usr\/bin\/bash\.\nb-agentic auto mode: paused [^\n]*$/,
   );
+  context.setCanAsk(true);
+  assert.match(await lines("child"), /\nb-agentic auto mode: active\./);
   assert.deepEqual(scheduled, [repo]);
   const compaction = await lines("root", "compaction");
   assert.match(compaction, /docs\/specs\/demo\.md/);
@@ -531,7 +587,8 @@ test("the plugin attaches every hook and keeps going when one is missing", async
         })(),
     },
   };
-  await register(ctx, { hooksDir });
+  const files = { hooksDir, rulesFile, judgesFile };
+  await register(ctx, files);
   assert.deepEqual(Object.keys(hooks).sort(), [
     "permission.evaluate",
     "session.compaction",
@@ -578,7 +635,7 @@ test("the plugin attaches every hook and keeps going when one is missing", async
 
   // Without the tool hook nothing is checked before it runs, so file actions are denied.
   const detached = { ...ctx, tool: undefined };
-  await register(detached, { hooksDir });
+  await register(detached, files);
   for (const [action, effect] of [
     ["read", "deny"],
     ["edit", "deny"],
@@ -598,7 +655,7 @@ test("the plugin attaches every hook and keeps going when one is missing", async
 
   const bare = { ...ctx, permission: undefined, shell: undefined };
   delete hooks["tool.execute.before"];
-  await register(bare, { hooksDir });
+  await register(bare, files);
   await assert.rejects(
     hooks["tool.execute.before"](event(WORKTREE_TOOL, {})),
     /cannot ask/,

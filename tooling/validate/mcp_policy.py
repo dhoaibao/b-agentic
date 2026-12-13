@@ -561,7 +561,9 @@ def opencode_permission_errors(config: dict, agent_rules: dict[str, list[dict]],
     for name in ("nowhere_tool", "datagrip_execute_tool", "execute", "webfetch"):
         if opencode_verdict(config, name, "*") != "ask":
             errors.append(f"opencode must ask for a tool nobody classified: {name}")
-    for command, expected in SHELL_DECISIONS.items():
+    for command, decision in SHELL_DECISIONS.items():
+        # What Claude Code allows, OpenCode asks, so that auto mode decides it.
+        expected = "ask" if decision == "allow" else decision
         for prefix in ("", "rtk "):
             actual = opencode_verdict(config, "shell", prefix + command)
             if actual != expected:

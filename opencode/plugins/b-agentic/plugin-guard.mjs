@@ -1,6 +1,9 @@
 // b-agentic guard for OpenCode. Plain ECMAScript with node: imports only, so the cases in
 // tests/opencode/guard-cases.mjs run without OpenCode.
 //
+// The guard also holds the calls that must reach the user; whatever it leaves as an ask (or an allow
+// from a project rule) goes to plugin-auto-mode.mjs.
+//
 // Every decision reuses the Claude Code hook modules (likely-secret paths, .b-agentic writes,
 // shell-inspection classification, run and spec context, the Alexandria argument check), so the
 // runtimes judge the same way. The guards fail closed: a missing hook module, input that cannot be
@@ -14,6 +17,7 @@ import { lstatSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { createAutoMode } from "./plugin-auto-mode.mjs";
 
 // Copied to the OpenCode configuration folder by the installer, from claude/hooks.
 export const HOOK_FILES = {
@@ -27,6 +31,14 @@ export const HOOK_FILES = {
 export const CODEGRAPH_HOOK_FILE = "b-codegraph-session.mjs";
 // plugins/b-agentic/ sits beside b-agentic/ in the OpenCode configuration folder.
 const INSTALLED_HOOKS = "../../b-agentic/hooks/";
+// The rendered managed ask list, and the user's judges, beside the hooks.
+const INSTALLED_RULES = "../../b-agentic/auto-mode-rules.json";
+const INSTALLED_JUDGES = "../../b-agentic/auto-mode.json";
+const INSTALLED_CONFIG = "../..";
+const installed = (path) => fileURLToPath(new URL(path, import.meta.url));
+// A project's own OpenCode configuration and git's: writing them can switch the guards off.
+const CONFIG_WRITE =
+  /(^|[\\/])(\.git|\.opencode)([\\/]|$)|(^|[\\/])opencode\.jsonc?$/i;
 
 export const ALEXANDRIA_TOOL = "firecrawl_firecrawl_scrape";
 // Checked as `edit`, which the main session and b-worker are allowed.
@@ -150,8 +162,9 @@ function collapsedThenWalked(text, cwd) {
 // The files an OpenCode grep visits in `dir`: ripgrep's ignore rules and hidden files, and the
 // include glob, which makes ripgrep visit an ignored file too. Listed with NUL separators so a name
 // holding a newline stays whole. Throws when ripgrep cannot list the tree.
-export function listSearchFiles({ dir, glob, command = "rg" }) {
-  const args = ["--no-config", "--files", "--hidden", "--null"];
+export function listSearchFiles({ dir, glob, command = "rg", hidden = true }) {
+  const args = ["--no-config", "--files", "--null"];
+  if (hidden) args.push("--hidden");
   if (typeof glob === "string" && glob !== "") {
     args.push("--glob", glob.replace(/^(!?)(?:\.\/)+/, "$1"));
   }
@@ -181,6 +194,14 @@ export async function createGuard({
   listFiles = listSearchFiles,
   rgCommand = "rg",
   codegraphLauncher = undefined,
+  generate = undefined,
+  history = undefined,
+  location = undefined,
+  rulesFile = installed(INSTALLED_RULES),
+  judgesFile = installed(INSTALLED_JUDGES),
+  configDir = installed(INSTALLED_CONFIG),
+  home = undefined,
+  env = undefined,
 }) {
   let hooks = null;
   let loadError = "";
@@ -193,6 +214,19 @@ export async function createGuard({
     typeof codegraphLauncher === "function"
       ? codegraphLauncher
       : await loadCodegraphSession(hooksDir);
+
+  const auto = createAutoMode({
+    pathGuard: hooks?.pathGuard,
+    generate,
+    history,
+    listFiles: (options) => listFiles({ ...options, command: rgCommand }),
+    rulesFile,
+    judgesFile,
+    configDir,
+    location,
+    home,
+    env,
+  });
 
   // False until the permission hook is attached: a call that must ask is refused without it.
   let canAsk = false;
@@ -260,6 +294,29 @@ export async function createGuard({
     );
     return secret.length > 0 ? secretRefusal(tool, secret) : "";
   };
+
+  const writesConfig = (paths, cwd) =>
+    paths
+      .flatMap((path) => spellings(path, cwd))
+      .some((path) => {
+        const real = hooks.pathGuard.canonicalPath(path, cwd);
+        const global = relative(
+          hooks.pathGuard.canonicalPath(configDir, cwd),
+          real,
+        );
+        return (
+          CONFIG_WRITE.test(path) ||
+          CONFIG_WRITE.test(real) ||
+          (!global.startsWith("..") && !isAbsolute(global))
+        );
+      });
+
+  const writtenPaths = (tool, input) =>
+    tool === "patch"
+      ? (patchPaths(input?.patchText) ?? [])
+      : PATH_KEYS.map((key) => input?.[key]).filter(
+          (value) => typeof value === "string" && value !== "",
+        );
 
   const secretRefusal = (tool, names) =>
     `b-agentic path guard: ${tool} refused on likely-secret path ${[...new Set(names)].join(", ")}. Likely-secret files (.env, *.pem, credentials.*, secrets.*) need explicit user permission to read or change; ask the user first.`;
@@ -343,6 +400,7 @@ export async function createGuard({
   };
 
   const forget = (sessionID) => {
+    auto.forget(sessionID);
     for (const [id, mark] of mustAsk) {
       if (mark.sessionID === sessionID) mustAsk.delete(id);
     }
@@ -370,6 +428,13 @@ export async function createGuard({
       }
     }
     texts.push(shellLine);
+    await advisory(() => {
+      texts.push(
+        canAsk && !unguarded
+          ? auto.contextLine(info.directory)
+          : "b-agentic auto mode: paused (its hooks are not attached); asks go to the user.",
+      );
+    });
     return { info, texts: texts.filter(Boolean) };
   };
 
@@ -403,7 +468,10 @@ export async function createGuard({
           `b-agentic guard: ${tool} is refused: the guard cannot check the files it reaches.`,
         );
       }
-      if (!worktree && !alexandria && !FILE_TOOLS.has(tool)) return;
+      if (!worktree && !alexandria && !FILE_TOOLS.has(tool)) {
+        auto.record(event);
+        return;
+      }
       let refusal = "";
       try {
         if (hooks === null) {
@@ -429,6 +497,22 @@ export async function createGuard({
         } else {
           const { directory } = await session(sessionID);
           refusal = fileRefusal(tool, input, directory);
+          if (
+            !refusal &&
+            WRITERS.has(tool) &&
+            writesConfig(writtenPaths(tool, input), directory)
+          ) {
+            if (!canAsk) {
+              refusal = `b-agentic guard: ${tool} on an OpenCode or git configuration needs the user's approval, which this session cannot ask for; the call is refused.`;
+            } else {
+              mustAsk.set(id, {
+                sessionID,
+                action: "edit",
+                reason:
+                  "b-agentic guard: this changes OpenCode or git configuration, which can switch safety checks off.",
+              });
+            }
+          }
         }
       } catch (error) {
         refusal = `b-agentic guard error (${message(error)}); ${tool} is blocked.`;
@@ -475,6 +559,11 @@ export async function createGuard({
             return;
           }
         }
+        const { directory } = await session(sessionID);
+        await auto.decide(event, {
+          directory,
+          root: await rootOf(sessionID),
+        });
       } catch (error) {
         event.effect = "deny";
         event.message = `b-agentic guard error (${message(error)}); refused.`;
@@ -485,6 +574,7 @@ export async function createGuard({
     // that is not plain inspection counts as a check and disarms it.
     async after(event) {
       mustAsk.delete(event.id);
+      auto.done(event.id);
       await advisory(async () => {
         if (hooks === null || event.status !== "completed") return;
         const { tool, input, sessionID } = event;
@@ -572,11 +662,16 @@ export async function createGuard({
 // no guard at all, so every registration is tried on its own.
 /**
  * @param {any} ctx
- * @param {{ hooksDir?: string, rgCommand?: string }} [options]
+ * @param {{ hooksDir?: string, rgCommand?: string, rulesFile?: string, judgesFile?: string }} [options]
  */
 export async function register(
   ctx,
-  { hooksDir = new URL(INSTALLED_HOOKS, import.meta.url).href, rgCommand } = {},
+  {
+    hooksDir = new URL(INSTALLED_HOOKS, import.meta.url).href,
+    rgCommand,
+    rulesFile,
+    judgesFile,
+  } = {},
 ) {
   const parents = new Map();
   const session = async (sessionID) => {
@@ -599,6 +694,11 @@ export async function register(
     hooksDir,
     session,
     rgCommand,
+    rulesFile,
+    judgesFile,
+    generate: ctx.experimental?.generate,
+    history: (sessionID) => ctx.session.context({ sessionID }),
+    location: ctx.location?.directory,
     synthetic: (sessionID, text) =>
       ctx.session.synthetic({
         sessionID,

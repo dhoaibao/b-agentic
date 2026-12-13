@@ -11,9 +11,23 @@ The hand-written parts of the OpenCode runtime, which is proposed to replace Pi
   It reuses the hook modules of `claude/hooks`, which it loads from `b-agentic/hooks/` beside the `plugins/` folder.
   With OpenCode's `machines` flag on, it refuses `cd`, the machine copy and move tools, and any path that names a
   computer, since it cannot check what they reach.
-  It does not check shell commands; the rendered `policies` do. OpenCode runs without a plugin that fails to load, and
-  a project configuration can remove it. No judge decides asks yet.
-- Checks: `node tests/opencode/guard-cases.mjs` needs only node and ripgrep; `bash tests/opencode/plugin-probe.sh`
-  runs the installed `opencode` against a scripted local model under throwaway folders, and skips without it.
+  A write to an OpenCode or git configuration asks the user. OpenCode runs without a plugin that fails to load, and a
+  project configuration can remove it; the rendered `permissions` then ask for every shell command.
+- `plugins/b-agentic/plugin-auto-mode.mjs` is auto mode, which decides a permission ask in this order:
+  1. The managed ask and deny lists, also inside `bash -c`, `env`, `rtk` or `git -C`, and any command naming `push` or
+     `publish`, go to the user. So do asks of a managed `ask` MCP tool and of anything but `shell`, `webfetch` and
+     `websearch`. A read-only specialist asking for anything but `shell` is denied.
+  2. Plain read-only inspection inside the project, run from a folder of the project, is allowed.
+  3. Jev answers, then the LLM judge, which also sees the user's own messages. An uncertain answer, an error or a
+     timeout ends with the user.
+
+  Any project-level OpenCode configuration pauses the judges, because it can send their requests elsewhere or widen
+  the permissions. A `b-agentic auto mode:` context line says whether it is active. `b-agentic/auto-mode.json` sets the
+  judges, for example `{"jev": {"model": "typesafe/jev-latest", "timeout_ms": 5000}, "judge": null}`; without the file
+  the defaults are `typesafe/jev-latest` and `openai/gpt-6-luna`. `b-agentic/auto-mode-rules.json` is rendered; without
+  it auto mode is paused.
+- Checks: `node tests/opencode/guard-cases.mjs` and `node tests/opencode/auto-mode-cases.mjs` need only node, git and
+  ripgrep; `bash tests/opencode/plugin-probe.sh` runs the installed `opencode` against a scripted local model and mock
+  judges under throwaway folders, and skips without it.
 - The kernel, skills, commands, agents and permissions are rendered from the canonical sources:
   `python3 tooling/generate/registry_sync.py --render opencode --out DIR`. The rendered tree is never committed.

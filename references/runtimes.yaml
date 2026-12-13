@@ -121,7 +121,7 @@
         "b-worker": {}
       },
       "editing_tools": ["edit", "write", "patch"],
-      "native_allow_actions": ["read", "glob", "grep", "edit", "shell", "skill", "subagent", "question", "external_directory"],
+      "native_allow_actions": ["read", "glob", "grep", "edit", "skill", "subagent", "question", "external_directory"],
       "denied_agent_actions": [
         "edit",
         "subagent",
@@ -180,7 +180,8 @@
       ],
       "kernel_overrides": [
         {"from": "Claude Code Workflow Kernel", "to": "OpenCode Workflow Kernel"},
-        {"from": "Claude Code exposes MCP tools as `mcp__<server>__<tool>`", "to": "OpenCode exposes MCP tools as `<server>_<tool>`"}
+        {"from": "Claude Code exposes MCP tools as `mcp__<server>__<tool>`", "to": "OpenCode exposes MCP tools as `<server>_<tool>`"},
+        {"from": "## Safety and tools\n\n", "to": "## Safety and tools\n\n- The b-agentic plugin adds a `b-agentic auto mode:` line to your context. If it is missing, tell the user at once that the plugin is not loaded.\n"}
       ],
       "forbidden_tokens": [
         "~/.claude",

@@ -228,6 +228,7 @@ start_probe statusline bash "$ROOT_DIR/tests/statusline/statusline-probe.sh"
 start_probe pi-guard-cases node "$ROOT_DIR/tests/pi/guard-cases.mjs"
 start_probe pi-guard bash "$ROOT_DIR/tests/pi/guard-probe.sh"
 start_probe opencode-guard-cases node "$ROOT_DIR/tests/opencode/guard-cases.mjs"
+start_probe opencode-auto-mode-cases node "$ROOT_DIR/tests/opencode/auto-mode-cases.mjs"
 start_probe opencode-guard bash "$ROOT_DIR/tests/opencode/plugin-probe.sh"
 
 if [ "$run_release" -eq 1 ]; then
