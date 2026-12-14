@@ -13,6 +13,8 @@
   installable until it is removed.
 - Superseded in part by [ADR-060](ADR-060-three-supported-runtimes.md): Pi is not removed and OpenCode is a third
   runtime, so the Pi removal, the refusal of `--runtime=pi`, and `--runtime=all` without Pi do not happen.
+- Superseded in part by [ADR-061](ADR-061-opencode-anthropic-subagent-models.md): the six managed OpenCode subagents
+  use explicit Anthropic model defaults instead of inheriting the session model.
 
 ## Context
 
@@ -60,7 +62,7 @@ missing-classifier warning and the version floor. The other items follow from AD
   `b-worker` may edit. An agent rule never allows what the global rules ask about, because it would win over them.
 - In OpenCode the helpers take `OPENCODE_SESSION_ID` as the lock owner and no other runtime's session id, which the
   shell may have inherited (user decision).
-- Specialists and `b-worker` inherit the session model (user decision).
+- Specialists and `b-worker` inherit the session model (original user decision; superseded by ADR-061).
 - Managed MCP servers are configured with `codemode: false`, so the plugin can read a call's arguments.
 - One owned plugin, and no third-party plugin, guards secret paths and run artifacts, runs the verify gate, injects run,
   spec and shell context, and provides auto mode.
@@ -98,7 +100,7 @@ missing-classifier warning and the version floor. The other items follow from AD
 - The plugin adds a context line that says auto mode is active, and the OpenCode kernel tells the model to warn when the
   line is missing. OpenCode gets no status line; it stays Claude Code only (user decision, 2026-12-14).
 - OpenCode has no built-in Antigravity provider, so those models are dropped. Agents use built-in `openai` or `zai`
-  models.
+  models under the original decision; ADR-061 sets Anthropic defaults for the managed subagents.
 - The floor is OpenCode 2.5.1, unpinned. A manual spike after each upgrade gates the parity claim.
 - The installer merges permission rules to Claude Code's precedence (user decision, 2026-12-14). OpenCode applies the
   last matching rule, so each sync writes: the user's catch-all allow or ask, the managed catch-all ask, then every

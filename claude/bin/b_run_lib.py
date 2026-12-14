@@ -1724,6 +1724,7 @@ UNCHECKED_SOURCES = {
 }
 _NAME_LINE = re.compile(r"^(\s*)(\?\s*)?([\"']?)name\3\s*:(.*)$", re.IGNORECASE)
 _PLAIN_LINE = re.compile(r"([A-Za-z][A-Za-z0-9_-]*):(?:[ \t]+(.*))?")
+_OPENCODE_MODEL_VARIANT = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_./:@-]+#[A-Za-z0-9_.-]+")
 
 
 def _scalar(raw: str) -> str | None:
@@ -1740,7 +1741,7 @@ def _scalar(raw: str) -> str | None:
 
 
 def _profile(
-    stem: str, text: str, pi_mode: bool = False, agent: str = WORKER_NAME
+    stem: str, text: str, pi_mode: bool = False, agent: str = WORKER_NAME, *, opencode: bool = False
 ) -> tuple[bool, dict[str, str], list[str]]:
     """Whether a file may be `agent`'s profile, with its fields and the problems of reading it.
 
@@ -1809,7 +1810,11 @@ def _profile(
         elif value is None:
             problems.append(f"the value of {key!r} cannot be read safely")
         elif pi_mode and "#" in raw:
-            problems.append(f"the value of {key!r} holds '#', which Pi keeps as part of it")
+            if opencode and key == "model" and _OPENCODE_MODEL_VARIANT.fullmatch(value):
+                fields[key] = value
+            else:
+                detail = "outside a simple model variant" if opencode else "which Pi keeps as part of it"
+                problems.append(f"the value of {key!r} holds '#', {detail}")
         elif raw.strip()[:1] not in ('"', "'") and (": " in value or value.endswith(":") or value.startswith("- ")):
             problems.append(f"YAML cannot read the value of {key!r} unquoted")
         else:
@@ -1878,8 +1883,8 @@ def _opencode_profile(
         in_rules = in_frontmatter and line == "permissions:"
         # A stand-in value, so the key is read, and counted twice if repeated, like any other.
         kept.append("permissions: listed" if in_rules else line)
-    # Read as for Pi, whose extra refusals (a `#` in a value, an alias) only err toward refusing here.
-    candidate, fields, problems = _profile(stem, "\n".join(kept), pi_mode=True, agent=agent)
+    # Keep the conservative Pi checks except for OpenCode's native model variant suffix.
+    candidate, fields, problems = _profile(stem, "\n".join(kept), pi_mode=True, agent=agent, opencode=True)
     if unclear and candidate:
         problems.append("the frontmatter cannot be read as OpenCode reads it: an unprintable character or indented ---")
     return candidate, fields, problems, rules

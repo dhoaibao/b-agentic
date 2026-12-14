@@ -1290,6 +1290,18 @@ cp "$oc_worker" "$oc_wp_home/.config/opencode/agents/b-worker.md"
 oc_wp
 [ "$rc" -eq 0 ] && [ "$(jq -c '[.ok, .source]' <<<"$out")" = '[true,"user"]' ] || fail "rendered OpenCode worker profile must pass: rc=$rc $out"
 mkdir -p "$oc_wp_repo/.opencode/agents"
+sed 's/^model: .*$/model: "example\/chat#medium"/' "$oc_worker" >"$oc_project"
+oc_wp
+[ "$rc" -eq 0 ] || fail "quoted OpenCode model variant must pass: rc=$rc $out"
+sed '/^model: /d' "$oc_worker" >"$oc_project"
+oc_wp
+[ "$rc" -eq 0 ] || fail "OpenCode profiles may still inherit the model: rc=$rc $out"
+for model in 'example/chat#' 'example/chat##medium' 'example/chat #medium' 'chat#medium'; do
+  awk -v model="$model" '/^model: / { print "model: " model; next } { print }' "$oc_worker" >"$oc_project"
+  oc_widened "with a malformed model variant ($model)"
+done
+sed 's/^description: .*$/description: "description#with-hash"/' "$oc_worker" >"$oc_project"
+oc_widened "with a hash outside the model field"
 for action in shell edit '*' 'codegraph_*' notion_notion-create-pages; do
   oc_rule "$action" allow >"$oc_project"
   oc_widened "allowing $action"

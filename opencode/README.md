@@ -6,6 +6,14 @@ The hand-written parts of the OpenCode runtime, one of three supported runtimes 
 `~/.config/opencode`. It passed its live check with two items checked in part (see the record's acceptance table). The
 local MCP servers start `bunx`, so start OpenCode from a shell that has it on `PATH`.
 
+The managed subagents require the `anthropic` provider in OpenCode
+([ADR-061](../docs/decisions/ADR-061-opencode-anthropic-subagent-models.md)). The installer does not set up the provider.
+
+| Subagents | OpenCode model and thinking variant |
+| --- | --- |
+| `b-planner`, `b-debugger`, `b-auditor`, `b-reviewer` | `anthropic/claude-opus-5-5#high` |
+| `b-researcher`, `b-worker` | `anthropic/claude-sonnet-5-5#medium` |
+
 The installer adds its own permission rules, policies, and MCP servers to `opencode.json`, its kernel block to
 `AGENTS.md`, and its files beside them; `--uninstall` removes only what `b-agentic/install.json` records. It regroups
 your permission rules so that deny wins over ask and ask over allow, keeps an MCP server of yours that differs from the

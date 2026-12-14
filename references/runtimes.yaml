@@ -30,13 +30,13 @@
       "agent_models": [],
       "agents": {
         "b-planner": {"model": "antigravity/gemini-4-neon", "thinking": "high"},
-        "b-researcher": {"model": "antigravity/gemini-4-hydrogen", "thinking": "high"},
+        "b-researcher": {"model": "antigravity/gemini-4-hydrogen", "thinking": "medium"},
         "b-debugger": {"model": "antigravity/gemini-4-neon", "thinking": "high"},
         "b-auditor": {"model": "antigravity/gemini-4-neon", "thinking": "high"},
         "b-reviewer": {"model": "antigravity/gemini-4-neon", "thinking": "high"}
       },
       "workers": {
-        "b-worker": {"model": "openai/gpt-6.2-sol", "thinking": "high"}
+        "b-worker": {"model": "openai/gpt-6.2-sol", "thinking": "medium"}
       },
       "editing_tools": ["edit", "write"],
       "read_only_tools": ["read", "grep", "find", "ls", "bash"],
@@ -111,14 +111,14 @@
       "hook_dir": "$HOME/.config/opencode/b-agentic/hooks",
       "agent_models": [],
       "agents": {
-        "b-planner": {},
-        "b-researcher": {},
-        "b-debugger": {},
-        "b-auditor": {},
-        "b-reviewer": {}
+        "b-planner": {"model": "anthropic/claude-opus-5-5#high"},
+        "b-researcher": {"model": "anthropic/claude-sonnet-5-5#medium"},
+        "b-debugger": {"model": "anthropic/claude-opus-5-5#high"},
+        "b-auditor": {"model": "anthropic/claude-opus-5-5#high"},
+        "b-reviewer": {"model": "anthropic/claude-opus-5-5#high"}
       },
       "workers": {
-        "b-worker": {}
+        "b-worker": {"model": "anthropic/claude-sonnet-5-5#medium"}
       },
       "editing_tools": ["edit", "write", "patch"],
       "native_allow_actions": ["read", "glob", "grep", "edit", "skill", "subagent", "question", "external_directory"],
