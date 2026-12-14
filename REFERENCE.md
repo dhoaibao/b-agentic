@@ -208,10 +208,11 @@ theme, subagent config, classifier, and `/b-*` prompt templates):
   vendor prompts (`claude`, `pi`, `opencode`, `rtk`, `codegraph`, `herdr-app`, plus the RTK
   Claude Code and Pi hooks and the RTK OpenCode plugin, each only when missing, and the every-run
   `herdr-mods` prompt). OpenCode loads `~/.claude/skills`, so it also installs each optional component
-  that Claude Code selects in the same run. It applies the `--runtime=pi` flag restrictions (local checkout only;
-  no `--statusline-only`, `--update`, `--ref`, or piped clone), keeps separate
-  manifests per runtime, and exits `0` on `--uninstall` even when only some (or
-  none) of the runtimes have a manifest.
+  with skills that Claude Code selects in the same run. It applies the
+  `--runtime=pi` flag restrictions (local checkout only; no `--statusline-only`,
+  `--update`, `--ref`, or piped clone), keeps separate manifests per runtime, and
+  exits `0` on `--uninstall` even when only some (or none) of the runtimes have a
+  manifest.
 
 - On a terminal without `-y`, `--dry-run`, or `--uninstall`, the installer shows
   the step timeline, optional-component checklist (when neither `--with` nor

@@ -2,28 +2,28 @@
 
 Status: draft
 
-Pi is being replaced by OpenCode under [ADR-059](../decisions/ADR-059-opencode-replaces-pi.md), accepted on 2026-12-14.
-This spec keeps the order of the work and everything the runs left open, so it does not depend on one machine's run
-folders. None of the remaining items is approved for work yet, and the criteria below are proposals.
+OpenCode was added under [ADR-059](../decisions/ADR-059-opencode-replaces-pi.md), accepted on 2026-12-14, and
+[ADR-060](../decisions/ADR-060-three-supported-runtimes.md) keeps Pi beside it, so Claude Code, Pi, and OpenCode are all
+supported. This spec keeps the order of the work and everything the runs left open, so it does not depend on one
+machine's run folders. None of the remaining items is approved for work yet.
 
 ## Goal
 
-Remove Pi, and keep every known limit of the OpenCode runtime visible until it is fixed or accepted for good.
+Keep every known limit of the OpenCode runtime visible until it is fixed or accepted for good.
 
 ## Runs
 
-| Run | Work                                                    | Commits                            | State       |
-| --- | ------------------------------------------------------- | ---------------------------------- | ----------- |
-| 1   | Stop claiming Pi main-flow parity                       | `8bd23714`, `88b4b2f0`             | Done        |
-| 2   | Auto-mode spike and ADR-059                             | `87b85ab3`, `7c2b0cfb`             | Done        |
-| 3   | Render the OpenCode tree                                | `5a70a102`, `7419445d`             | Done        |
-| 4   | Helpers on OpenCode                                     | `1123b522`, `ff2b9ddd`, `99ab17cd` | Done        |
-| 5   | Guard plugin                                            | `85a56d1e`, `23783337`             | Done        |
-| 6   | Auto mode                                               | `92a05c4a`, `4f4be2bf`             | Done        |
-| 7   | `--runtime=opencode` installer                          | `beb0ab3c`, `aea12cdd`             | Done        |
-| 8   | Live acceptance, the judge fixes, and accepting ADR-059 | `7aba5980`, `84125740`             | Done        |
-| 9a  | Installer parity with Claude Code                       | the commit that adds this row      | Done        |
-| 9b  | Remove Pi                                               |                                    | Not started |
+| Run | Work                                                    | Commits                            | State |
+| --- | ------------------------------------------------------- | ---------------------------------- | ----- |
+| 1   | Stop claiming Pi main-flow parity                       | `8bd23714`, `88b4b2f0`             | Done  |
+| 2   | Auto-mode spike and ADR-059                             | `87b85ab3`, `7c2b0cfb`             | Done  |
+| 3   | Render the OpenCode tree                                | `5a70a102`, `7419445d`             | Done  |
+| 4   | Helpers on OpenCode                                     | `1123b522`, `ff2b9ddd`, `99ab17cd` | Done  |
+| 5   | Guard plugin                                            | `85a56d1e`, `23783337`             | Done  |
+| 6   | Auto mode                                               | `92a05c4a`, `4f4be2bf`             | Done  |
+| 7   | `--runtime=opencode` installer                          | `beb0ab3c`, `aea12cdd`             | Done  |
+| 8   | Live acceptance, the judge fixes, and accepting ADR-059 | `7aba5980`, `84125740`             | Done  |
+| 9a  | Installer parity with Claude Code                       | the commit that adds this row      | Done  |
 
 The commit that accepts ADR-059 also adds this spec.
 
@@ -39,22 +39,6 @@ boxes, and owns its auto mode rules and judge configuration across an interrupte
 - A commented `opencode.json` or an `opencode.jsonc` stops the install; merging them needs its own run (user decision).
 - The RTK plugin makes auto mode judge `grep` and `cat`, which it could allow as inspection when typed plain.
 - Not tried live: the vendor scripts themselves, and the RTK plugin in the TUI.
-
-### Run 9b: remove Pi
-
-ADR-059's Decision and the user decisions of 2026-12-14 set this work.
-
-- Delete `pi/`, its installer, guard and tests, and the Pi entry of `references/runtimes.yaml` with its render and
-  parity checks.
-- `--runtime=all` installs Claude Code and OpenCode, which needs `opencode_install.py` to offer `all_install.py` the
-  interface the other two installers do. `--runtime=pi` is refused with a message naming the last commit that has Pi,
-  which ADR-059 also records.
-- Move `pi/themes` and the other Pi-only entries of the kit path lists to `retired`, and reword the labels that call
-  OpenCode retired or removed (`claude_install.py`, `pi_install.py`, `claude/configs/README.md`).
-- Leave a `~/.pi/agent` install untouched. Say how to uninstall it, from that commit or by hand from its manifest.
-- Update the text that still names Claude Code and Pi as the two runtimes: `AGENTS.md`, `README.md`, `REFERENCE.md`,
-  and the "until it is removed" notes in the older decision records.
-- Decide whether the run-stats reports keep reading the Pi store, which holds the lines of earlier runs.
 
 ### Open after acceptance
 
@@ -90,12 +74,8 @@ Recorded by the run reviews on 2026-12-13 and not re-checked since.
 
 ## Acceptance criteria
 
-- AC-1: WHEN `./install.sh --runtime=pi` runs after run 9b THEN it writes nothing and names the last commit that has Pi.
-- AC-2: WHEN `./install.sh --runtime=all` runs after run 9b THEN it preflights and installs Claude Code and OpenCode, and
-  a refusal in either leaves both unchanged.
-- AC-3: WHEN the repository is searched after run 9b THEN no current document or check names Pi as a supported runtime.
+None yet: each open item gets its own criteria when it is approved for work.
 
 ## Out of scope
 
 - Fixing the open items above; each needs its own approval.
-- Removing a Pi install from a user's machine.

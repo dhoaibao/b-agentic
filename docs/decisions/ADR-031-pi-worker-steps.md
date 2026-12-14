@@ -6,7 +6,7 @@
 - Superseded in part by [ADR-042](ADR-042-remove-parallel-worker-steps.md): parallel
   worker steps and their worktrees were removed on both runtimes. Single worker steps
   and `parallel_checks` on Pi stay as decided here.
-- Superseded by [ADR-059](ADR-059-opencode-replaces-pi.md): OpenCode replaces Pi as the second runtime, `b-worker` included. Pi stays installable until it is removed.
+- Superseded by [ADR-059](ADR-059-opencode-replaces-pi.md): OpenCode replaces Pi as the second runtime, `b-worker` included. [ADR-060](ADR-060-three-supported-runtimes.md) reversed that in part: Pi stays supported beside OpenCode, so this record applies to Pi.
 
 ## Context
 

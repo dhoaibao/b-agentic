@@ -20,9 +20,9 @@ deleted. A hook the user edited, or one it never recorded, is kept and reported,
 and its script is kept too until that entry is gone. An uninstall removes the
 recorded hooks first and then the scripts, so such a user-owned entry can outlive
 its script.
-Nothing is ever written under ~/.config/opencode (a removed runtime) or ~/.pi (the opt-in Pi runtime has its own
-installer, ADR-030), and only the default ~/.claude
-directory is supported because the managed hooks, agents, and instructions refer to it.
+Nothing is ever written under ~/.config/opencode (the OpenCode runtime, ADR-059) or ~/.pi (the Pi runtime,
+ADR-030), each of which has its own installer, and only the default ~/.claude directory is supported because the
+managed hooks, agents, and instructions refer to it.
 """
 
 from __future__ import annotations
@@ -395,10 +395,10 @@ def resolve_claude_dir() -> Path:
     return default
 
 
-# What this installer never touches: the retired OpenCode directory and the Pi runtime directory, which only the
-# opt-in `--runtime=pi` installer (ADR-030) writes.
+# What this installer never touches: the OpenCode and Pi runtime directories, which only their own
+# `--runtime=opencode` (ADR-059) and `--runtime=pi` (ADR-030) installers write.
 CLAUDE_INSTALL_PROTECTED = (
-    (".config/opencode", "the retired OpenCode runtime directory"),
+    (".config/opencode", "the OpenCode runtime directory (managed only by --runtime=opencode)"),
     (".pi", "the Pi runtime directory (managed only by --runtime=pi)"),
 )
 

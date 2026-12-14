@@ -95,7 +95,7 @@ TOP = "@top"  # legacy section name kept to retire and uninstall an earlier inst
 PI_PROTECTED = (
     (".claude", "the Claude Code directory"),
     (".claude.json", "the Claude Code configuration"),
-    (".config/opencode", "the retired OpenCode runtime directory"),
+    (".config/opencode", "the OpenCode directory"),
 )
 Triple = tuple[str, "str | None", Any]
 

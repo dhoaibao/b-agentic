@@ -26,8 +26,8 @@ wait for the extension's upstream to fix the Pi main flow instead of working aro
   `--runtime=pi` flag restrictions. All three are constructed, checked against each other for destinations that are the
   same file, preflighted, and planned before any of them writes or removes anything, and a refusal in one leaves all
   unchanged. A terminal asks once to proceed, plans again, then applies Claude Code, Pi, and OpenCode.
-- OpenCode loads `~/.claude/skills`, so under `--runtime=all` it installs each optional component that Claude Code
-  selects in the same run, and each one whose skill stays under `~/.claude/skills` after it.
+- OpenCode loads `~/.claude/skills`, so under `--runtime=all` it installs each optional component with skills that
+  Claude Code selects in the same run, and each one whose skill stays under `~/.claude/skills` after it.
 - The vendor prompts offer each missing tool once and each RTK hook or plugin only when missing, and the Claude Code
   next steps give the one helper `PATH` hint.
 

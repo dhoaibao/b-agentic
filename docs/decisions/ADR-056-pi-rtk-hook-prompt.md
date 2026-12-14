@@ -4,7 +4,7 @@
 - Date: 2026-12-12
 - Supersedes: [ADR-033](ADR-033-opt-in-vendor-tool-installs.md) in part (the "Pi never runs `rtk init`" rule)
 - Refines: [ADR-034](ADR-034-all-runtimes-install.md) (`--runtime=all` may ask two hook prompts)
-- Superseded by [ADR-059](ADR-059-opencode-replaces-pi.md): it concerns only the Pi runtime. Pi stays installable until it is removed.
+- Superseded by [ADR-059](ADR-059-opencode-replaces-pi.md): it concerns only the Pi runtime. [ADR-060](ADR-060-three-supported-runtimes.md) reversed that in part: Pi stays supported beside OpenCode, so this record applies to Pi.
 
 ## Context
 
