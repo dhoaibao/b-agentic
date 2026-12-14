@@ -5,8 +5,14 @@
 // allowlist, the Jev decision model, an LLM judge, then the user. Nothing is allowed on an error,
 // a timeout, an answer that cannot be read, or a call that cannot be matched to its input.
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { homedir } from "node:os";
+import {
+  existsSync,
+  lstatSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 
 // The most that is ever sent about one action. Nothing is cut to fit: a larger one goes to the user.
@@ -371,6 +377,132 @@ export function shellFolder(input, directory) {
   }
 }
 
+// The helper calls that run without a judge (ADR-059): exactly one helper by its bare name, listed
+// words only, and at most one heredoc with a quoted delimiter, whose body is data. Anything else
+// takes the ordinary path. `values` flags take the next word, `bools` stand alone.
+const form = (min, max, values = "", bools = "") => ({
+  min,
+  max,
+  values: new Set(values.split(" ").filter(Boolean)),
+  bools: new Set(bools.split(" ").filter(Boolean)),
+});
+// Also open to a read-only specialist.
+const HELPER_READS = {
+  "b-state show": form(0, 0, "", "history"),
+  "b-run schema": form(0, 1),
+  "b-run lint": form(1, 1),
+  "b-run handoff": form(1, 1, "step"),
+  "b-run worker-profile": form(0, 0, "step"),
+  "b-run specialist-profile": form(1, 1),
+  "b-run runs": form(0, 0, "days"),
+  "b-run prune": form(0, 0, "days"),
+  "b-run stats": form(0, 0, "since section skip", "summary evidence"),
+  "b-snapshot": form(0, 0, "include-ignored", "fingerprint"),
+};
+// The main session only: these write the run, or a file.
+const HELPER_WRITES = {
+  "b-state init": form(1, 1, "", "replace"),
+  "b-state check": form(0, 0, "", "takeover"),
+  "b-state approve": form(0, 0, "commit branch-target size program-from"),
+  "b-state advance": form(1, 1, "reason needs trigger"),
+  "b-state unblock": form(1, 1, "reason"),
+  "b-state record": form(
+    1,
+    3,
+    "cmd exit from include-ignored by verdict gate gate-reason trigger low-risk",
+  ),
+  "b-run write": form(1, 1),
+  "b-run handoff": form(1, 1, "step out"),
+};
+const HEREDOC_BYTES = 262144;
+// Words that sh, bash and zsh read the same way: no expansion, glob, or escape inside them.
+const HELPER_WORD =
+  /[ \t]*(?:<<[ \t]*(?:'([A-Za-z_]\w{0,63})'|"([A-Za-z_]\w{0,63})")[ \t]*$|'([^'$`\\]*)'|"([^"$`\\]*)"|([A-Za-z0-9._:/@%+,-]+))(?=[ \t]|$)/y;
+
+// { words, heredoc } for a line that is one command, else null.
+export function helperLine(command) {
+  if (/[^\P{Cc}\t\n]/u.test(command)) return null;
+  const lines = command.split("\n");
+  const head = lines[0].replace(/[ \t]+$/, "");
+  const words = [];
+  let delimiter = "";
+  HELPER_WORD.lastIndex = 0;
+  while (HELPER_WORD.lastIndex < head.length) {
+    const found = HELPER_WORD.exec(head);
+    if (found === null) return null;
+    const [, single, double, ...word] = found;
+    if (single ?? double) delimiter = single ?? double;
+    else words.push(word.find((part) => part !== undefined));
+  }
+  // Without a heredoc nothing may follow the line; with one, nothing may follow its end.
+  const end = delimiter === "" ? 0 : lines.indexOf(delimiter, 1);
+  if (end < 0 || lines.slice(end + 1).join("\n") !== "") return null;
+  if (Buffer.byteLength(lines.slice(1, end).join("\n")) > HEREDOC_BYTES) {
+    return null;
+  }
+  return { words, heredoc: delimiter !== "" };
+}
+
+// A file the helper may replace: under the system temp folder, and no link or likely secret.
+function scratchFile(path, pathGuard) {
+  if (!isAbsolute(path) || path.split("/").includes("..")) return false;
+  if (pathGuard.blockedPaths({ path }, "Read").length > 0) return false;
+  try {
+    const parent = realpathSync(dirname(path));
+    const temp = [tmpdir(), "/tmp"].some((base) =>
+      inside(parent, realpathSync(base)),
+    );
+    if (!temp) return false;
+  } catch {
+    return false;
+  }
+  try {
+    return !lstatSync(path).isSymbolicLink();
+  } catch (error) {
+    return error?.code === "ENOENT";
+  }
+}
+
+// Whether `command` is a listed helper call for this role: "main" or "reader".
+export function helperAllowed(command, role, pathGuard) {
+  const parsed = helperLine(command);
+  if (parsed === null) return false;
+  const [helper, ...rest] = parsed.words;
+  const name =
+    helper === "b-snapshot" ? helper : `${helper} ${rest.shift() ?? ""}`;
+  const forms = [
+    HELPER_READS[name],
+    role === "main" ? HELPER_WRITES[name] : undefined,
+  ].filter((entry) => entry !== undefined);
+  if (parsed.heredoc && name !== "b-run write" && name !== "b-run lint") {
+    return false;
+  }
+  if (name === "b-run write" && !parsed.heredoc) return false;
+  return forms.some((entry) => {
+    let positionals = 0;
+    for (let i = 0; i < rest.length; i += 1) {
+      const word = rest[i];
+      if (!word.startsWith("-")) {
+        positionals += 1;
+        continue;
+      }
+      const flag = word.startsWith("--") ? word.slice(2) : "";
+      if (entry.bools.has(flag)) continue;
+      const value = rest[(i += 1)];
+      if (!entry.values.has(flag) || value === undefined) return false;
+      if (value.startsWith("--")) return false;
+      if (flag === "out" && !scratchFile(value, pathGuard)) return false;
+      if (
+        flag === "include-ignored" &&
+        pathGuard.blockedPaths({ path: value }, "Read").length > 0
+      ) {
+        return false;
+      }
+    }
+    return positionals >= entry.min && positionals <= entry.max;
+  });
+}
+
 // Every word of a line, so a likely-secret name reaches the user whatever the command is.
 export function namesSecret(command, pathGuard) {
   return command
@@ -643,6 +775,8 @@ export function createAutoMode({
   home,
   env = process.env,
   now = Date.now,
+  // Whether a bare helper name reaches the installed helper.
+  helpersReady = () => false,
 }) {
   // Input per call id, so an ask is judged on the call it belongs to.
   const calls = new Map();
@@ -756,8 +890,9 @@ export function createAutoMode({
     },
 
     // Changes `event.effect` only to what auto mode decided. `event` has already passed the guard.
-    // `directory` is the session's folder and `root` the session the user talks to.
-    async decide(event, { directory, root }) {
+    // `directory` is the session's folder and `root` the session the user talks to. `main` is true only
+    // for a session known to have no parent.
+    async decide(event, { directory, root, main = false }) {
       const { action, resources = [], source, agent } = event;
       const asking = event.effect === "ask";
       const toUser = (reason) => {
@@ -784,6 +919,24 @@ export function createAutoMode({
           : undefined;
       let reads = "other";
       let folder = directory;
+      // A listed helper call runs without a judge, and a saved or project allow of it stands. A
+      // read-only specialist gets the reading forms only; another subagent gets nothing.
+      const role = rules.specialists.includes(agent)
+        ? "reader"
+        : main
+          ? "main"
+          : "";
+      if (
+        role !== "" &&
+        command !== undefined &&
+        helpersReady() &&
+        Object.keys(input).every((key) => SHELL_FIELDS.has(key)) &&
+        shellFolder(input, directory).inside &&
+        helperAllowed(command, role, pathGuard)
+      ) {
+        if (asking) event.effect = "allow";
+        return;
+      }
       if (action === "shell") {
         const matches = userOnlyMatcher(rules.user_only_shell);
         const line = command ?? resources.join(" ; ");

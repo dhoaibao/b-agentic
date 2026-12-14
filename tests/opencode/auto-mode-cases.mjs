@@ -17,6 +17,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   createAutoMode,
+  helperAllowed,
+  helperLine,
   judgePrompt,
   loadJudges,
   printsOtherCheckouts,
@@ -443,22 +445,29 @@ function session({ jev, judge, history, ...options } = {}) {
       directory = clean,
       resources = undefined,
       recorded = true,
+      sessionID = "root",
+      extra = {},
     } = {},
   ) => {
     const id = `c${(ids += 1)}`;
-    const input = action === "shell" ? { command: value } : value;
+    const input = action === "shell" ? { command: value, ...extra } : value;
     if (recorded) {
       auto.record({ id, tool: action, input, sessionID: "root" });
     }
     const event = {
       action,
       agent,
+      sessionID,
       effect,
       message: undefined,
       resources: resources ?? (action === "shell" ? [value] : []),
       source: { type: "tool", id },
     };
-    await auto.decide(event, { directory, root: "root" });
+    await auto.decide(event, {
+      directory,
+      root: "root",
+      main: sessionID === "root",
+    });
     return event;
   };
   return { auto, sent, ask };
@@ -515,6 +524,231 @@ test("a command that prints other checkouts is the user's, whatever the judges w
     "allow",
     "",
   ]);
+});
+
+// Helper calls that run without a judge.
+const doc = (kind, body, quote = "'") =>
+  `b-run write ${kind} <<${quote}EOF${quote}\n${body}\nEOF`;
+const helperForms = [
+  "b-state init my-run",
+  "b-state init my-run --replace",
+  "b-state check",
+  "b-state check --takeover",
+  "b-state show --history",
+  "b-state approve --commit yes --branch-target new:fix/a-b --size quick",
+  "b-state approve --program-from 20260101-x --commit yes --branch-target current",
+  "b-state advance blocked --reason 'needs a path' --needs 1",
+  "b-state unblock continue --reason ok",
+  "b-state record step S-1",
+  "b-state record check --cmd 'bash tests/x.sh' --exit 0",
+  'b-state record check --cmd "git push --dry-run" --exit 1',
+  "b-state record review --low-risk 'docs only, no push'",
+  "b-state record ac AC-1 pass",
+  "b-state record commit ca79199e",
+  "b-run schema spec",
+  "b-run handoff review",
+  "b-run handoff implement --step S-1",
+  "b-run worker-profile",
+  "b-run specialist-profile b-planner",
+  "b-run runs",
+  "b-run prune",
+  "b-run stats",
+  "b-run stats --evidence --skip 2",
+  "b-run stats --summary --section repo",
+  "b-snapshot",
+  "b-snapshot --fingerprint",
+];
+const prose =
+  '{"note":"never push or publish; run bash, sudo; read .env; stats --repos"}';
+const helperDocs = [
+  doc("spec", prose),
+  doc("review", prose, '"'),
+  doc("plan", "x".repeat(20000)),
+  doc("qa", 'it\'s $HOME and `id` and "quotes" \\ here\n  EOF\nEOFX'),
+  `b-run lint spec << 'EOF'\n${prose}\nEOF\n`,
+];
+// Never allowed by the fixed rule, whoever asks.
+const notHelperCalls = [
+  "b-state check && ls",
+  "b-state check; ls",
+  "b-state check | cat",
+  "b-state check > out",
+  "b-state check\nls",
+  "b-state check $(id)",
+  'b-state record check --cmd "$(id)" --exit 0',
+  "b-state record check --cmd `id` --exit 0",
+  "b-state record check --cmd a\\ b --exit 0",
+  "b-state record check --cmd --exit 0",
+  "rtk b-state check",
+  "/usr/local/bin/b-state check",
+  "PATH=. b-state check",
+  "b-state check --owner x",
+  "b-state check --run x",
+  "b-state lock --takeover",
+  "b-state unlock",
+  "b-state check extra",
+  "b-run write spec",
+  "b-run write spec < spec.json",
+  "cat spec.json | b-run write spec",
+  "b-run write spec <<EOF\n$(id)\nEOF",
+  "b-run write spec <<-'EOF'\nx\nEOF",
+  "b-run write spec <<\\EOF\nx\nEOF",
+  "b-run write spec <<'EOF' --owner x\nx\nEOF",
+  "b-run write spec <<'EOF' <<'B'\nx\nEOF\ny\nB",
+  "b-run write spec <<'EOF'\nx",
+  "b-run write spec <<'EOF'\nx\nEOF\ngit status",
+  "b-run write spec <<'EOF'\nx\nEOF\ny\nEOF",
+  "b-run write spec <<'EOF'\r\nx\r\nEOF",
+  `b-run write spec <<'EOF'\n${"x".repeat(262145)}\nEOF`,
+  "b-run schema spec <<'EOF'\nx\nEOF",
+  "b-run stats --repos",
+  "b-run stats --evidence --repo 0123456789abcdef",
+  "b-run stats --record",
+  "b-run prune --apply",
+  "b-run validate",
+  "b-snapshot x",
+  "b-snapshot --include-ignored .env",
+  "b-other check",
+];
+
+test("a listed helper call runs without a judge in the main session", async () => {
+  const { ask, sent } = session({ helpersReady: () => true });
+  for (const command of [...helperForms, ...helperDocs]) {
+    const event = await ask(command);
+    assert.equal(event.effect, "allow", command.slice(0, 80));
+  }
+  assert.equal(sent.length, 0);
+});
+
+test("any other line takes the path it took before", async () => {
+  const run = async (command, ready) => {
+    const { ask, sent } = session({ helpersReady: () => ready });
+    const event = await ask(command);
+    return [event.effect, event.message, sent.map(([name]) => name).join()];
+  };
+  for (const command of notHelperCalls) {
+    assert.equal(
+      helperAllowed(command, "main", pathGuard),
+      false,
+      command.slice(0, 80),
+    );
+    assert.deepEqual(
+      await run(command, true),
+      await run(command, false),
+      command.slice(0, 80),
+    );
+  }
+  // Without the helper folder on PATH a bare name may be anything.
+  assert.equal((await run("b-state check", false))[2], "jev,judge");
+  // A workdir outside the project, or an unknown field, is not covered.
+  for (const extra of [{ workdir: "/etc" }, { env: { PATH: "." } }]) {
+    const { ask } = session({ helpersReady: () => true });
+    const event = await ask("b-state check", { extra });
+    assert.equal(event.effect, "ask", JSON.stringify(extra));
+  }
+});
+
+test("a child session gets the reading forms only if it is a read-only specialist", async () => {
+  const { ask } = session({ helpersReady: () => true });
+  const child = async (command, agent) =>
+    (await ask(command, { agent, sessionID: "child" })).effect;
+  for (const command of [
+    "b-snapshot",
+    "b-run handoff review",
+    `b-run lint plan <<'EOF'\n${prose}\nEOF`,
+  ]) {
+    assert.equal(await child(command, "b-reviewer"), "allow", command);
+    assert.equal(await child(command, "b-worker"), "ask", command);
+  }
+  for (const command of [
+    "b-state check",
+    "b-state approve --commit no --branch-target current",
+    doc("spec", prose),
+    "b-run handoff review --out /tmp/focus.md",
+  ]) {
+    assert.equal(await child(command, "b-reviewer"), "ask", command);
+    assert.equal(await child(command, "b-worker"), "ask", command);
+  }
+  // A read-only specialist running as the main agent stays read-only.
+  const main = await ask(doc("spec", prose), { agent: "b-reviewer" });
+  assert.equal(main.effect, "ask");
+});
+
+test("--out names only a scratch file", async () => {
+  const out = (path) =>
+    helperAllowed(`b-run handoff review --out ${path}`, "main", pathGuard);
+  assert.equal(out(join(work, "focus.md")), true);
+  symlinkSync(join(secret, ".env"), join(work, "out-link"));
+  symlinkSync("/etc", join(work, "out-dir"));
+  for (const path of [
+    "focus.md",
+    "/etc/focus.md",
+    `${work}/../focus.md`,
+    join(work, "missing", "focus.md"),
+    join(work, "out-link"),
+    join(work, "out-dir", "focus.md"),
+    join(work, ".env"),
+  ]) {
+    assert.equal(out(path), false, path);
+  }
+});
+
+test("a saved allow of a helper call stands, also under a project configuration", async () => {
+  const repo = join(work, "configured");
+  mkdirSync(repo);
+  execFileSync("git", ["-C", repo, "init", "-q"]);
+  writeFileSync(join(repo, "opencode.json"), "{}");
+  const { ask, sent } = session({ helpersReady: () => true });
+  for (const effect of ["ask", "allow"]) {
+    for (const command of ["b-state check", doc("spec", prose)]) {
+      const event = await ask(command, { effect, directory: repo });
+      assert.equal(event.effect, "allow", `${effect}: ${command}`);
+    }
+    const repos = await ask("b-run stats --repos", {
+      effect,
+      directory: repo,
+    });
+    assert.equal(repos.effect, "ask", effect);
+  }
+  assert.equal(sent.length, 0);
+});
+
+// The parser must read a line as bash does: same words, same document.
+test("an accepted helper line means the same to bash", () => {
+  const stub = join(work, "stub");
+  mkdirSync(stub);
+  for (const name of ["b-run", "b-state", "b-snapshot"]) {
+    writeFileSync(
+      join(stub, name),
+      `#!/bin/sh\nprintf '%s\\0' "\${0##*/}" "$@" >"$OUT/argv"\ncat >"$OUT/stdin"\n`,
+      { mode: 0o755 },
+    );
+  }
+  for (const command of [...helperForms, ...helperDocs]) {
+    execFileSync("bash", ["-c", command], {
+      env: { PATH: `${stub}:/usr/bin:/bin`, OUT: stub },
+      input: "",
+    });
+    const parsed = helperLine(command);
+    assert.ok(parsed, command.slice(0, 80));
+    assert.deepEqual(
+      readFileSync(join(stub, "argv"), "utf8").split("\0").slice(0, -1),
+      parsed.words,
+      command.slice(0, 80),
+    );
+    const lines = command.split("\n");
+    const body = parsed.heredoc
+      ? lines
+          .slice(1, lines.indexOf("EOF", 1))
+          .map((line) => `${line}\n`)
+          .join("")
+      : "";
+    assert.equal(
+      readFileSync(join(stub, "stdin"), "utf8"),
+      body,
+      command.slice(0, 80),
+    );
+  }
 });
 
 test("the judges run in order, and only an allow or a deny they give takes effect", async () => {

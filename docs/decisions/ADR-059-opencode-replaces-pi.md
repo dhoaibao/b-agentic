@@ -66,6 +66,15 @@ missing-classifier warning and the version floor. The other items follow from AD
   It always goes to the user (user decision). The same holds for a command that matches a deny pattern inside a wrapper, and for any command naming `push` or `publish`.
 - `b-run stats --repos` and `b-run stats --evidence --repo` print other checkouts' paths or run text, so they also go
   to the user without a judge, and a saved "Always allow" is raised back to an ask (user decision, 2026-12-14).
+- As in Claude Code, the helpers do not reach the user (user decision, 2026-12-14). A fixed rule, ahead of every list
+  and judge above, allows a line that is exactly one helper called by its bare name, with listed subcommands and flags
+  and at most one heredoc whose delimiter is quoted. The heredoc body and free text such as `--cmd` and `--reason` are
+  data: a `push` or a `.env` named there asks nothing and is sent nowhere. It covers `approve` with commit consent,
+  `unblock`, `init --replace` and `record review --low-risk`. `handoff --out` is covered only for a file under the
+  system temp folder. `stats --repos`, `--repo` and `--record`, `prune --apply`, `lock`, `unlock`, `--owner` and `--run`
+  are not. A read-only specialist gets the reading forms, another subagent none. The rule holds under a project
+  configuration, and applies only while the plugin has put the helper folder first on `PATH` and the three wrappers
+  are there.
 - The judges see shell, `webfetch` and `websearch` asks. Every other ask goes to the user: managed `ask` MCP tools by the
   rule above, and a user's own MCP server or `execute` because the plugin cannot see their arguments.
 - The LLM judge also sees the user's own messages, never assistant text or tool output; if one is too long or looks like
@@ -156,8 +165,11 @@ The order of the remaining work and the items deferred by the runs are in the
 - `b-run worker-profile` reads agent files only: not an agent entry in a configuration file, nor a relocated
   configuration folder.
 - Whether the main session keeps its id across compaction and `--continue`, and the id a child session sees.
-- The plugin puts the OpenCode helper folder first on the shell tool's `PATH`. A shell startup file that prepends
-  another helper folder again would win; this is not checked.
+- The plugin puts the OpenCode helper folder first on the shell tool's `PATH`, and the fixed helper rule trusts that.
+  A shell startup file that prepends another folder again, or defines a function with a helper's name, would win; this
+  is not checked.
+- `b-state` and `b-run` run `git` with the repository's own configuration, so a program it names, such as
+  `core.fsmonitor` or a clean filter, runs under the fixed helper rule without a judge, as under read-only inspection.
 - The installer does not yet rewrite a `~/.config/opencode/opencode.json` that holds comments or trailing commas, or
   merge beside an `opencode.jsonc` there: it stops before writing. It records no kit version and offers no vendor installer.
 - A failed `git ls-files` sends the command to the judges, not to the user.
@@ -165,9 +177,9 @@ The order of the remaining work and the items deferred by the runs are in the
 - `diff.submodule=diff` prints a submodule's files, which the rule does not list.
 - The LLM judge with a ChatGPT subscription login, which was not tested.
 - Whether the plugin can detect a non-interactive run and deny instead of asking.
-- A `/b-flow` run asks for its own helpers. In the TUI a full run held several `b-run` and `b-state` commands for the
-  user, about six dialogs until they were always allowed; without a user a quick run stops at `b-state record review
---low-risk`, which the user accepted as theirs to decide (2026-12-14). Claude Code asks for none of these.
+- A helper line outside the fixed rule is still judged and may ask: a chain or pipe, an `rtk` or path prefix, a file
+  redirected in, or a value holding `$`, a backtick or a backslash. So may the plan's own checks and `git` commands, so
+  a run without a user can still stop. Before the rule, a full TUI run held about six helper dialogs (2026-12-14).
 - In that run the main session, on `gpt-6-luna`, recorded the `b-worker` step without `--by`, so the run does not say
   who applied it.
 

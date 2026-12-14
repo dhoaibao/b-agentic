@@ -13,7 +13,14 @@
 // The rendered `permissions` and `policies` stay the floor: OpenCode drops a plugin that fails to
 // load, and a project configuration can remove this one.
 import { spawnSync } from "node:child_process";
-import { lstatSync, readlinkSync, realpathSync, statSync } from "node:fs";
+import {
+  accessSync,
+  constants,
+  lstatSync,
+  readlinkSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import {
   delimiter,
@@ -69,6 +76,17 @@ const toBase = (hooksDir) => {
       ? pathToFileURL(hooksDir).href
       : String(hooksDir);
   return href.endsWith("/") ? href : `${href}/`;
+};
+
+const HELPERS = ["b-run", "b-state", "b-snapshot"];
+// A wrapper the shell would skip leaves the bare name to a later PATH entry.
+const runnable = (file) => {
+  try {
+    accessSync(file, constants.X_OK);
+    return statSync(file).isFile();
+  } catch {
+    return false;
+  }
 };
 
 export async function loadHooks(hooksDir) {
@@ -233,7 +251,14 @@ export async function createGuard({
     location,
     home,
     env,
+    helpersReady: () =>
+      helpersOnPath &&
+      HELPERS.every((name) =>
+        runnable(join(configDir, "b-agentic", "bin", name)),
+      ),
   });
+  // False until the shell hook that puts the helper folder first on PATH is attached.
+  let helpersOnPath = false;
 
   // False until the permission hook is attached: a call that must ask is refused without it.
   let canAsk = false;
@@ -566,10 +591,12 @@ export async function createGuard({
             return;
           }
         }
-        const { directory } = await session(sessionID);
+        const info = await session(sessionID);
         await auto.decide(event, {
-          directory,
+          directory: info.directory,
           root: await rootOf(sessionID),
+          // A failed lookup must not turn a child into the main session.
+          main: !info.parentID && !info.unknown,
         });
       } catch (error) {
         event.effect = "deny";
@@ -655,6 +682,10 @@ export async function createGuard({
         for (const text of texts) event.system.push({ type: "text", text });
         await index(info);
       });
+    },
+
+    setHelpersOnPath(value) {
+      helpersOnPath = value;
     },
 
     shellCreated(event) {
@@ -752,8 +783,10 @@ export async function register(
   await attach(() =>
     ctx.session.hook("experimental.idle", (event) => guard.idle(event)),
   );
-  await attach(() =>
-    ctx.shell.hook("create.before", (event) => guard.shellCreated(event)),
+  guard.setHelpersOnPath(
+    await attach(() =>
+      ctx.shell.hook("create.before", (event) => guard.shellCreated(event)),
+    ),
   );
   await attach(async () => {
     const events = await ctx.event.subscribe({ types: ABORTED });

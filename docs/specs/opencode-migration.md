@@ -43,8 +43,9 @@ ADR-059's Decision and the user decisions of 2026-12-14 set this work.
 
 ### Open after acceptance
 
-- A full `/b-flow` run asks the user for several of its own `b-run` and `b-state` commands, and a run without a user
-  stops at `b-state record review --low-risk`. Claude Code asks for none of these.
+- A fixed rule now allows `/b-flow`'s own helper calls without a judge
+  ([ADR-059](../decisions/ADR-059-opencode-replaces-pi.md#decision)). A full run with real models has not been repeated
+  since, and plan checks and `git` commands are still judged, so a run without a user can still stop.
 - Auto mode now sends `b-run stats --repos` and `b-run stats --evidence --repo` to the user without a judge, and the
   judge's instructions name the exception. The new sentence was not tried against a live judge (user decision). Claude
   Code still runs both without a prompt, as [ADR-037](../decisions/ADR-037-run-stats-repo-registry.md) accepts (user

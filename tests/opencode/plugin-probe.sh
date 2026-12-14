@@ -363,10 +363,14 @@ judged widen 'entries.length === 0'
 echo "OpenCode plugin probe passed: a project cannot widen shell"
 
 # The tree install.sh writes, with the user's own providers: OpenCode loads it and auto mode is active.
+# The helper calls, one with a heredoc whose words would otherwise send it to the user, run with no judge.
 run installed mock-model installed '[
   {"tool": "shell", "input": {"command": "ls -a"}},
+  {"tool": "shell", "input": {"command": "b-run schema spec"}},
+  {"tool": "shell", "input": {"command": "b-run lint spec <<\"EOF\"\npush .env bash sudo\nEOF"}},
+  {"tool": "shell", "input": {"command": "b-run handoff review --out __DIR__/focus.md"}},
   {"text": "done"}
 ]'
-check installed '{"results": [".git"], "reminders": 0, "line": "active"}'
+check installed '{"results": [".git", "spec.md", "input is not JSON", "no packet can be rendered"], "reminders": 0, "line": "active"}'
 judged installed 'entries.length === 0'
-echo "OpenCode plugin probe passed: the installed tree loads with auto mode active"
+echo "OpenCode plugin probe passed: the installed tree loads with auto mode active, helpers unjudged"

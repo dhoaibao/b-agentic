@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
@@ -574,6 +575,47 @@ test("context errors inject nothing and do not throw", async () => {
 });
 
 // The plugin's wiring, against a stand-in for OpenCode's plugin context.
+test("only a known main session runs the helpers' writing forms without the user", async () => {
+  const configDir = join(work, "helper-config");
+  const bin = join(configDir, "b-agentic", "bin");
+  mkdirSync(bin, { recursive: true });
+  for (const name of ["b-run", "b-state", "b-snapshot"]) {
+    writeFileSync(join(bin, name), "#!/bin/sh\n", { mode: 0o755 });
+  }
+  const helpers = await build({
+    configDir,
+    judgesFile: join(work, "no-judges.json"),
+    home: join(work, "no-home"),
+    // "lost" is a child whose lookup failed, so it shows no parent.
+    session: async (id) =>
+      id === "lost"
+        ? { parentID: undefined, directory: repo, unknown: true }
+        : session(id),
+  });
+  const effect = async (sessionID) => {
+    const call = event("shell", { command: "b-state check" }, { sessionID });
+    await helpers.before(call);
+    const ask = {
+      action: "shell",
+      agent: "build",
+      effect: "ask",
+      sessionID,
+      resources: ["b-state check"],
+      source: { type: "tool", id: call.id },
+    };
+    await helpers.evaluate(ask);
+    return ask.effect;
+  };
+  // Without the shell hook a bare name may be anything.
+  assert.equal(await effect("root"), "ask");
+  helpers.setHelpersOnPath(true);
+  assert.equal(await effect("root"), "allow");
+  assert.equal(await effect("child"), "ask");
+  assert.equal(await effect("lost"), "ask");
+  chmodSync(join(bin, "b-run"), 0o644);
+  assert.equal(await effect("root"), "ask");
+});
+
 test("the plugin attaches every hook and keeps going when one is missing", async () => {
   const hooks = {};
   const registrar = (domain) => ({

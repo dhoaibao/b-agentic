@@ -24,7 +24,10 @@ package and install it.
   computer, since it cannot check what they reach.
   A write to an OpenCode or git configuration asks the user. OpenCode runs without a plugin that fails to load, and a
   project configuration can remove it; the rendered `permissions` then ask for every shell command.
-- `plugins/b-agentic/plugin-auto-mode.mjs` is auto mode, which decides a permission ask in this order:
+- `plugins/b-agentic/plugin-auto-mode.mjs` is auto mode. First, a line that is exactly one listed helper call by bare
+  name (`b-run`, `b-state`, `b-snapshot`), with at most one quoted heredoc, is allowed without a judge, so `/b-flow`
+  does not stop on its own helpers ([ADR-059](../docs/decisions/ADR-059-opencode-replaces-pi.md#decision) lists what is
+  left out). Every other permission ask is decided in this order:
   1. The managed ask and deny lists, also inside `bash -c`, `env`, `rtk` or `git -C`, and any command naming `push` or
      `publish`, go to the user. So do asks of a managed `ask` MCP tool and of anything but `shell`, `webfetch` and
      `websearch`. A read-only specialist asking for anything but `shell` is denied. So do `b-run stats --repos` and
