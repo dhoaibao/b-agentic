@@ -2,7 +2,7 @@
 // git and ripgrep: no OpenCode, network, or credentials. The judges are fakes; the ask list is the
 // one the Claude Code settings template holds, which the OpenCode render copies.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
@@ -62,6 +62,9 @@ symlinkSync("/etc", join(clean, "outside"));
 const deps = { pathGuard, listFiles: listSearchFiles, env: {} };
 const reads = (command, cwd = clean, extra = {}) =>
   readOnly(command, cwd, { ...deps, ...extra });
+// A search lists its tree with the real rg; without it the command goes to the user, so only the
+// assertions that expect "allow" for one need rg.
+const hasRg = spawnSync("rg", ["--version"]).status === 0;
 
 // AC-2
 test("plain inspection inside the project is allowed", () => {
@@ -75,10 +78,7 @@ test("plain inspection inside the project is allowed", () => {
     "tail -n5 src/a.ts",
     "wc -l src/a.ts",
     "stat -c %s src/a.ts",
-    "rg TODO",
-    "rg -n 'foo$' src",
     "rg --files src",
-    "rg -g '*.ts' a src",
     "grep -n 'a b' src/a.ts",
     "fd a src",
     "find . -name '*.ts' -type f",
@@ -89,11 +89,27 @@ test("plain inspection inside the project is allowed", () => {
     "git show HEAD",
     "git rev-parse --abbrev-ref HEAD",
     "git ls-files src",
-    "rtk git status --short && rtk rg TODO src",
     "cat .env.example",
   ]) {
     assert.equal(reads(command), "allow", command);
   }
+});
+
+test("a ripgrep search of a tree with no secret file is allowed", () => {
+  if (!hasRg) {
+    console.log("auto mode case skipped: ripgrep is not installed");
+    return;
+  }
+  for (const command of [
+    "rg TODO",
+    "rg -n 'foo$' src",
+    "rg -g '*.ts' a src",
+    "rtk git status --short && rtk rg TODO src",
+  ]) {
+    assert.equal(reads(command), "allow", command);
+  }
+  // Plain ripgrep reads neither hidden nor ignored files.
+  assert.equal(reads("rg KEY", secret), "allow");
 });
 
 test("anything the rule does not read in full goes to a judge", () => {
@@ -201,8 +217,6 @@ test("a likely-secret file, named or searched, goes to the user", () => {
     throw new Error("rg is missing");
   };
   assert.equal(reads("rg k src", clean, { listFiles: unlisted }), "secret");
-  // Plain ripgrep reads neither hidden nor ignored files.
-  assert.equal(reads("rg KEY", secret), "allow");
   assert.equal(reads("git status", secret), "allow");
   assert.equal(shellWords("ls 'a"), null);
 });
