@@ -17,7 +17,7 @@
   the tool made for page interaction, is classed `external-mutation` and asks, so these two arguments reach similar
   effects without that prompt.
 - Permission rules do not match MCP tool arguments, and no managed hook checks `actions` or `profile`. The
-  `b-alexandria-guard` hook, which the Pi guard reuses, checks only `alexandria`.
+  `b-alexandria-guard` hook, which the Pi guard and the OpenCode guard plugin reuse, checks only `alexandria`.
 
 So a page that carries injected instructions could lead an agent, a read-only child included, to submit a form, run
 page JavaScript, or save browser profile state with no approval prompt. No such call was made, and whether the Firecrawl
@@ -35,7 +35,7 @@ backend, or an endpoint set in its place, carries these actions out was not test
 
 ## Consequences
 
-- Searches and scrapes keep running without a prompt, on both runtimes.
+- Searches and scrapes keep running without a prompt, on Claude Code, Pi, and OpenCode.
 - A call that interacts with a page through these two tools looks like any other read to the permission layer. Calling
   the two tools bounded describes their intended use, not a limit that is enforced.
 - Reopen this record if such a call is seen, if a Firecrawl update adds another argument with effects, or if either tool
@@ -70,5 +70,6 @@ backend, or an endpoint set in its place, carries these actions out was not test
 Evidence: [`references/mcp_operations.yaml`](../../references/mcp_operations.yaml),
 [`skills/registry.yaml`](../../skills/registry.yaml),
 [`skills/b-research/prompt.md`](../../skills/b-research/prompt.md),
-[`claude/hooks/b-alexandria-guard.mjs`](../../claude/hooks/b-alexandria-guard.mjs), and
-[`pi/extensions/b-agentic/guard.mjs`](../../pi/extensions/b-agentic/guard.mjs).
+[`claude/hooks/b-alexandria-guard.mjs`](../../claude/hooks/b-alexandria-guard.mjs),
+[`pi/extensions/b-agentic/guard.mjs`](../../pi/extensions/b-agentic/guard.mjs), and
+[`opencode/plugins/b-agentic/plugin-guard.mjs`](../../opencode/plugins/b-agentic/plugin-guard.mjs).

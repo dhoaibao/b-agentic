@@ -28,7 +28,8 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.4.5"
-      # Node stays for the Pi guard cases (tests/pi/guard-cases.mjs).
+      # Node stays for the Pi guard cases (tests/pi/guard-cases.mjs) and the OpenCode guard and auto mode cases
+      # (tests/opencode/*-cases.mjs).
       - uses: actions/setup-node@v7
         with:
           node-version: "22"

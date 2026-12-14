@@ -24,7 +24,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-# The probes run with bun; the Pi guard cases also run under node.
+# The probes run with bun; the Pi guard cases and the OpenCode guard and auto mode cases run under node.
 for tool in bun node; do
   command -v "$tool" >/dev/null 2>&1 || {
     printf 'error: %s is required to run the validation suite\n' "$tool" >&2
