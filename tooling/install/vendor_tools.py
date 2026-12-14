@@ -49,6 +49,7 @@ RUNTIME_TOOLS: dict[str, tuple[tuple[str, str], ...]] = {
     "all": (
         ("claude", CLAUDE_INSTALL_CMD),
         ("pi", PI_INSTALL_CMD),
+        ("opencode", OPENCODE_INSTALL_CMD),
         ("rtk", RTK_INSTALL_CMD),
         ("codegraph", CODEGRAPH_INSTALL_CMD),
         ("herdr-app", HERDR_APP_INSTALL_CMD),
@@ -271,7 +272,7 @@ def offer(runtime: str, ui: Ui) -> tuple[list[str], set[str]]:
             except OSError as exc:
                 warnings.append(f"could not set up the rtk Pi hook: {exc}")
 
-    if runtime == "opencode":
+    if runtime in ("opencode", "all"):
         rtk_path = find_tool("rtk")
         if rtk_path is not None:
             try:

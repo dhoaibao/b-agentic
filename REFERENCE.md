@@ -8,9 +8,10 @@ the reviewer;
 [ADR-003](docs/decisions/ADR-003-subagent-review-gate.md),
 [ADR-043](docs/decisions/ADR-043-remove-codex-review-gate.md)) and the
 [Pi runtime](#pi-runtime) ([ADR-030](docs/decisions/ADR-030-pi-runtime-rendered-at-install.md),
-[ADR-032](docs/decisions/ADR-032-equal-runtimes-three-tier-support.md)), which the
-[OpenCode runtime](opencode/README.md) is replacing
-([ADR-059](docs/decisions/ADR-059-opencode-replaces-pi.md)). It covers
+[ADR-032](docs/decisions/ADR-032-equal-runtimes-three-tier-support.md)) and the
+[OpenCode runtime](opencode/README.md)
+([ADR-059](docs/decisions/ADR-059-opencode-replaces-pi.md)), all three supported
+([ADR-060](docs/decisions/ADR-060-three-supported-runtimes.md)). It covers
 installation, the permission boundary, the review gate, MCP configuration, and
 validation. OpenCode was removed by [ADR-020](docs/decisions/ADR-020-claude-code-only-again.md)
 (the last OpenCode tree is commit `f80281b7`; the earlier Pi tree was last in `ba7bc2db` and is replaced, not restored, by
@@ -118,7 +119,7 @@ installers write their own binaries (outside `~/.claude`), and `rtk init -g
   `~/.claude/b-agentic/backups`.
 - `--runtime=claude` is accepted as a no-op; `--runtime=pi` selects the
   [Pi runtime](#pi-runtime); `--runtime=all` installs, syncs, or (`--uninstall`)
-  removes both Claude Code and Pi from a local checkout ([ADR-034](docs/decisions/ADR-034-all-runtimes-install.md));
+  removes Claude Code, Pi, and OpenCode from a local checkout ([ADR-060](docs/decisions/ADR-060-three-supported-runtimes.md));
   `--runtime=opencode` selects the [OpenCode runtime](opencode/README.md), whose sync writes only under
   `~/.config/opencode` and never runs `opencode`, npm, or sudo (its post-sync `[y/N]` prompts are listed there); any
   other value is refused and nothing is written.
@@ -197,17 +198,20 @@ theme, subagent config, classifier, and `/b-*` prompt templates):
 ./install.sh --runtime=all --uninstall
 ```
 
-- Under `--runtime=all`, both runtimes are constructed, preflighted, and planned
-  before either writes or removes anything; a refusal in either aborts with both
-  roots unchanged ([ADR-034](docs/decisions/ADR-034-all-runtimes-install.md)).
+- Under `--runtime=all`, Claude Code, Pi, and OpenCode are constructed, preflighted,
+  and planned before any of them writes or removes anything; a refusal in one aborts
+  with all of them unchanged, including when two runtimes' destinations are the same
+  file ([ADR-060](docs/decisions/ADR-060-three-supported-runtimes.md)).
   On a terminal without `-y`, `--dry-run`, or `--uninstall`, it shows a
-  runtime-labeled optional-component checklist per runtime, both summary boxes,
+  runtime-labeled optional-component checklist per runtime, a summary box for each,
   one `Proceed with installation?` confirm, and deduplicated post-sync `[y/N]`
-  vendor prompts (`claude`, `pi`, `rtk`, `codegraph`, `herdr-app`, plus the RTK
-  Claude Code and Pi hooks, each only when missing, and the every-run `herdr-mods` prompt). It applies the `--runtime=pi` flag restrictions (local checkout only;
+  vendor prompts (`claude`, `pi`, `opencode`, `rtk`, `codegraph`, `herdr-app`, plus the RTK
+  Claude Code and Pi hooks and the RTK OpenCode plugin, each only when missing, and the every-run
+  `herdr-mods` prompt). OpenCode loads `~/.claude/skills`, so it also installs each optional component
+  that Claude Code selects in the same run. It applies the `--runtime=pi` flag restrictions (local checkout only;
   no `--statusline-only`, `--update`, `--ref`, or piped clone), keeps separate
-  manifests per runtime, and exits `0` on `--uninstall` even when only one (or
-  neither) runtime has a manifest.
+  manifests per runtime, and exits `0` on `--uninstall` even when only some (or
+  none) of the runtimes have a manifest.
 
 - On a terminal without `-y`, `--dry-run`, or `--uninstall`, the installer shows
   the step timeline, optional-component checklist (when neither `--with` nor
@@ -420,7 +424,7 @@ override of it.
 
 ## Review gate
 
-On both runtimes the independent review is the read-only `b-reviewer` subagent
+On every runtime the independent review is the read-only `b-reviewer` subagent
 ([ADR-043](docs/decisions/ADR-043-remove-codex-review-gate.md),
 [ADR-003](docs/decisions/ADR-003-subagent-review-gate.md)). If it is unavailable,
 fails, or returns no verdict, main reports the gap and asks; a self-review never
@@ -471,7 +475,7 @@ substitutes. The sequence is:
    limit, or more patching. A deferral pauses delivery: the finding stays a
    blocker until a fix, a user-approved scope change that removes it, or evidence
    that it no longer blocks. Both rules are prompt guidance, apply
-   on both runtimes, and no helper enforces them; the design question writes no
+   on every runtime, and no helper enforces them; the design question writes no
    run state, so a resumed session relies on stating the judgment again.
    For every fixed blocker, main also states the invariant it violated, lists the
    ways it can be broken (looking at least for another input or environment form,

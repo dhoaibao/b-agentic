@@ -2442,7 +2442,7 @@ real_present, real_pi_hook = vendor_tools.pi_rtk_hook_present, vendor_tools._run
 pi_ran = []
 
 
-def run(runtime, answers, rc=0, boom=None, creates=None, hook=True, pi_hook=True):
+def run(runtime, answers, rc=0, boom=None, creates=None, hook=True, pi_hook=True, plugin=True):
     ran = []
     pi_ran.clear()
 
@@ -2463,13 +2463,14 @@ def run(runtime, answers, rc=0, boom=None, creates=None, hook=True, pi_hook=True
 
     vendor_tools.rtk_hook_configured = lambda path: hook
     vendor_tools.pi_rtk_hook_present = lambda: pi_hook
+    vendor_tools.opencode_rtk_plugin_present = lambda: plugin
     vendor_tools._run_pi_hook = fake_pi_hook
     ui = Ui(answers)
     warnings, installed = vendor_tools.offer(runtime, ui)
     return ui, ran, warnings, installed
 
 
-for name in ("claude", "pi", "rtk", "codegraph", "curl"):
+for name in ("claude", "pi", "opencode", "rtk", "codegraph", "curl"):
     stub(name)
 
 # Order and parity: herdr-app is the last tool of every runtime, with the same command.
@@ -2517,8 +2518,23 @@ ui, ran, warnings, installed = run("pi", [False, False], hook=False, pi_hook=Fal
 assert ui.questions == [PI_HOOK_Q, MODS_Q] and pi_ran == [] and installed == set(), (ui.questions, pi_ran, installed)
 ui, ran, warnings, installed = run("pi", [True, False], pi_hook=False)
 assert pi_ran == [str(bin_dir / "rtk")] and installed == {"rtk-pi-hook"} and warnings == [], (pi_ran, installed, warnings)
+PLUGIN_Q = f"Configure RTK OpenCode plugin ({vendor_tools.RTK_OPENCODE_HOOK_CMD})?"
+ui, ran, warnings, installed = run("all", [False, False, False, False], hook=False, pi_hook=False, plugin=False)
+assert ui.questions == [CLAUDE_HOOK_Q, PI_HOOK_Q, PLUGIN_Q, MODS_Q], ui.questions
 ui, ran, warnings, installed = run("all", [False, False, False], hook=False, pi_hook=False)
 assert ui.questions == [CLAUDE_HOOK_Q, PI_HOOK_Q, MODS_Q], ui.questions
+ui, ran, warnings, installed = run("opencode", [False, False], hook=False, pi_hook=False, plugin=False)
+assert ui.questions == [PLUGIN_Q, MODS_Q], ui.questions
+for runtime in ("claude", "pi"):
+    ui, ran, warnings, installed = run(runtime, [False], plugin=False)
+    assert ui.questions == [MODS_Q], (runtime, ui.questions)
+
+# The all-runtimes install offers a missing opencode once, between pi and rtk.
+unstub("opencode")
+OPENCODE_Q = f"Install opencode ({vendor_tools.OPENCODE_INSTALL_CMD})?"
+ui, ran, warnings, installed = run("all", [False, False])
+assert ui.questions == [OPENCODE_Q, MODS_Q] and ran == [], ui.questions
+stub("opencode")
 ui, ran, warnings, installed = run("all", [False, False], pi_hook=False)
 assert ui.questions == [PI_HOOK_Q, MODS_Q], ui.questions
 ui, ran, warnings, installed = run("all", [False, False], hook=False)

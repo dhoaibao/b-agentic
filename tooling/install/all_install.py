@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install, sync, or remove b-agentic across every supported runtime (Claude Code and Pi)."""
+"""Install, sync, or remove b-agentic across every supported runtime (Claude Code, Pi, and OpenCode)."""
 
 from __future__ import annotations
 
@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import Any
 
 import claude_install
+import opencode_install
+import optional_components
 import pi_install
 import vendor_tools
 from claude_install import InstallError
@@ -24,70 +26,81 @@ def safe_destination_identity(path: Path) -> tuple[tuple[Any, ...] | None, Excep
         return None, exc
 
 
-def check_cross_runtime_pairs(
-    claude_dir: Path,
-    mcp_path: Path,
-    agent_dir: Path,
-    claude_destinations: list[tuple[str, Path]],
-    pi_destinations: list[tuple[str, Path]],
-) -> None:
-    """Refuse before any local guard or write if a Claude Code destination and a Pi destination are the same file."""
+def check_cross_runtime_pairs(destinations: list[tuple[str, list[tuple[str, Path]]]], roots: list[Path]) -> None:
+    """Refuse before any local guard or write if two runtimes' destinations are the same file."""
     lookup_error: Exception | None = None
-    pi_by_key: dict[tuple[Any, ...], tuple[str, Path]] = {}
-    for label, path in pi_destinations:
-        key, error = safe_destination_identity(path)
-        if error is not None:
-            if lookup_error is None:
-                lookup_error = error
-            continue
-        assert key is not None
-        pi_by_key.setdefault(key, (label, path))
-    for claude_label, claude_path in claude_destinations:
-        key, error = safe_destination_identity(claude_path)
-        if error is not None:
-            if lookup_error is None:
-                lookup_error = error
-            continue
-        if key in pi_by_key:
-            pi_label, pi_path = pi_by_key[key]
-            raise InstallError(
-                f"Claude Code {claude_label} ({claude_path}) and Pi {pi_label} ({pi_path}) "
-                "resolve to the same file; give each its own file before installing or uninstalling; "
-                f"nothing under {claude_dir}, {mcp_path}, or {agent_dir} was changed"
-            )
+    seen: dict[tuple[Any, ...], tuple[str, str, Path]] = {}
+    for runtime, entries in destinations:
+        found: dict[tuple[Any, ...], tuple[str, str, Path]] = {}
+        for label, path in entries:
+            key, error = safe_destination_identity(path)
+            if error is not None:
+                if lookup_error is None:
+                    lookup_error = error
+                continue
+            assert key is not None
+            if key in seen:
+                other_runtime, other_label, other_path = seen[key]
+                unchanged = ", ".join(str(root) for root in roots[:-1])
+                raise InstallError(
+                    f"{other_runtime} {other_label} ({other_path}) and {runtime} {label} ({path}) "
+                    "resolve to the same file; give each its own file before installing or uninstalling; "
+                    f"nothing under {unchanged}, or {roots[-1]} was changed"
+                )
+            found.setdefault(key, (runtime, label, path))
+        seen.update(found)
     if lookup_error is not None:
         raise InstallError(f"cannot inspect destination: {lookup_error}") from lookup_error
+
+
+def unchanged_roots(
+    claude: claude_install.Installer, pi: pi_install.Installer, opencode: opencode_install.Installer
+) -> list[Path]:
+    return [claude.claude_dir, claude.mcp_path, pi.agent_dir, opencode.dir]
 
 
 def precheck_cross_runtime_destinations(
     claude: claude_install.Installer,
     pi: pi_install.Installer,
+    opencode: opencode_install.Installer,
     *,
     for_uninstall: bool,
     use_current_selection: bool = False,
     include_unforced_optional: bool = True,
-) -> tuple[dict[str, Any], dict[str, Any]]:
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     """Check cross-runtime destination identities before local preflights, manifest errors, or config parsing."""
-    claude_destinations, claude_error, claude_manifest = claude.cross_runtime_destinations(
-        for_uninstall=for_uninstall,
-        use_current_selection=use_current_selection,
-        include_unforced_optional=include_unforced_optional,
+    collected = [
+        installer.cross_runtime_destinations(
+            for_uninstall=for_uninstall,
+            use_current_selection=use_current_selection,
+            include_unforced_optional=include_unforced_optional,
+        )
+        for installer in (claude, pi, opencode)
+    ]
+    check_cross_runtime_pairs(
+        [(name, result[0]) for name, result in zip(("Claude Code", "Pi", "OpenCode"), collected, strict=True)],
+        unchanged_roots(claude, pi, opencode),
     )
-    pi_destinations, pi_error, pi_manifest = pi.cross_runtime_destinations(
-        for_uninstall=for_uninstall,
-        use_current_selection=use_current_selection,
-        include_unforced_optional=include_unforced_optional,
-    )
-    check_cross_runtime_pairs(claude.claude_dir, claude.mcp_path, pi.agent_dir, claude_destinations, pi_destinations)
-    if claude.override_error is not None:
-        raise claude.override_error
-    if pi.override_error is not None:
-        raise pi.override_error
-    if claude_error is not None:
-        raise claude_error
-    if pi_error is not None:
-        raise pi_error
-    return claude_manifest, pi_manifest
+    for override_error in (claude.override_error, pi.override_error, opencode.override_error):
+        if override_error is not None:
+            raise override_error
+    for _, manifest_error, _ in collected:
+        if manifest_error is not None:
+            raise manifest_error
+    return collected[0][2], collected[1][2], collected[2][2]
+
+
+def claude_removes(claude: claude_install.Installer, manifest: dict[str, Any]) -> frozenset[str]:
+    """The optional skills under ~/.claude/skills that this run's Claude Code sync removes, so they no longer make
+    OpenCode install its own copy."""
+    removed: set[str] = set()
+    for name in optional_components.excluded_skills(claude.components, claude.selection):
+        relative = f"skills/{name}/SKILL.md"
+        path = claude.claude_dir / relative
+        ours = claude.file_owners(manifest, relative)
+        if not path.is_symlink() and path.is_file() and claude_install.sha256(path.read_bytes()) in ours:
+            removed.add(name)
+    return frozenset(removed)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -107,6 +120,8 @@ def main(argv: list[str] | None = None) -> int:
             raise InstallError(f"{source} is not a b-agentic Claude Code source checkout")
         if not (source / "pi" / "extensions" / "b-agentic").is_dir():
             raise InstallError(f"{source} is not a b-agentic source checkout with the Pi runtime")
+        if not (source / "opencode" / "plugins").is_dir():
+            raise InstallError(f"{source} is not a b-agentic source checkout with the OpenCode runtime")
         with_ids, without_ids = claude_install.parse_optional_arguments(source, args)
         ui = Ui(enabled=not (args.yes or args.dry_run or args.uninstall))
         ui.header()
@@ -114,22 +129,29 @@ def main(argv: list[str] | None = None) -> int:
             source, args.dry_run, args.force, ui, with_ids, without_ids, False, defer_guards=True
         )
         pi = pi_install.Installer(source, args.dry_run, args.force, with_ids, without_ids, ui=ui, defer_guards=True)
-        # Both helper folders hold the same names, so the Claude Code next steps give the one PATH hint.
+        opencode = opencode_install.Installer(
+            source, args.dry_run, args.force, with_ids, without_ids, ui, defer_guards=True
+        )
+        # The helper folders hold the same names, so the Claude Code next steps give the one PATH hint.
         pi.path_hint = False
+        opencode.path_hint = False
+        runtimes = (claude, pi, opencode)
         try:
             if args.uninstall:
-                precheck_cross_runtime_destinations(claude, pi, for_uninstall=True)
+                precheck_cross_runtime_destinations(*runtimes, for_uninstall=True)
                 claude_prepared = claude.prepare_uninstall()
                 pi_prepared = pi.prepare_uninstall()
+                opencode_prepared = opencode.prepare_uninstall()
                 claude.apply_uninstall(claude_prepared)
                 pi.apply_uninstall(pi_prepared)
+                opencode.apply_uninstall(opencode_prepared)
                 claude.report("uninstall")
                 pi.report("uninstall")
+                opencode.report("uninstall")
             else:
                 interactive_checklists = ui.interactive and not (with_ids or without_ids)
-                claude_manifest, pi_manifest = precheck_cross_runtime_destinations(
-                    claude,
-                    pi,
+                claude_manifest, pi_manifest, opencode_manifest = precheck_cross_runtime_destinations(
+                    *runtimes,
                     for_uninstall=False,
                     include_unforced_optional=not interactive_checklists,
                 )
@@ -139,36 +161,52 @@ def main(argv: list[str] | None = None) -> int:
                 pi_warning = pi.prepare_component_selection(
                     emit_notes=False, checklist_label="Pi", defer_preflight=True, manifest=pi_manifest
                 )
-                precheck_cross_runtime_destinations(claude, pi, for_uninstall=False, use_current_selection=True)
+                opencode.select_components(
+                    opencode_manifest,
+                    label="OpenCode",
+                    claude_selection=claude.selection,
+                    claude_removes=claude_removes(claude, claude_manifest),
+                )
+                precheck_cross_runtime_destinations(*runtimes, for_uninstall=False, use_current_selection=True)
                 claude_previous, claude_payload = claude.validate_destinations()
                 claude.announce_install_counts(claude_payload, checklist_label="Claude Code")
                 pi_previous, pi_payload = pi.validate_destinations()
                 pi.announce_install_counts(pi_payload, checklist_label="Pi")
+                opencode_previous = opencode.validate_destinations()
+                opencode.announce_install_counts()
                 claude_plan = claude.plan_all(claude_previous)
                 pi_plan = pi.plan_install(pi_previous, pi_warning)
+                opencode_plan = opencode.plan_install(opencode_previous)
                 if ui.fancy:
                     ui.box("Installation Summary (Claude Code)", claude.plan_summary(*claude_plan))
                     ui.box("Installation Summary (Pi)", pi.plan_summary(pi_plan))
+                    ui.box("Installation Summary (OpenCode)", opencode.plan_summary(opencode_plan))
                     if ui.interactive:
                         if not ui.confirm("Proceed with installation?", default=True):
                             raise InstallError(
                                 f"installation cancelled; nothing under {claude.claude_dir}, {claude.mcp_path}, "
-                                f"or {pi.agent_dir} was changed"
+                                f"{pi.agent_dir}, or {opencode.dir} was changed"
                             )
-                        precheck_cross_runtime_destinations(claude, pi, for_uninstall=False, use_current_selection=True)
+                        precheck_cross_runtime_destinations(*runtimes, for_uninstall=False, use_current_selection=True)
                         claude_previous, _ = claude.validate_destinations()
                         pi_previous, _ = pi.validate_destinations()
+                        opencode_previous = opencode.validate_destinations()
                         claude_plan = claude.plan_all(claude_previous)
                         pi_plan = pi.plan_install(pi_previous, pi_warning)
+                        opencode_plan = opencode.plan_install(opencode_previous)
                 claude.apply_install(claude_previous, claude_plan)
                 pi.apply_install(pi_previous, pi_plan)
+                opencode.apply_install(opencode_previous, opencode_plan)
                 if ui.interactive and not args.dry_run:
                     vendor_warnings, installed_vendor = vendor_tools.offer("all", ui)
                     pi.refresh_pi_warning(installed_vendor)
                     pi.warnings.extend(vendor_warnings)
+                    if "opencode" in installed_vendor:
+                        opencode.warnings = [text for text in opencode.warnings if text != opencode_install.NOT_ON_PATH]
                 operation = f"install ({claude_install.source_revision(source) or 'unversioned source'})"
                 claude.report(operation)
                 pi.report(operation)
+                opencode.report(operation)
         finally:
             ui.close()
     except InstallError as exc:

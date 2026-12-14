@@ -237,6 +237,69 @@ expect_ok "a skill Claude Code holds"
 grep -Fq "optional component 'drawio'" <<<"$err" || fail "the forced component must be reported: $err"
 echo "opencode install probe passed: optional components"
 
+# --- what --runtime=all asks of this installer -----------------------------------------------------------------
+home=$(fresh_home all-mode)
+mkdir -p "$home/.claude/skills/b-drawio"
+printf 'claude copy\n' >"$home/.claude/skills/b-drawio/SKILL.md"
+env -u XDG_CONFIG_HOME HOME="$home" PYTHONPATH="$root/tooling/install:$work" SOURCE="$root" python3 -B - <<'PY' || fail "the all-mode interface"
+import contextlib
+import io
+import os
+from pathlib import Path
+
+import opencode_install
+from lib import expect
+
+source = Path(os.environ["SOURCE"])
+home = Path(os.environ["HOME"])
+
+
+def installer(**flags):
+    return opencode_install.Installer(
+        source, False, False, [], [], opencode_install.Ui(enabled=False), **flags
+    )
+
+
+one = installer()
+for chosen in (False, True):
+    one.selection = {key: chosen for key in one.components}
+    listed, written = one.payload_relatives(), list(one.payload())
+    expect(sorted(listed) == sorted(written), f"payload_relatives differs: {set(listed) ^ set(written)}")
+
+os.environ["XDG_CONFIG_HOME"] = str(home / "other")
+deferred = installer(defer_guards=True)
+expect(deferred.override_error is not None, "a foreign XDG_CONFIG_HOME must be held, not raised")
+del os.environ["XDG_CONFIG_HOME"]
+
+forced = installer()
+forced.select_components({}, claude_selection={"excalidraw": True}, claude_removes=frozenset({"b-drawio"}))
+expect(forced.selection["excalidraw"], "a component Claude Code selects must be installed")
+expect(not forced.selection["drawio"], "a skill this run removes from ~/.claude must not force its component")
+forced.select_components({})
+expect(forced.selection["drawio"], "a skill that stays under ~/.claude must force its component")
+
+destinations, error, _ = one.cross_runtime_destinations(for_uninstall=False, use_current_selection=True)
+labels = {label for label, _ in destinations}
+expect(error is None, f"destinations: {error}")
+expect(
+    {"AGENTS.md", "opencode.json", "b-agentic/auto-mode.json", "the install manifest"} <= labels
+    and "plugins/b-agentic/index.ts" in labels,
+    f"destinations are incomplete: {sorted(labels)}",
+)
+
+one.selection = {key: False for key in one.components}
+with contextlib.redirect_stdout(io.StringIO()):
+    one.install()
+before = sorted((str(path), path.read_bytes()) for path in one.dir.rglob("*") if path.is_file())
+prepared = installer().prepare_uninstall()
+after = sorted((str(path), path.read_bytes()) for path in one.dir.rglob("*") if path.is_file())
+expect(prepared is not None and before == after, "prepare_uninstall must change nothing")
+last = installer()
+last.apply_uninstall(prepared)
+expect(not one.manifest_path.exists(), "apply_uninstall must remove what was prepared")
+PY
+echo "opencode install probe passed: the all-mode interface"
+
 # --- refusals happen before any write --------------------------------------------------------------------------
 # refused <name> <message>: the HOME tree must be the same after the refused run.
 refused() {

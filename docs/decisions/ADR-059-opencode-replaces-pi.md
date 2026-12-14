@@ -11,6 +11,8 @@
   [ADR-033](ADR-033-opt-in-vendor-tool-installs.md) and [ADR-051](ADR-051-herdr-install-prompts.md) (the `pi` install and
   prompt entries), and [ADR-034](ADR-034-all-runtimes-install.md) (Pi as the second runtime of `--runtime=all`). All of this is in effect, except that Pi stays
   installable until it is removed.
+- Superseded in part by [ADR-060](ADR-060-three-supported-runtimes.md): Pi is not removed and OpenCode is a third
+  runtime, so the Pi removal, the refusal of `--runtime=pi`, and `--runtime=all` without Pi do not happen.
 
 ## Context
 

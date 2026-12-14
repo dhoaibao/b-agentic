@@ -160,7 +160,15 @@ def ordered_permissions(managed: list[Rule], user: list[Rule]) -> list[Rule]:
 
 class Installer:
     def __init__(
-        self, source: Path, dry_run: bool, force: bool, with_ids: list[str], without_ids: list[str], ui: Ui
+        self,
+        source: Path,
+        dry_run: bool,
+        force: bool,
+        with_ids: list[str],
+        without_ids: list[str],
+        ui: Ui,
+        *,
+        defer_guards: bool = False,
     ) -> None:
         self.source = source
         self.dry_run = dry_run
@@ -185,6 +193,14 @@ class Installer:
         self.warnings: list[str] = []
         self.messages: list[str] = []
         self.counts = {"written": 0, "unchanged": 0, "kept": 0, "removed": 0}
+        self.path_hint = True
+        # --runtime=all reports a same-file conflict across runtimes before this refusal.
+        self.override_error: InstallError | None = None
+        if defer_guards:
+            try:
+                self.check_location()
+            except InstallError as exc:
+                self.override_error = exc
 
     def display(self, path: Path | str) -> str:
         text, home = str(path), str(base.home_dir())
@@ -351,6 +367,99 @@ class Installer:
                     raise InstallError(f"{relative}: {exc}") from exc
         return files
 
+    def payload_relatives(self) -> list[str]:
+        """The payload paths for the current selection, without rendering the tree."""
+        excluded = optional_components.excluded_skills(self.components, self.selection)
+        registry = json.loads((self.source / "skills" / "registry.yaml").read_text())
+        files = [f"b-agentic/hooks/{name}" for name in HOOK_FILES]
+        files.extend(
+            f"b-agentic/bin/{path.name}"
+            for path in sorted((self.source / "claude" / "bin").iterdir())
+            if HELPER_FILE.fullmatch(path.name)
+        )
+        files.extend(f"b-agentic/references/{name}" for name in REFERENCES)
+        files.extend(f"b-agentic/bin/{name}" for name in WRAPPERS)
+        files.append("b-agentic/auto-mode-rules.json")
+        files = base.run_cli_order(files, "b-agentic/bin/")
+        files.extend(f"plugins/b-agentic/{name}" for name in PLUGIN_FILES)
+        for name in sorted([*registry.get("agents", {}), *registry.get("workers", {})]):
+            files.append(f"agents/{name}.md")
+        for skill in registry["skills"]:
+            name = skill["name"]
+            if not isinstance(name, str) or not base.SKILL_NAME.fullmatch(name):
+                raise InstallError(f"registry skill name is not a safe b-* name: {name!r}")
+            if name not in excluded:
+                files.extend((f"skills/{name}/SKILL.md", f"commands/{name}.md"))
+        return files
+
+    def cross_runtime_destinations(
+        self,
+        *,
+        for_uninstall: bool,
+        use_current_selection: bool = False,
+        include_unforced_optional: bool = True,
+    ) -> tuple[list[tuple[str, Path]], InstallError | None, dict[str, Any]]:
+        """Collect (label, resolved_target) pairs for cross-runtime comparison without local guards."""
+
+        def raw_target(path: Path) -> Path:
+            try:
+                return Path(os.path.realpath(path)) if path.is_symlink() else path
+            except (OSError, RecursionError):
+                return path
+
+        config_destinations: list[tuple[str, Path]] = [
+            (name, raw_target(self.dir / name)) for name in ("AGENTS.md", CONFIG, AUTO_MODE_CONFIG)
+        ]
+        destinations: list[tuple[str, Path]] = [
+            *config_destinations,
+            ("the install manifest", raw_target(self.manifest_path)),
+        ]
+        manifest: dict[str, Any] = {}
+        relatives: list[str] = []
+        should_read, manifest_error = base.safe_manifest_status(
+            self.manifest_path, self.dir, PROTECTED, config_destinations
+        )
+        if should_read:
+            try:
+                raw_manifest = read_json(self.manifest_path)
+            except (InstallError, OSError, RecursionError) as exc:
+                manifest_error = (
+                    exc if isinstance(exc, InstallError) else InstallError(f"cannot read {self.manifest_path}: {exc}")
+                )
+            else:
+                manifest, relatives, manifest_error = base.extract_manifest_for_cross_check(
+                    raw_manifest, safe_relative, self.validate_manifest
+                )
+        if not for_uninstall:
+            if use_current_selection:
+                payload_relatives = self.payload_relatives()
+            else:
+                saved = self.selection
+                try:
+                    manifest_for_selection = manifest if include_unforced_optional else {}
+                    self.selection = optional_components.resolve(
+                        self.components, manifest_for_selection, self.with_ids, self.without_ids
+                    )
+                    payload_relatives = self.payload_relatives()
+                except ValueError as exc:
+                    payload_relatives = []
+                    if manifest_error is None:
+                        manifest_error = InstallError(str(exc))
+                finally:
+                    self.selection = saved
+            relatives = merge_unique(relatives, payload_relatives)
+        for relative in relatives:
+            path = self.dir / safe_relative(relative)
+            try:
+                is_link = path.is_symlink()
+            except OSError as exc:
+                if manifest_error is None:
+                    manifest_error = InstallError(f"cannot inspect {path}: {exc}")
+                continue
+            if not is_link:
+                destinations.append((relative, path))
+        return destinations, manifest_error, manifest
+
     def kernel_block(self) -> str:
         kernel = self.render()["kernel.md"].strip("\n")
         try:
@@ -414,10 +523,9 @@ class Installer:
         self.say(message)
 
     # -- manifest -------------------------------------------------------------
-    def read_manifest(self) -> dict[str, Any]:
-        manifest = read_json(self.manifest_path)
+    def validate_manifest(self, manifest: dict[str, Any]) -> None:
         if not manifest:
-            return manifest
+            return
         if manifest.get("schema") == 1:
             raise InstallError(
                 f"{self.manifest_path} is from the OpenCode runtime removed earlier; uninstall it with "
@@ -433,6 +541,10 @@ class Installer:
                     raise InstallError(f"{self.manifest_path}: {section} must be a list of objects")
             for relative in holder.get("files", {}):
                 safe_relative(relative)
+
+    def read_manifest(self) -> dict[str, Any]:
+        manifest = read_json(self.manifest_path)
+        self.validate_manifest(manifest)
         return manifest
 
     def write_manifest(self, manifest: dict[str, Any]) -> None:
@@ -629,14 +741,24 @@ class Installer:
         return {"target": target, "text": json_text(config)}
 
     # -- planning -----------------------------------------------------------------
-    def select_components(self, manifest: dict[str, Any]) -> None:
+    def select_components(
+        self,
+        manifest: dict[str, Any],
+        *,
+        label: str | None = None,
+        claude_selection: dict[str, bool] | None = None,
+        claude_removes: frozenset[str] = frozenset(),
+    ) -> None:
+        """--runtime=all passes what Claude Code is about to do: the components it selects, and the skills under
+        ~/.claude/skills that this same run removes."""
         try:
             self.selection = optional_components.resolve(self.components, manifest, self.with_ids, self.without_ids)
         except ValueError as exc:
             raise InstallError(str(exc)) from exc
         if self.components and not (self.with_ids or self.without_ids) and self.ui.interactive:
+            prefix = f"Optional components for {label}" if label else "Optional components"
             picked = self.ui.checklist(
-                "Optional components (unchecked ones are not installed; installed ones that are unchecked are removed)",
+                f"{prefix} (unchecked ones are not installed; installed ones that are unchecked are removed)",
                 [(key, component["label"]) for key, component in self.components.items()],
                 {key for key, on in self.selection.items() if on},
             )
@@ -645,13 +767,20 @@ class Installer:
         claude_skills = base.home_dir() / ".claude" / "skills"
         self.forced_notes = []
         for key, component in self.components.items():
-            held = [name for name in component.get("skills", []) if (claude_skills / name / "SKILL.md").is_file()]
-            if held and not self.selection.get(key):
-                self.selection[key] = True
-                self.forced_notes.append(
-                    f"installed optional component '{key}': {', '.join(held)} under ~/.claude/skills would otherwise "
-                    "load in OpenCode as Claude Code wrote it"
-                )
+            skills = component.get("skills", [])
+            held = [
+                name for name in skills if name not in claude_removes and (claude_skills / name / "SKILL.md").is_file()
+            ]
+            planned = bool(skills and claude_selection and claude_selection.get(key))
+            if self.selection.get(key) or not (held or planned):
+                continue
+            self.selection[key] = True
+            reason = (
+                f"{', '.join(held)} under ~/.claude/skills would otherwise load in OpenCode as Claude Code wrote it"
+                if held
+                else "Claude Code installs it in this run, and OpenCode would load its skills as Claude Code wrote them"
+            )
+            self.forced_notes.append(f"installed optional component '{key}': {reason}")
 
     def plan_files(self, manifest: dict[str, Any]) -> dict[str, Any]:
         recorded: dict[str, str] = {}
@@ -807,6 +936,12 @@ class Installer:
         return previous
 
     # -- operations -----------------------------------------------------------
+    def announce_install_counts(self) -> None:
+        payload = list(self.payload())
+        skills = sum(1 for relative in payload if relative.startswith("skills/"))
+        agents = sum(1 for relative in payload if relative.startswith("agents/"))
+        self.ui.step(f"OpenCode: {skills} skills, {agents} agents, {len(payload)} managed files")
+
     @staticmethod
     def has_changes(plan: dict[str, Any]) -> bool:
         return bool(
@@ -892,12 +1027,13 @@ class Installer:
             plan = self.plan_install(previous)
         self.apply_install(previous, plan)
 
-    def uninstall(self) -> None:
+    def prepare_uninstall(self) -> dict[str, Any] | None:
+        """Plan the whole removal without changing anything."""
         self.preflight()
         manifest = self.read_manifest()
         if not manifest:
             self.say("nothing to uninstall: no b-agentic OpenCode manifest found")
-            return
+            return None
         keys = merge_unique(list(manifest.get("files", {})), list(manifest.get("pending", {}).get("files", {})))
         self.check_aliases(keys)
         # Plan first: a user file that cannot be read refuses before any removal.
@@ -915,6 +1051,13 @@ class Installer:
         judges = self.plan_judges_removal(manifest)
         # Files go first, so the plugin is never active after its rules are gone.
         removals.sort(key=lambda path: not path.is_relative_to(self.dir / "plugins"))
+        return {"manifest": manifest, "removals": removals, "config": config, "kernel": kernel, "judges": judges}
+
+    def apply_uninstall(self, prepared: dict[str, Any] | None) -> None:
+        if prepared is None:
+            return
+        manifest, removals = prepared["manifest"], prepared["removals"]
+        config, kernel, judges = (prepared[key] for key in ("config", "kernel", "judges"))
         # Before the first removal: a half-removed kit has no version.
         if not self.dry_run and base.drop_kit(manifest):
             self.write_manifest(manifest)
@@ -938,6 +1081,9 @@ class Installer:
                 self.assets_dir.rmdir()
             elif (self.assets_dir / "backups").is_dir():
                 self.say(f"backups kept in {self.assets_dir / 'backups'}")
+
+    def uninstall(self) -> None:
+        self.apply_uninstall(self.prepare_uninstall())
 
     def plan_kernel_removal(self, manifest: dict[str, Any]) -> dict[str, Any] | None:
         owners = self.kernel_owners(manifest)
@@ -976,7 +1122,7 @@ class Installer:
             "it auto mode is not running.",
         ]
         number = 2
-        if not base.helper_bin_on_path():
+        if self.path_hint and not base.helper_bin_on_path():
             lines += base.helper_path_hint(number, "$HOME/.config/opencode/b-agentic/bin")
             number += 1
         lines += [

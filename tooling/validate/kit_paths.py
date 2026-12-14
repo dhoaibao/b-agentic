@@ -163,7 +163,8 @@ def check() -> list[str]:
     errors += compare("claude", reads["claude"], listed["claude"], UNTRACED)
     errors += compare("pi", reads["pi"] | renders["pi"], listed["pi"], UNTRACED)
     errors += compare("opencode", reads["opencode"] | renders["opencode"], listed["opencode"], UNTRACED)
-    errors += compare("all", reads["all"] | renders["pi"], listed["claude"] | listed["pi"], UNTRACED)
+    every_read = reads["all"] | renders["pi"] | renders["opencode"]
+    errors += compare("all", every_read, listed["claude"] | listed["pi"] | listed["opencode"], UNTRACED)
     return errors
 
 

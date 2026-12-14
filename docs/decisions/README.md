@@ -72,7 +72,9 @@ evidence in `b-browser`, refining ADR-001, and
 ADR-034, and
 [ADR-057](ADR-057-staging-and-amend-ask-rules.md) for ask prompts on stage-all and amend, superseding ADR-050 in part, and
 [ADR-059](ADR-059-opencode-replaces-pi.md) for OpenCode replacing Pi as the second runtime, with an owned
-auto-mode plugin.
+auto-mode plugin, and
+[ADR-060](ADR-060-three-supported-runtimes.md) for supporting Claude Code, Pi, and OpenCode, superseding ADR-059 and
+ADR-034 in part.
 
 ## Naming
 

@@ -14,8 +14,8 @@
 #   ./install.sh --uninstall                              remove what the manifest recorded
 #   ./install.sh --runtime=pi [--dry-run] [--force] [-y]  install, sync, or (--uninstall) remove the Pi runtime
 #                                                         under ~/.pi/agent (ADR-030); npm packages stay Pi-managed
-#   ./install.sh --runtime=all [--dry-run] [--force] [-y] install, sync, or (--uninstall) remove both Claude Code
-#                                                         and Pi from a local checkout (preflights both first)
+#   ./install.sh --runtime=all [--dry-run] [--force] [-y] install, sync, or (--uninstall) remove Claude Code, Pi,
+#                                                         and OpenCode from a local checkout (preflights all first)
 #   ./install.sh --runtime=opencode [--dry-run] [--force] [-y]
 #                                                         install, sync, or (--uninstall) remove the OpenCode
 #                                                         runtime under ~/.config/opencode (ADR-059)
@@ -43,12 +43,13 @@
 # above (writing outside ~/.pi/agent), plus `rtk init -g --agent pi --hook-only --auto-patch` when `rtk` is found and
 # ~/.pi/agent/extensions/rtk.ts is absent (that file is the user's; uninstall leaves it), then the same every-run
 # `herdr-mods` prompt as Claude Code.
-# An all-runtimes sync (--runtime=all) preflights and plans both Claude Code and Pi before writing either, follows the
-# --runtime=pi flag restrictions (local checkout only; no --statusline-only, --update, --ref, or piped clone), and on
-# an interactive terminal offers each missing vendor tool once (`claude`, `pi`, `rtk`, `codegraph`, `herdr-app`, plus
-# the RTK hooks for Claude Code and Pi, each only when missing, and the every-run `herdr-mods` prompt).
+# An all-runtimes sync (--runtime=all) preflights and plans Claude Code, Pi, and OpenCode before writing any of them,
+# follows the --runtime=pi flag restrictions (local checkout only; no --statusline-only, --update, --ref, or piped
+# clone), and on an interactive terminal offers each missing vendor tool once (`claude`, `pi`, `opencode`, `rtk`,
+# `codegraph`, `herdr-app`, plus the RTK hooks for Claude Code and Pi and the RTK OpenCode plugin, each only when
+# missing, and the every-run `herdr-mods` prompt).
 # An OpenCode sync (--runtime=opencode) follows the --runtime=pi flag restrictions and itself writes only
-# ~/.config/opencode, running no opencode, npm, or vendor installer; --runtime=all does not include it yet.
+# ~/.config/opencode, running no opencode, npm, or vendor installer.
 # Post-sync OpenCode [y/N] prompts offer `curl -fsSL https://opencode.ai/v2/install | bash` plus the `rtk`,
 # `codegraph`, and Herdr app curl scripts above, plus `rtk init -g --opencode --hook-only --no-patch` when `rtk` is
 # found and ~/.config/opencode/plugins/rtk.ts is absent (that file is the user's; uninstall leaves it), then the same

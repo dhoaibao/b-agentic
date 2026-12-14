@@ -3,10 +3,11 @@
 ## Repository Purpose
 
 b-agentic is a slim personal workflow kernel for Claude Code (default
-`./install.sh` runtime) and Pi (`./install.sh --runtime=pi`; main-flow parity is
+`./install.sh` runtime), Pi (`./install.sh --runtime=pi`; main-flow parity is
 not currently claimed, see
 [ADR-030](docs/decisions/ADR-030-pi-runtime-rendered-at-install.md#acceptance)),
-with `b-reviewer` as the independent reviewer on both
+and OpenCode (`./install.sh --runtime=opencode`), with `b-reviewer` as the
+independent reviewer on each
 ([ADR-043](docs/decisions/ADR-043-remove-codex-review-gate.md);
 [ADR-030](docs/decisions/ADR-030-pi-runtime-rendered-at-install.md),
 [ADR-032](docs/decisions/ADR-032-equal-runtimes-three-tier-support.md)). It ships
@@ -15,8 +16,9 @@ configuration, read-only specialist agents plus `b-worker`, safety hooks/guards,
 and installer/validation tooling. See the [public overview](README.md) and
 [operational reference](REFERENCE.md).
 
-OpenCode (`./install.sh --runtime=opencode`) replaces Pi as the second runtime under
-[ADR-059](docs/decisions/ADR-059-opencode-replaces-pi.md); Pi stays until it is removed.
+All three runtimes are supported under
+[ADR-060](docs/decisions/ADR-060-three-supported-runtimes.md); OpenCode's own decisions are in
+[ADR-059](docs/decisions/ADR-059-opencode-replaces-pi.md).
 
 ## Project Operating Guide
 
@@ -39,8 +41,8 @@ OpenCode (`./install.sh --runtime=opencode`) replaces Pi as the second runtime u
 
 - Keep this supplement slim, strong, and usable: retain evidence-backed orientation, ownership, boundaries, and required flows, and link to deeper docs instead of copying setup, release, readiness, or diagnostic catalogs. This is the repository's b-init output quality standard; see [ADR-001 design record](docs/decisions/ADR-001-b-agentic-design-record.md).
 - `skills/registry.yaml`, `references/mcp_operations.yaml`, `references/capabilities.yaml`, `references/runtimes.yaml`, and `references/artifacts.yaml` use the JSON-compatible YAML subset consumed by generators and validators. Do not hand-edit generated assets (`skills/*/SKILL.md`, `claude/agents/*`, `claude/configs/settings.template.json`).
-- Main-flow features across Claude Code and Pi must be `shared` or `adapted` (with rendered instruction-contract parity checked by `tooling/validate/runtime_parity.py`); `exclusive` extras need no parity ([ADR-032](docs/decisions/ADR-032-equal-runtimes-three-tier-support.md)).
-- Installer and configuration changes cross a user-owned boundary: `tooling/install/` merges user configuration and preserves unrelated content, writes through symlinked config files while refusing symlinked managed directories or manifests, and templates do not prove live MCP or model readiness. b-agentic's own Claude Code sync touches only `~/.claude` and `~/.claude.json`, `install.sh --runtime=pi` syncs only under `~/.pi/agent` and pins no npm packages, and `install.sh --runtime=all` preflights both runtimes before writing either under [ADR-034](docs/decisions/ADR-034-all-runtimes-install.md) (with `--runtime=pi` flag restrictions and deduplicated vendor prompts). On interactive runs (skipped under `-y`, `--dry-run`, `--uninstall`, `--statusline-only`, non-terminal stdout, or no `/dev/tty`), post-sync `[y/N]` prompts offer native installs that write outside those sync roots; the [operational reference](REFERENCE.md) lists them with their commands, and [ADR-051](docs/decisions/ADR-051-herdr-install-prompts.md) covers the Herdr prompts. `install.sh --runtime=opencode` syncs only under `~/.config/opencode` under [ADR-059](docs/decisions/ADR-059-opencode-replaces-pi.md), and `all` includes it only once Pi is removed. Any other `--runtime` is refused. See the [Claude Code configuration layout](claude/configs/README.md), the [Pi runtime](pi/README.md), and the [operational reference](REFERENCE.md).
+- Main-flow features across Claude Code, Pi, and OpenCode must be `shared` or `adapted` (with rendered instruction-contract parity checked by `tooling/validate/runtime_parity.py`); `exclusive` extras need no parity ([ADR-032](docs/decisions/ADR-032-equal-runtimes-three-tier-support.md)).
+- Installer and configuration changes cross a user-owned boundary: `tooling/install/` merges user configuration and preserves unrelated content, writes through symlinked config files while refusing symlinked managed directories or manifests, and templates do not prove live MCP or model readiness. b-agentic's own Claude Code sync touches only `~/.claude` and `~/.claude.json`, `install.sh --runtime=pi` syncs only under `~/.pi/agent` and pins no npm packages, and `install.sh --runtime=all` preflights Claude Code, Pi, and OpenCode before writing any of them under [ADR-060](docs/decisions/ADR-060-three-supported-runtimes.md) (with `--runtime=pi` flag restrictions and deduplicated vendor prompts). On interactive runs (skipped under `-y`, `--dry-run`, `--uninstall`, `--statusline-only`, non-terminal stdout, or no `/dev/tty`), post-sync `[y/N]` prompts offer native installs that write outside those sync roots; the [operational reference](REFERENCE.md) lists them with their commands, and [ADR-051](docs/decisions/ADR-051-herdr-install-prompts.md) covers the Herdr prompts. `install.sh --runtime=opencode` syncs only under `~/.config/opencode` under [ADR-059](docs/decisions/ADR-059-opencode-replaces-pi.md). Any other `--runtime` is refused. See the [Claude Code configuration layout](claude/configs/README.md), the [Pi runtime](pi/README.md), and the [operational reference](REFERENCE.md).
 - No database or migration files, infrastructure/deployment manifests, or external-service client source beyond installer/MCP integration is present. Do not invent conventions for absent surfaces; reassess when evidence appears.
 
 ## Verification
