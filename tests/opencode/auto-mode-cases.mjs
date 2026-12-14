@@ -93,6 +93,7 @@ test("plain inspection inside the project is allowed", () => {
     "git rev-parse --abbrev-ref HEAD",
     "git ls-files src",
     "cat .env.example",
+    "rtk read src/a.ts",
   ]) {
     assert.equal(reads(command), "allow", command);
   }
@@ -163,6 +164,12 @@ test("anything the rule does not read in full goes to a judge", () => {
     "git branch",
     "jq . src/a.ts",
     "rtk grep a src",
+    "rtk read -n src/a.ts",
+    "rtk read src/a.ts --head-lines 5",
+    "rtk read src/a.ts --tail-lines 5",
+    "rtk read --level minimal src/a.ts",
+    "rtk read /etc/hosts",
+    "rtk read outside/hosts",
     "read x",
     "bash -c ls",
     "sed -n 1p src/a.ts",
@@ -194,6 +201,8 @@ test("a likely-secret file, named or searched, goes to the user", () => {
     "rtk git --no-pager log -U1 --format=%H",
     "git log --oneline",
     "ls && cat .env",
+    "rtk read .env",
+    "rtk read src/plain",
   ]) {
     assert.equal(reads(command, secret), "secret", command);
   }
@@ -481,6 +490,11 @@ const effectOf = async (...args) => {
 
 test("inspection needs no judge, and an ask-list command never reaches one", async () => {
   assert.deepEqual(await effectOf("ls -la"), ["allow", ""]);
+  assert.deepEqual(await effectOf("rtk read src/a.ts"), ["allow", ""]);
+  assert.deepEqual(await effectOf("rtk read src/a.ts --head-lines 5"), [
+    "ask",
+    "jev,judge",
+  ]);
   assert.deepEqual(await effectOf("bash -c 'git push'"), ["ask", ""]);
   assert.deepEqual(await effectOf("cat .env"), ["ask", ""]);
   assert.deepEqual(await effectOf("cp .env /tmp/x"), ["ask", ""]);

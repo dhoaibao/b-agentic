@@ -37,7 +37,9 @@ boxes, and owns its auto mode rules and judge configuration across an interrupte
 ([ADR-059](../decisions/ADR-059-opencode-replaces-pi.md#decision)). Still open against Claude Code:
 
 - A commented `opencode.json` or an `opencode.jsonc` stops the install; merging them needs its own run (user decision).
-- The RTK plugin makes auto mode judge `grep` and `cat`, which it could allow as inspection when typed plain.
+- The RTK plugin makes auto mode judge `grep`, `cat -n`, `head` and `tail -n`, which it could allow as inspection when
+  typed plain: they become `rtk grep` or `rtk read` with an option. A `cat` with no option becomes `rtk read`, which
+  still runs as inspection under the same path checks.
 - Not tried live: the vendor scripts themselves, and the RTK plugin in the TUI.
 
 ### Open after acceptance

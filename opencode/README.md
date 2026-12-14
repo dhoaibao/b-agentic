@@ -26,8 +26,10 @@ these, the same way the Claude Code installer does:
 - `herdr-mods`, once the Herdr app and its config home exist.
 
 The RTK plugin rewrites a shell command before OpenCode asks for permission, so auto mode decides on the command that
-runs. The cost: a plain `grep` or `cat` becomes `rtk grep` or `rtk read`, which auto mode always sends to a judge,
-while the plain form can pass as read-only inspection.
+runs. The cost: `grep`, `cat -n`, `head` and `tail -n` become `rtk grep` or `rtk read` with an option, which auto mode
+always sends to a judge, while the form as typed can pass as read-only inspection. A `cat` with no option becomes
+`rtk read`, which passes as inspection under the same path checks: a likely-secret file goes to you, and a path outside
+the project to a judge.
 
 No status line is installed; b-agentic's is Claude Code only.
 

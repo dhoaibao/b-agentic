@@ -51,8 +51,9 @@ missing-classifier warning and the version floor. The other items follow from AD
 - It offers RTK's OpenCode plugin as `rtk init -g --opencode --hook-only --no-patch`, only when `rtk` is found and
   nothing is at `~/.config/opencode/plugins/rtk.ts` (user decision, 2026-12-14). In a sandbox run before approval, on OpenCode 2.5.1 with rtk 1.3.0, the plugin rewrote a
   command before the permission ask, so auto mode and the managed rules saw the command that runs: `.env` and a push
-  still reached the user, and `git reset --hard` stayed denied. The cost: `grep` and `cat` become `rtk grep` and
-  `rtk read`, which auto mode always judges. The plugin is RTK's, not recorded, and uninstall leaves it.
+  still reached the user, and `git reset --hard` stayed denied. The cost: `grep`, `cat -n`, `head` and `tail -n` become
+  `rtk grep` or `rtk read` with an option, which auto mode always judges. A `cat` with no option becomes `rtk read`,
+  which passes as inspection under the same path checks. The plugin is RTK's, not recorded, and uninstall leaves it.
 - Every reviewed action is `ask` in global `permissions`, which start with an `ask` for anything not named. The managed
   hard denies are in global `policies`. Specialists deny editing, subagents, questions, skills, `execute`, web access,
   OpenCode's own Code Mode tools and every managed MCP server, then allow only their allowlisted read tools;
