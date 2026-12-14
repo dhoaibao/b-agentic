@@ -403,8 +403,12 @@ names the agent sources no file check reads, such as `--agents` JSON. The call i
 an instruction to the main session, not a hook.
 
 Pi models are the `provider/model` values of the `pi` entry in
-`references/runtimes.yaml`, all at thinking `high`. On 2026-12-09 the user chose
-them for cost per task, ruling out GPT-6.2 Astra and Fable 5.2 on price:
+`references/runtimes.yaml`. `b-planner`, `b-debugger`, `b-auditor`, and
+`b-reviewer` run at thinking `high`; `b-researcher` and `b-worker` run at
+`medium`, lowered from `high` on 2026-12-14
+([ADR-061](docs/decisions/ADR-061-opencode-anthropic-subagent-models.md)). On
+2026-12-09 the user chose the models for cost per task, ruling out GPT-6.2 Astra
+and Fable 5.2 on price:
 `antigravity/gemini-4-neon` for `b-planner`, `b-debugger`, `b-auditor`, and
 `b-reviewer`; `antigravity/gemini-4-hydrogen` for `b-researcher`; and
 `openai/gpt-6.2-sol` for `b-worker`. The basis is independent leaderboards read

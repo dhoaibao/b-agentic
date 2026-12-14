@@ -26,6 +26,8 @@ Use the existing agent frontmatter renderer with OpenCode's
 - Managed subagents use the same defaults regardless of which model the parent session uses.
 - Running these subagents requires access to the selected models through OpenCode's `anthropic` provider. Provider
   setup and the session's own model remain user configuration.
+- Pi keeps its own models. The same change (commit `14d3c825`) lowered the Pi `b-researcher` and `b-worker` thinking
+  level from `high` to `medium`; the other Pi subagents stay at `high`.
 
 Evidence: [`references/runtimes.yaml`](../../references/runtimes.yaml) and
 [`tooling/generate/registry_sync.py`](../../tooling/generate/registry_sync.py).
