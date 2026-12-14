@@ -8,13 +8,15 @@ the reviewer;
 [ADR-003](docs/decisions/ADR-003-subagent-review-gate.md),
 [ADR-043](docs/decisions/ADR-043-remove-codex-review-gate.md)) and the
 [Pi runtime](#pi-runtime) ([ADR-030](docs/decisions/ADR-030-pi-runtime-rendered-at-install.md),
-[ADR-032](docs/decisions/ADR-032-equal-runtimes-three-tier-support.md)). It covers
+[ADR-032](docs/decisions/ADR-032-equal-runtimes-three-tier-support.md)), which the
+[OpenCode runtime](opencode/README.md) is replacing
+([ADR-059](docs/decisions/ADR-059-opencode-replaces-pi.md)). It covers
 installation, the permission boundary, the review gate, MCP configuration, and
 validation. OpenCode was removed by [ADR-020](docs/decisions/ADR-020-claude-code-only-again.md)
 (the last OpenCode tree is commit `f80281b7`; the earlier Pi tree was last in `ba7bc2db` and is replaced, not restored, by
 the Pi runtime of [ADR-030](docs/decisions/ADR-030-pi-runtime-rendered-at-install.md)) and Antigravity by
 [ADR-027](docs/decisions/ADR-027-antigravity-runtime-removed.md) (last tree at `caf570fd`). OpenCode returns under
-[ADR-059](docs/decisions/ADR-059-opencode-replaces-pi.md) (proposed). Its installer refuses the manifest an earlier
+[ADR-059](docs/decisions/ADR-059-opencode-replaces-pi.md). Its installer refuses the manifest an earlier
 release left under `~/.config/opencode`: uninstall that one from a checkout of
 `f80281b7` (`./install.sh --runtime=opencode --uninstall`) first.
 The same holds for an Antigravity install under `~/.gemini` (manifest `~/.gemini/config/b-agentic/install.json`):

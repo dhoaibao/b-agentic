@@ -18,7 +18,7 @@
 #                                                         and Pi from a local checkout (preflights both first)
 #   ./install.sh --runtime=opencode [--dry-run] [--force] [-y]
 #                                                         install, sync, or (--uninstall) remove the OpenCode
-#                                                         runtime under ~/.config/opencode (ADR-059, proposed)
+#                                                         runtime under ~/.config/opencode (ADR-059)
 #   curl -fsSL https://raw.githubusercontent.com/dhoaibao/b-agentic/main/install.sh | bash
 #
 # From a checkout the script installs that checkout. When piped, it clones the

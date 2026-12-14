@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-23
 - Supersedes: None (extends [ADR-030](ADR-030-pi-runtime-rendered-at-install.md), [ADR-032](ADR-032-equal-runtimes-three-tier-support.md), and [ADR-033](ADR-033-opt-in-vendor-tool-installs.md))
+- Superseded in part by [ADR-059](ADR-059-opencode-replaces-pi.md): OpenCode takes Pi's place as the second runtime of `--runtime=all`, once Pi is removed.
 
 ## Context
 

@@ -1,6 +1,6 @@
 # b-agentic
 
-**A slim personal workflow kernel for Claude Code (default install) and Pi. Pi main-flow parity is not currently claimed.**
+**A slim personal workflow kernel for Claude Code (default install) and OpenCode, which replaces Pi.**
 
 b-agentic routes coding work to focused skills, preserves evidence and review
 gates, and keeps the main session responsible for worktree changes (an approved
@@ -12,7 +12,8 @@ Changed-code review runs in the read-only `b-reviewer` subagent.
 - [Operational reference](REFERENCE.md) — install, lifecycle, safety, review gate, MCP, and validation.
 - [Configuration layout](claude/configs/README.md) for Claude Code — managed paths and ownership boundaries.
 - [Project guidance](AGENTS.md), the [ADR-001 design record](docs/decisions/ADR-001-b-agentic-design-record.md), and [ADR-020 Claude Code only again](docs/decisions/ADR-020-claude-code-only-again.md) (Claude Code is the default runtime).
-- [Pi runtime](pi/README.md) — second runtime, parity not currently claimed (`./install.sh --runtime=pi`, [ADR-030](docs/decisions/ADR-030-pi-runtime-rendered-at-install.md), [ADR-032](docs/decisions/ADR-032-equal-runtimes-three-tier-support.md)).
+- [OpenCode runtime](opencode/README.md) — second runtime (`./install.sh --runtime=opencode`, [ADR-059](docs/decisions/ADR-059-opencode-replaces-pi.md)).
+- [Pi runtime](pi/README.md) — being replaced by OpenCode and kept until removed; parity not claimed (`./install.sh --runtime=pi`, [ADR-030](docs/decisions/ADR-030-pi-runtime-rendered-at-install.md), [ADR-032](docs/decisions/ADR-032-equal-runtimes-three-tier-support.md)).
 
 ## Install
 
@@ -24,8 +25,8 @@ Piped installs clone the source to `~/.b-agentic-claude` automatically and updat
 `bash -s --` (for example `| bash -s -- --with=excalidraw,drawio`). Requires [Bun](https://bun.sh) for Claude Code
 (hooks, status line, helper scripts). The installer copies skills, agents, hooks, and CLIs under `~/.claude`, adds the
 kernel to `~/.claude/CLAUDE.md` as a marked block, and merges permissions, hooks, and MCP servers into `settings.json`
-and `~/.claude.json`, preserving everything else. Restart the agent afterwards. For Pi (`--runtime=pi`) or both
-runtimes (`--runtime=all`), run `./install.sh` from a local checkout (see [pi/README.md](pi/README.md)).
+and `~/.claude.json`, preserving everything else. Restart the agent afterwards. For OpenCode (`--runtime=opencode`),
+Pi (`--runtime=pi`), or Claude Code with Pi (`--runtime=all`), run `./install.sh` from a local checkout (see [opencode/README.md](opencode/README.md) and [pi/README.md](pi/README.md)).
 
 - **Vendor tools.** On an interactive terminal, post-sync `[y/N]` prompts offer missing `claude`/`pi`, `rtk`,
   `codegraph`, the Herdr desktop app, and `herdr-mods` through their own `curl` installers. Nothing runs without an
@@ -97,6 +98,7 @@ Claude Code discovers the installed `SKILL.md` files as `/b-*` commands (`/b-pla
 
 - [Operational reference](REFERENCE.md) — lifecycle, permissions, review gate, MCP, and verification.
 - [Configuration layout](claude/configs/README.md) — Claude Code installed paths and ownership boundaries.
+- [OpenCode runtime](opencode/README.md) — what `--runtime=opencode` installs, auto mode, and checks.
 - [Pi runtime](pi/README.md) — Pi install (`--runtime=pi`), packages, theme, maintenance gate, and checks.
 - [Project guidance](AGENTS.md) — repository architecture, canonical sources, and verification.
 - [ADR-001 design record](docs/decisions/ADR-001-b-agentic-design-record.md) — evidence-backed architecture decisions.

@@ -4,6 +4,7 @@
 - Date: 2026-11-23
 - Supersedes: [ADR-001](ADR-001-b-agentic-design-record.md) in part (the "never runs vendor installers" rule under Installation, configuration, and lifecycle) and [ADR-030](ADR-030-pi-runtime-rendered-at-install.md) in part (the "installer never installs Pi" rule for interactive terminal runs)
 - Superseded in part by: [ADR-056](ADR-056-pi-rtk-hook-prompt.md) (the "Pi never runs `rtk init`" rule)
+- Superseded in part by [ADR-059](ADR-059-opencode-replaces-pi.md): the `pi` install and prompt entries end with Pi. Pi stays installable until it is removed.
 
 ## Context
 

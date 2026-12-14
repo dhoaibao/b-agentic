@@ -8,6 +8,7 @@
 - Superseded in part by [ADR-042](ADR-042-remove-parallel-worker-steps.md): parallel
   worker steps were removed, so `parallel_steps` is no longer a main-flow feature or a
   dispatch to adapt. The rest of this record, `parallel_checks` included, stands.
+- Superseded in part by [ADR-059](ADR-059-opencode-replaces-pi.md): OpenCode replaces Pi as the equal runtime, with its own extras and accepted divergences; the three-tier model stays. Pi stays installable until it is removed.
 
 ## Context
 
