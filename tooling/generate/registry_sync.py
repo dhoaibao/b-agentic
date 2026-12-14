@@ -2,7 +2,7 @@
 """Render Claude Code delivery assets from b-agentic's canonical sources.
 
 With `--render pi --out DIR` it renders Pi (kernel, skills, prompt templates, agents), and with `--render
-opencode` the OpenCode tree (kernel, skills, commands, agents, permissions; no installer ships it, ADR-059), into
+opencode` the OpenCode tree (kernel, skills, commands, agents, permissions, MCP servers; ADR-059), into
 a new or empty DIR outside the checkout; no rendered file is ever committed. `--check` and `--self-test` render
 both in memory and fail on any output error (ADR-030, ADR-032).
 """

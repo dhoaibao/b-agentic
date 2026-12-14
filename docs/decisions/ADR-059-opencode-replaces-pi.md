@@ -142,10 +142,10 @@ skips for OpenCode.
 - The plugin lists a `grep` tree synchronously inside the OpenCode server, which a very large tree would stall.
 - Skills under `~/.agents` and `~/.claude` with other ids, and skills retired from the registry, still load. Stopping them
   takes environment variables, which the installer does not set.
-- From the documentation or source, not tried: the parameters of the `subagent` tool and whether the TUI runs a command
-  file.
+- From the documentation or source, not tried: whether the TUI runs a command file.
 - OpenCode 2.5.1 loads the installed MCP entries, also when a local server's command is missing. Whether each server
-  starts, `{env:NAME}` reaches it, and an unset variable (an empty string) is harmless is not tried.
+  starts, `{env:NAME}` reaches it, and an unset variable (an empty string) is harmless is not tried; only `context7`
+  answered a live call.
 - `b-run worker-profile` reads agent files only: not an agent entry in a configuration file, nor a relocated
   configuration folder.
 - Whether the main session keeps its id across compaction and `--continue`, and the id a child session sees.
@@ -158,8 +158,10 @@ skips for OpenCode.
 - `diff.submodule=diff` prints a submodule's files, which the rule does not list.
 - The LLM judge with a ChatGPT subscription login, which was not tested.
 - Whether the plugin can detect a non-interactive run and deny instead of asking.
-- Not tested: a long-running background service loading the plugin, the TUI, and real Jev or LLM calls made from inside
-  the plugin; only mock judges were used.
+- Not tested: a long-running background service loading the plugin and the TUI.
+- A live `/b-flow` run has the record of a skipped review held for the user, so it does not run unattended. The user
+  accepted that a skipped review may be theirs to decide (2026-12-14). A judge may hold another helper command too:
+  `b-run worker-profile` was held once, under earlier instructions.
 
 ### Acceptance
 
@@ -168,6 +170,30 @@ the hook deciding a shell, a file edit and an MCP ask; a judge call from the plu
 background service loading the plugin; and, in the TUI, a classifier allow, deny and fall-through, a missing plugin, a
 hanging hook, a saved "Always allow" and a project configuration override. Acceptance adds the superseded-area notes to
 the older records.
+
+### Acceptance record
+
+On 2026-12-14, on OpenCode 2.5.1, with the installer on the user's configuration, the user's providers, headless
+`opencode run --standalone` in empty throwaway repositories. Without a user to ask, an ask is refused. The TUI checks
+were skipped (user decision), so the record stays Proposed.
+
+| Item                                                                                      | Result      | How it was checked                                                                                                                                                               |
+| ----------------------------------------------------------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Install and second sync                                                                   | Passed      | 81 files; the second run reported no changes                                                                                                                                     |
+| Hook on shell, file edit and MCP asks                                                     | Passed      | `.env` read refused; a `.git` write and a `firecrawl_monitor_run` asked; `curl -X DELETE` denied; inspection ran                                                                 |
+| Judge calls from the plugin                                                               | Passed      | Jev alone ran 2 of 3 harmless commands; the LLM judge alone ran 0 of 3 before the fix below and 3 of 3 after                                                                     |
+| Abort on timeout                                                                          | Partly      | With both timeouts at 1 ms every command went to the user; that the request itself was ended was not observed                                                                    |
+| Specialists starting with MCP tools                                                       | Partly      | All six started; `context7` calls came back from `b-researcher`, `b-debugger` and `b-planner`; `b-reviewer` and `b-auditor` made none, by their own rules                        |
+| One `b-worker` step                                                                       | Partly      | `b-worker` wrote a file from a step described in its task, not inside a `/b-flow` run, which needs an approval                                                                   |
+| One `/b-flow` run                                                                         | Failed      | Quick runs went from `init` through the edit and its check, then `b-state record review --low-risk` was held for the user (twice, the second time with the shipped instructions) |
+| Background service loading the plugin                                                     | Not checked | Restarting the user's service was out of bounds                                                                                                                                  |
+| TUI: judge verdicts, missing plugin, hanging hook, saved "Always allow", project override | Not checked | Skipped by the user                                                                                                                                                              |
+
+Two defects showed only with real models. `openai/gpt-6-luna` answered `allow: REASON`, which the plugin read as no
+answer, so the LLM judge never allowed anything; the plugin now takes it. The judge also answered `ask` for each of six
+helper commands in a direct probe; its instructions now say what `b-state`, `b-run` and `b-snapshot` are (user
+decision). A direct probe with the shipped instructions then answered `allow` for 8 of 8 helper commands, `b-state
+record review --low-risk` with a short reason among them.
 
 ### Rejected
 

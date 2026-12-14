@@ -2,7 +2,8 @@
 
 The hand-written parts of the OpenCode runtime, which is proposed to replace Pi
 ([ADR-059](../docs/decisions/ADR-059-opencode-replaces-pi.md)). `./install.sh --runtime=opencode` installs it under
-`~/.config/opencode`; it has not passed a live check yet.
+`~/.config/opencode`. A headless live check passed in part, and the TUI is not checked (see the record's acceptance
+table).
 
 The installer adds its own permission rules, policies, and MCP servers to `opencode.json`, its kernel block to
 `AGENTS.md`, and its files beside them; `--uninstall` removes only what `b-agentic/install.json` records. It regroups
