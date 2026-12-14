@@ -10,6 +10,7 @@ both in memory and fail on any output error (ADR-030, ADR-032).
 from __future__ import annotations
 
 import argparse
+import ast
 import itertools
 import json
 import os
@@ -863,6 +864,29 @@ def run_stats_errors(block: Any, enums: Any, label: str) -> list[str]:
     return errors
 
 
+def run_cli_mirror_errors(text: str, label: str) -> list[str]:
+    """Keep the worker and specialist lists the run CLI copies by hand equal to their sources."""
+    denied, specialists = "OPENCODE_WORKER_DENIED", "SPECIALISTS"
+    found: dict[str, Any] = {}
+    # Parsed, not matched as text: a commented-out entry must not count as present.
+    try:
+        for node in ast.parse(text).body:
+            target = node.targets[0] if isinstance(node, ast.Assign) else None
+            if isinstance(node, ast.Assign) and isinstance(target, ast.Name) and target.id in (denied, specialists):
+                found[target.id] = ast.literal_eval(node.value)
+    except (SyntaxError, ValueError) as exc:
+        return [f"{label}: the mirrored lists cannot be read ({exc})"]
+    errors = []
+    if found.get(denied) != tuple(RUNTIMES["opencode"]["denied_worker_actions"]):
+        errors.append(
+            f"{label}: {denied} must equal runtimes.opencode.denied_worker_actions in references/runtimes.yaml"
+        )
+    listed = found.get(specialists)
+    if not isinstance(listed, tuple) or sorted(listed) != sorted(MANAGED_SUBAGENT_NAMES):
+        errors.append(f"{label}: {specialists} must name the specialist agents {sorted(MANAGED_SUBAGENT_NAMES)}")
+    return errors
+
+
 def validate_artifacts_schema() -> list[str]:
     """Keep references/artifacts.yaml, the run CLI, and the path rules in step (ADR-010)."""
     errors: list[str] = []
@@ -931,6 +955,7 @@ def validate_artifacts_schema() -> list[str]:
         errors.append(
             f"{STATE_CORE_PATH.relative_to(ROOT)} and {RUN_CLI_PATH.relative_to(ROOT)}: HINT_RUNS must be defined and equal"
         )
+    errors += run_cli_mirror_errors(text, str(RUN_CLI_PATH.relative_to(ROOT)))
     return errors
 
 
@@ -3155,6 +3180,19 @@ def validate_regressions(
         ):
             if not blocker_class_errors(drifted_enum, drifted_prompt, "self-test"):
                 errors.append(f"blocker class regression: {why} must fail")
+    if RUN_CLI_PATH.is_file():
+        run_cli = RUN_CLI_PATH.read_text()
+        for why, old, new in (
+            ("a dropped worker denial", '    "classify",\n', ""),
+            ("an added worker denial", '    "classify",\n', '    "classify",\n    "extra",\n'),
+            ("a commented-out worker denial", '    "classify",\n', '    # "classify",\n'),
+            ("a dropped specialist", '"b-planner", ', ""),
+            ("a renamed specialist list", "\nSPECIALISTS = ", "\nSPECIALIST_NAMES = "),
+        ):
+            drifted = run_cli.replace(old, new, 1)
+            # A replacement that matched nothing would prove nothing.
+            if drifted == run_cli or not run_cli_mirror_errors(drifted, "self-test"):
+                errors.append(f"run CLI mirror regression: {why} must fail")
     # Playwright's browser_find accepts a `filename` that writes results to disk, so it must
     # never be classed read-only (which makes it eligible for any specialist's mcp_tools allowlist).
     for server in PLAYWRIGHT_SERVERS:
