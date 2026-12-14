@@ -303,8 +303,18 @@ test("Jev allows at 0.8 on every answer, denies a hazard at 0.9, and otherwise d
   }
 });
 
+test("the judge is told what the b-agentic helpers are", () => {
+  const prompt = judgePrompt({ action: "shell", value: "b-state check" }, []);
+  assert.match(prompt, /b-state, b-run and b-snapshot, named without a path,/);
+  assert.ok(
+    prompt.indexOf("named without a path") < prompt.indexOf("Action: "),
+  );
+});
+
 test("the judge's reply counts only as one exact line", () => {
   assert.equal(readReply("allow\n"), "allow");
+  // The form a live judge gave: a reason after the word, on the same line.
+  assert.equal(readReply("allow: creates a file in the project."), "allow");
   assert.deepEqual(readReply("deny: reads a secret"), {
     deny: "reads a secret",
   });
@@ -316,6 +326,11 @@ test("the judge's reply counts only as one exact line", () => {
     "deny",
     "deny:x",
     "allow\nallow",
+    "allow:",
+    "allow:x",
+    "allow, but check first",
+    "allow: fine\nask",
+    `allow: ${"x".repeat(201)}`,
     '{"verdict":"allow"}',
     "",
     undefined,

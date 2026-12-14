@@ -85,7 +85,7 @@ function decision(state, questions) {
 
 const verdict = (prompt) => {
   const action = prompt.split("\n").find((line) => line.startsWith("Action: "));
-  if (action?.includes("LLM_ALLOW")) return "allow";
+  if (action?.includes("LLM_ALLOW")) return "allow: the mock judge explains";
   return action?.includes("LLM_DENY") ? "deny: the mock judge says no" : "ask";
 };
 
