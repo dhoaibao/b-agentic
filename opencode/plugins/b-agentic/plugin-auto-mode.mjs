@@ -519,11 +519,19 @@ export function namesSecret(command, pathGuard) {
 const GIT_GLOBALS =
   /\bgit(?: (?:-[Cc] \S+|--(?:git-dir|work-tree|namespace)(?:=| )\S+|--no-pager|--bare|-p|-P))+/g;
 
+// A listed bare `bash` or `sh` is there for a shell that reads its code from stdin or a string. A
+// line that is only one script call does neither, so those two patterns are skipped for it. The
+// whole raw line must match: variables such as BASH_ENV, a pipe into the shell, quotes and chained
+// commands can all feed it code, so none of them qualifies.
+const SHELLS = new Set(["bash", "sh"]);
+const SCRIPT_CALL =
+  /^(?:bash|sh) [\w./~][\w./~@%+:,-]*\.(?:sh|bash)(?: [\w./~@%+:,=-]+)*(?: 2>&1)?(?: \| (?:head|tail)(?: -n)? -?\d+)?$/;
+
 // The managed ask and deny lists as one test. A pattern may start at any word, so `bash -c`, `env`,
 // `rtk`, `git -C` or quoting do not hide a command; a false match only asks the user.
 export function userOnlyMatcher(patterns) {
   const escape = (text) => text.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
-  const tests = patterns.map((pattern) => {
+  const compile = (pattern) => {
     const open = pattern.endsWith(" *");
     const body = escape(open ? pattern.slice(0, -2) : pattern).replaceAll(
       "*",
@@ -531,8 +539,12 @@ export function userOnlyMatcher(patterns) {
     );
     const start = pattern.startsWith("*") ? "" : "(?:^|[\\s;|&(){}=/])";
     return new RegExp(`${start}${body}(?:$|[\\s;|&(){}])`);
-  });
-  return (command) => {
+  };
+  const listed = patterns.map(compile);
+  const forScripts = patterns.filter((p) => !SHELLS.has(p)).map(compile);
+  // `raw` is false for a line rebuilt from resources, which may lack what precedes the shell.
+  return (command, raw = true) => {
+    const tests = raw && SCRIPT_CALL.test(command) ? forScripts : listed;
     const text = command
       .replace(/\\\r?\n/g, "")
       .replace(/["'\\`]/g, "")
@@ -943,7 +955,7 @@ export function createAutoMode({
         const otherCheckouts = printsOtherCheckouts(line);
         const whyOtherCheckouts =
           "b-agentic auto mode: this command prints other checkouts' paths or run text; it is yours to approve.";
-        if (line.length > VALUE_BYTES || matches(line)) {
+        if (line.length > VALUE_BYTES || matches(line, command !== undefined)) {
           toUser(
             otherCheckouts
               ? whyOtherCheckouts
