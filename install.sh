@@ -47,8 +47,12 @@
 # --runtime=pi flag restrictions (local checkout only; no --statusline-only, --update, --ref, or piped clone), and on
 # an interactive terminal offers each missing vendor tool once (`claude`, `pi`, `rtk`, `codegraph`, `herdr-app`, plus
 # the RTK hooks for Claude Code and Pi, each only when missing, and the every-run `herdr-mods` prompt).
-# An OpenCode sync (--runtime=opencode) follows the --runtime=pi flag restrictions, writes only ~/.config/opencode,
-# and never runs opencode, npm, or a vendor installer; --runtime=all does not include it yet.
+# An OpenCode sync (--runtime=opencode) follows the --runtime=pi flag restrictions and itself writes only
+# ~/.config/opencode, running no opencode, npm, or vendor installer; --runtime=all does not include it yet.
+# Post-sync OpenCode [y/N] prompts offer `curl -fsSL https://opencode.ai/v2/install | bash` plus the `rtk`,
+# `codegraph`, and Herdr app curl scripts above, plus `rtk init -g --opencode --hook-only --no-patch` when `rtk` is
+# found and ~/.config/opencode/plugins/rtk.ts is absent (that file is the user's; uninstall leaves it), then the same
+# every-run `herdr-mods` prompt as Claude Code.
 # Optional components are never installed without a choice: a terminal shows a checkbox list (nothing
 # checked on a fresh install; installed ones are pre-checked), while -y, --dry-run, or no terminal keeps
 # the recorded choice and otherwise installs none. --with/--without are additive and repeatable.

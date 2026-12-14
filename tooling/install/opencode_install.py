@@ -11,8 +11,9 @@ the checkout. Every operation plans in memory and refuses on a problem before th
 intent in the manifest as `pending`, applies the plan, and commits, so a retry or an uninstall still recognizes an
 interrupted run. opencode.json is written before the plugin, and removed after it.
 
-It never runs `opencode`, npm, curl, or sudo, never contacts the network, and writes nothing outside
-`~/.config/opencode`.
+The sync itself runs no `opencode`, npm, curl, or sudo, contacts no network, and writes nothing outside
+`~/.config/opencode`. After it, on a terminal only, `vendor_tools.py` asks before running a vendor installer or
+`rtk init` for the RTK plugin.
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ from typing import Any
 
 import claude_install as base
 import optional_components
+import vendor_tools
 from claude_install import InstallError, find_block, json_text, merge_unique, read_json, sha256
 from claude_install_ui import Ui
 
@@ -47,8 +49,14 @@ JUDGE_DEFAULTS = {
     "judge": {"model": "openai/gpt-6-luna", "timeout_ms": 15000},
 }
 MANAGED_ROOTS = ("skills", "commands", "agents", "plugins", "b-agentic")
-# Folders whose files the wrappers, the plugin, and the hooks execute or read as policy.
-EXECUTED_ROOTS = ("b-agentic/bin/", "b-agentic/hooks/", "b-agentic/references/", "plugins/b-agentic/")
+# Folders and files that the wrappers, the plugin, and the hooks execute or read as policy.
+EXECUTED_ROOTS = (
+    "b-agentic/bin/",
+    "b-agentic/hooks/",
+    "b-agentic/references/",
+    "b-agentic/auto-mode-rules.json",
+    "plugins/b-agentic/",
+)
 WRAPPERS = ("b-run", "b-snapshot", "b-state")
 WRAPPER_MODE = 0o700
 PLUGIN_FILES = ("index.ts", "plugin-guard.mjs", "plugin-auto-mode.mjs")
@@ -76,6 +84,9 @@ PROTECTED = (
 EFFECTS = ("allow", "ask", "deny")
 
 Rule = dict[str, Any]
+
+
+NOT_ON_PATH = f"opencode is not on PATH; install OpenCode {FLOOR} or newer before you use these files"
 
 
 def guard(path: Path) -> None:
@@ -155,6 +166,8 @@ class Installer:
         self.dry_run = dry_run
         self.force = force
         self.ui = ui
+        # Sampled before the first source file is read: installed_kit records a version only when it still holds.
+        self.kit_read = {} if dry_run else base.kit_version(source, "opencode")
         try:
             self.components = optional_components.load(source)
         except ValueError as exc:
@@ -172,6 +185,30 @@ class Installer:
         self.warnings: list[str] = []
         self.messages: list[str] = []
         self.counts = {"written": 0, "unchanged": 0, "kept": 0, "removed": 0}
+
+    def display(self, path: Path | str) -> str:
+        text, home = str(path), str(base.home_dir())
+        return "~" + text[len(home) :] if text == home or text.startswith(home + os.sep) else text
+
+    def plan_summary(self, plan: dict[str, Any]) -> list[str]:
+        def verb(text: Any, changed: str) -> str:
+            return changed if text is not None else "unchanged"
+
+        files, kernel = plan["files"], plan["kernel"]
+        file_parts = [f"{len(files['writes'])} to write", f"{self.counts['unchanged']} unchanged"]
+        if files["removals"]:
+            file_parts.append(f"{len(files['removals'])} to remove")
+        if self.counts["kept"]:
+            file_parts.append(f"{self.counts['kept']} kept")
+        return [
+            self.ui.style(self.display(self.dir), "cyan"),
+            f"  {self.ui.style('files', 'green')}: {', '.join(file_parts)}",
+            f"  {self.ui.style('kernel', 'green')}: AGENTS.md block "
+            f"{verb(kernel['text'], 'updated' if kernel['existed'] else 'written')}",
+            f"  {self.ui.style('config', 'green')}: {CONFIG} {verb(plan['config']['text'], 'merged')}",
+            f"  {self.ui.style('judges', 'green')}: {AUTO_MODE_CONFIG} {verb(plan['judges']['text'], 'created')}",
+            f"  {self.ui.style('optional', 'green')}: {optional_components.summary(self.components, self.selection)}",
+        ]
 
     def say(self, text: str) -> None:
         self.messages.append(("[dry-run] " if self.dry_run else "") + text)
@@ -622,6 +659,7 @@ class Installer:
         removals: list[Path] = []
         committed = manifest.get("files", {})
         desired = self.payload()
+        diverged = False  # something user-owned stays in place of what this source ships
         for relative, data in desired.items():
             path = self.managed_path(relative)
             digest = sha256(data)
@@ -631,6 +669,7 @@ class Installer:
             if path.is_symlink():
                 self.warn(f"left user-owned symlink: {path}")
                 self.counts["kept"] += 1
+                diverged = True
                 if relative in committed:
                     recorded[relative] = committed[relative]
             elif not path.exists():
@@ -654,21 +693,26 @@ class Installer:
                     reason = "modified since install" if owners else "not installed by b-agentic"
                     self.warn(f"kept {path} ({reason}); pass --force to replace it after a backup")
                     self.counts["kept"] += 1
+                    diverged = True
                     if relative in committed:
                         recorded[relative] = committed[relative]
         for relative in merge_unique(list(committed), list(manifest.get("pending", {}).get("files", {}))):
             if relative in desired:
                 continue
             path = self.managed_path(relative)
-            if path.is_symlink() or not path.exists():
+            if path.is_symlink():
+                diverged = True  # a link left where a retired file was may still be loaded
+                continue
+            if not path.exists():
                 continue
             if sha256(path.read_bytes()) in self.file_owners(manifest, relative):
                 removals.append(path)
             else:
                 self.warn(f"kept retired file {path} (modified since install)")
+                diverged = True
                 if relative in committed:
                     recorded[relative] = committed[relative]
-        return {"recorded": recorded, "writes": writes, "removals": removals}
+        return {"recorded": recorded, "writes": writes, "removals": removals, "diverged": diverged}
 
     def require_executed_slot(self, path: Path, digest: str, owners: set[str]) -> None:
         """The wrappers, helpers, hooks, and plugin run each other, so refuse, before anything is written, a link or
@@ -696,6 +740,7 @@ class Installer:
         owners = self.kernel_owners(manifest)
         new_text: str | None = None
         owned: str | None = manifest.get("kernel_sha256")
+        diverged = False
         if span is None:
             new_text = text.rstrip("\n") + "\n\n" + block + "\n" if text.strip() else block + "\n"
             owned = digest
@@ -709,12 +754,20 @@ class Installer:
                 reason = "modified since install" if owners else "not installed by b-agentic"
                 self.warn(f"kept the kernel block in {path} ({reason}); pass --force to replace it after a backup")
                 self.counts["kept"] += 1
+                diverged = True
         return {
             "target": target,
             "text": new_text,
+            "existed": existed,
+            "diverged": diverged,
             "sha256": owned,
             "created": bool(manifest.get("created", {}).get("agents_md", False)) or not existed,
         }
+
+    @staticmethod
+    def judge_owners(manifest: dict[str, Any]) -> set[str]:
+        committed = manifest.get("auto_mode_sha256")
+        return {d for d in [committed, *manifest.get("pending", {}).get("auto_mode", [])] if d}
 
     def plan_judges(self, manifest: dict[str, Any]) -> dict[str, Any]:
         """The judge configuration is created only when there is none, and never overwritten, even with --force."""
@@ -722,9 +775,8 @@ class Installer:
         data = json_text(JUDGE_DEFAULTS).encode()
         if not os.path.lexists(path):
             return {"target": path, "text": data.decode(), "sha256": sha256(data)}
-        committed = manifest.get("auto_mode_sha256")
         current = sha256(path.read_bytes()) if path.is_file() else None
-        return {"target": path, "text": None, "sha256": committed if current == committed else None}
+        return {"target": path, "text": None, "sha256": current if current in self.judge_owners(manifest) else None}
 
     def plan_install(self, previous: dict[str, Any]) -> dict[str, Any]:
         self.counts = {name: 0 for name in self.counts}
@@ -735,8 +787,8 @@ class Installer:
             "kernel": self.plan_kernel(previous),
             "judges": self.plan_judges(previous),
         }
-        if not shutil.which("opencode") and not (base.home_dir() / ".opencode" / "bin" / "opencode").is_file():
-            self.warn(f"opencode is not on PATH; install OpenCode {FLOOR} or newer before you use these files")
+        if vendor_tools.find_tool("opencode") is None:
+            self.warn(NOT_ON_PATH)
         for name in ("OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_CONTENT"):
             if os.environ.get(name):
                 self.warn(f"{name} is set, so OpenCode may read configuration this install did not check")
@@ -778,6 +830,7 @@ class Installer:
             "mcp": {"servers": config["servers"]},
             "optional_components": dict(self.selection),
         }
+        final.update(base.installed_kit(self.source, "opencode", self.kit_read, files, kernel))
         # Intent: keep the last committed ownership and list what this run may write as `pending`, so an
         # interruption leaves a manifest that recognizes both the old and the new state.
         old = previous.get("pending", {})
@@ -785,6 +838,7 @@ class Installer:
             json.loads(json.dumps(previous)) if previous else {"schema": MANIFEST_SCHEMA, "target": "opencode"}
         )
         intent.update({"created": created, "optional_components": dict(self.selection)})
+        base.drop_kit(intent)  # an interrupted run leaves a mix of two versions, so it claims neither
         pending_files = {relative: list(digests) for relative, digests in old.get("files", {}).items()}
         for relative, digest in files["recorded"].items():
             pending_files[relative] = merge_unique(pending_files.get(relative, []), [digest])
@@ -797,6 +851,7 @@ class Installer:
             "mcp_servers": pending_servers,
             "permissions": union_rules(old.get("permissions", []), config["permissions"]),
             "policies": union_rules(old.get("policies", []), config["policies"]),
+            "auto_mode": merge_unique(old.get("auto_mode", []), [judges["sha256"]] if judges["sha256"] else []),
         }
         if not self.dry_run and self.has_changes(plan):
             self.write_manifest(intent)
@@ -827,15 +882,9 @@ class Installer:
         self.select_components(self.read_manifest())
         previous = self.validate_destinations()
         plan = self.plan_install(previous)
+        if self.ui.fancy:
+            self.ui.box("Installation Summary", self.plan_summary(plan))
         if self.ui.interactive:
-            self.ui.box(
-                "Installation Summary",
-                [
-                    str(self.dir),
-                    f"  files to write: {len(plan['files']['writes'])}, to remove: {len(plan['files']['removals'])}",
-                    f"  {CONFIG}: {'unchanged' if plan['config']['text'] is None else 'merged'}",
-                ],
-            )
             if not self.ui.confirm("Proceed with installation?", default=True):
                 raise InstallError(f"installation cancelled; nothing under {self.dir} was changed")
             # Re-validate and re-plan after the prompt so concurrent edits or new aliases are caught.
@@ -866,6 +915,9 @@ class Installer:
         judges = self.plan_judges_removal(manifest)
         # Files go first, so the plugin is never active after its rules are gone.
         removals.sort(key=lambda path: not path.is_relative_to(self.dir / "plugins"))
+        # Before the first removal: a half-removed kit has no version.
+        if not self.dry_run and base.drop_kit(manifest):
+            self.write_manifest(manifest)
         for path in removals:
             if not self.dry_run:
                 self.remove_file(path)
@@ -907,11 +959,11 @@ class Installer:
 
     def plan_judges_removal(self, manifest: dict[str, Any]) -> dict[str, Any] | None:
         """The judge config this installer wrote, only while it is still exactly that."""
-        owned = manifest.get("auto_mode_sha256")
+        owners = self.judge_owners(manifest)
         path = self.dir / AUTO_MODE_CONFIG
-        if not owned or path.is_symlink() or not path.is_file():
+        if not owners or path.is_symlink() or not path.is_file():
             return None
-        if sha256(path.read_bytes()) != owned:
+        if sha256(path.read_bytes()) not in owners:
             self.warn(f"kept {path} (modified since install)")
             return None
         return {"target": path, "delete": True}
@@ -922,10 +974,16 @@ class Installer:
             "Next steps:",
             f"  1. Restart OpenCode ({FLOOR} or newer). Its context must show a `b-agentic auto mode:` line; without "
             "it auto mode is not running.",
-            "  2. Set the keys your MCP servers need (for example CONTEXT7_API_KEY) where OpenCode starts.",
-            f"  3. The judge models are in {self.dir / AUTO_MODE_CONFIG}. Do not run OpenCode with --auto.",
-            '  4. Known limit: a repository\'s own configuration can remove the plugin (`plugins: ["-b-agentic"]`). To '
-            "lock it, add b-agentic to `plugins` in /etc/opencode/opencode.json yourself, with sudo. Hazard: if the "
+        ]
+        number = 2
+        if not base.helper_bin_on_path():
+            lines += base.helper_path_hint(number, "$HOME/.config/opencode/b-agentic/bin")
+            number += 1
+        lines += [
+            f"  {number}. Set the keys your MCP servers need (for example CONTEXT7_API_KEY) where OpenCode starts.",
+            f"  {number + 1}. The judge models are in {self.dir / AUTO_MODE_CONFIG}. Do not run OpenCode with --auto.",
+            f'  {number + 2}. Known limit: a repository\'s own configuration can remove the plugin (`plugins: ["-b-agentic"]`). '
+            "To lock it, add b-agentic to `plugins` in /etc/opencode/opencode.json yourself, with sudo. Hazard: if the "
             "plugin then fails to load, OpenCode may treat that name as a package and install it.",
         ]
         if self.components:
@@ -934,9 +992,35 @@ class Installer:
                 + optional_components.summary(self.components, self.selection)
                 + "): re-run with --with=<id> or --without=<id> to change them."
             )
-        return lines
+        # Claude Code's list without `claude`; a missing opencode has its own warning.
+        missing = [tool for tool in base.PREREQUISITES if tool != "claude" and shutil.which(tool) is None]
+        if missing:
+            lines.append(
+                f"  Tools not found on PATH (install them to enable the affected workflows): {', '.join(missing)}"
+            )
+        return lines + base.search_tool_lines()
+
+    def report_fancy(self, operation: str) -> None:
+        verb = "Uninstalled" if operation == "uninstall" else "Installed"
+        summary = ", ".join(f"{count} {name}" for name, count in self.counts.items() if count)
+        label = "[dry-run] " if self.dry_run else ""
+        ok = self.ui.glyph["ok"]
+        self.ui.step(f"{label}{'Uninstall' if operation == 'uninstall' else 'Installation'} complete", done=True)
+        lines = [f"{self.ui.style(ok, 'green')} {self.display(self.dir)}", f"  {summary or 'no changes'}"]
+        lines += [f"  {base.Installer.display_text(message)}" for message in self.messages]
+        self.ui.box(f"{label}{verb}", lines, tone="green")
+        if self.warnings:
+            self.ui.box(
+                "Warnings", [f"{self.ui.style('!', 'yellow')} {warning}" for warning in self.warnings], tone="yellow"
+            )
+        if operation != "uninstall" and not self.dry_run:
+            self.ui.box("Next steps", [line[2:] if line.startswith("  ") else line for line in self.next_steps()[1:]])
+        self.ui.emit()
 
     def report(self, operation: str) -> None:
+        if self.ui.fancy:
+            self.report_fancy(operation)
+            return
         for message in self.messages:
             print(message)
         for warning in self.warnings:
@@ -975,6 +1059,11 @@ def main(argv: list[str] | None = None) -> int:
                 installer.report("uninstall")
             else:
                 installer.install()
+                if ui.interactive and not args.dry_run:
+                    vendor_warnings, installed = vendor_tools.offer("opencode", ui)
+                    if "opencode" in installed:
+                        installer.warnings = [text for text in installer.warnings if text != NOT_ON_PATH]
+                    installer.warnings.extend(vendor_warnings)
                 installer.report(f"install ({base.source_revision(source) or 'unversioned source'})")
         finally:
             ui.close()

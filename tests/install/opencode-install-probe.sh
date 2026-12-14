@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Exercise tooling/install/opencode_install.py (through install.sh --runtime=opencode) in sandbox HOME directories.
 # Needs python3, git, node, jq, and bun: no network, credentials, OpenCode, or package manager. Every scenario owns a
-# private HOME, and logging shims stand in for opencode, npm, npx, curl, and wget, so the probe proves what the
+# private HOME, and logging shims stand in for opencode, rtk, npm, npx, curl, and wget, so the probe proves what the
 # installer runs. Nothing outside the throwaway work directory is read or written.
 set -euo pipefail
 
@@ -20,7 +20,7 @@ shims="$work/shims"
 calls="$work/calls.log"
 mkdir -p "$shims"
 : >"$calls"
-for tool in opencode npm npx curl wget sudo; do
+for tool in opencode rtk npm npx curl wget sudo; do
   printf '#!/bin/sh\necho "%s $*" >>"%s"\nexit 0\n' "$tool" "$calls" >"$shims/$tool"
 done
 chmod +x "$shims"/*
@@ -314,5 +314,294 @@ expect_ok "uninstall with user files"
 [ -z "$(find "$home" -type f -not -path "$dir/*")" ] || fail "files were written outside ~/.config/opencode"
 [ ! -s "$calls" ] || fail "the installer ran a program it must not: $(cat "$calls")"
 echo "opencode install probe passed: edited files, --force, uninstall"
+
+# --- the offers, next steps, and boxes, through a stub terminal ------------------------------------------------
+# A PATH that holds only what the installer needs, so nothing on this machine's PATH decides a case.
+tools="$work/tools"
+mkdir -p "$tools"
+for tool in bash sh python3 git bun mkdir chmod; do ln -s "$(command -v "$tool")" "$tools/$tool"; done
+cat >"$work/drive.py" <<'PY'
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.environ["SOURCE"], "tooling", "install"))
+import claude_install_ui
+import opencode_install
+import vendor_tools
+
+
+class StubUi(claude_install_ui.Ui):
+    """A terminal whose answers come from YES, CANCEL, and PROCEED, matched against each question."""
+
+    interactive = property(lambda self: True)
+
+    def __init__(self, stream=None, enabled=True):
+        super().__init__(stream, enabled=False)
+        self.fancy = True
+
+    def checklist(self, title, options, selected):
+        return set(selected)
+
+    def confirm(self, question, default=True, **_):
+        print(f"ASKED {question}")
+        cancel = os.environ.get("CANCEL")
+        if cancel and cancel in question:
+            raise KeyboardInterrupt
+        if question == "Proceed with installation?":
+            return os.environ.get("PROCEED", "yes") == "yes"
+        return any(word and word in question for word in os.environ.get("YES", "").split(","))
+
+    def box(self, title, lines, *, tone=None):
+        print(f"BOX {title}")
+        for line in lines:
+            print(f"  | {line}")
+
+    def step(self, *args, **kwargs):
+        pass
+
+
+def offer(runtime, ui):
+    print(f"OFFER {runtime}")
+    return ["planted vendor warning"], set(os.environ.get("INSTALLED", "").split())
+
+
+mode, args = sys.argv[1], sys.argv[2:]
+if mode == "offer":
+    warnings, installed = vendor_tools.offer("opencode", StubUi())
+    for warning in warnings:
+        print(f"WARNING {warning}")
+    print("INSTALLED " + " ".join(sorted(installed)))
+    raise SystemExit(0)
+if mode == "tty":
+    opencode_install.Ui = StubUi
+    vendor_tools.offer = offer
+elif mode == "stop-install":
+    # Stops the run after the judge configuration is written and before opencode.json is.
+    original = opencode_install.Installer.apply_config
+
+    def apply_config(self, plan, message):
+        if message.startswith("permissions"):
+            raise OSError("planted stop")
+        original(self, plan, message)
+
+    opencode_install.Installer.apply_config = apply_config
+elif mode == "stop-uninstall":
+
+    def remove_file(self, path):
+        raise OSError("planted stop")
+
+    opencode_install.Installer.remove_file = remove_file
+raise SystemExit(opencode_install.main(["--source", os.environ["SOURCE"], *args]))
+PY
+# drive <home> <mode> [args...]: the installer with the stubs above; extra settings come from the caller's env.
+drive() {
+  local home=$1
+  shift
+  rc=0
+  out=$(env -u XDG_CONFIG_HOME -u OPENCODE_CONFIG -u OPENCODE_CONFIG_DIR -u OPENCODE_CONFIG_CONTENT \
+    HOME="$home" PATH="${TOOL_PATH:-$tools}" SOURCE="${SOURCE:-$root}" \
+    "$tools/python3" -I -B "$work/drive.py" "$@" 2>"$work/stderr") || rc=$?
+  err=$(cat "$work/stderr")
+}
+has() { grep -Fq -- "$1" <<<"$out" || fail "$2: expected '$1' in: $out $err"; }
+lacks() { if grep -Fq -- "$1" <<<"$out"; then fail "$2: '$1' must not appear: $out"; fi; }
+
+# --- follow-ups: the auto mode rules are executed policy, and an interrupted judge config stays owned ----------
+home=$(fresh_home rules)
+dir="$home/.config/opencode"
+run "$home" -y
+expect_ok "install before a rules edit"
+printf '{}\n' >"$dir/b-agentic/auto-mode-rules.json"
+refused "an edited auto mode rules file" "was edited since install"
+run "$home" -y --force
+expect_ok "--force over an edited rules file"
+grep -rqx '{}' "$dir/b-agentic/backups" || fail "--force must back up the edited rules file"
+home=$(fresh_home rules-unmanaged)
+mkdir -p "$home/.config/opencode/b-agentic"
+printf '{}\n' >"$home/.config/opencode/b-agentic/auto-mode-rules.json"
+refused "an unmanaged auto mode rules file" "was not installed by b-agentic"
+
+home=$(fresh_home interrupted-judges)
+dir="$home/.config/opencode"
+drive "$home" stop-install -y
+[ "$rc" -ne 0 ] || fail "the planted stop must fail the install: $out"
+{ [ -f "$dir/b-agentic/auto-mode.json" ] && [ ! -e "$dir/opencode.json" ]; } || fail "the run must stop after the judge config"
+run "$home" -y --uninstall
+expect_ok "uninstall after a stopped install"
+[ ! -e "$dir/b-agentic/auto-mode.json" ] || fail "uninstall must remove the judge config the stopped run wrote"
+drive "$home" stop-install -y
+run "$home" -y
+expect_ok "retry after a stopped install"
+check "$dir/b-agentic/install.json" "$dir/b-agentic/auto-mode.json" <<'PY'
+import hashlib
+
+from lib import expect, load, sys
+
+digest = hashlib.sha256(open(sys.argv[2], "rb").read()).hexdigest()
+expect(load(sys.argv[1])["auto_mode_sha256"] == digest, "the retry must own the judge config the stopped run wrote")
+PY
+echo "opencode install probe passed: auto mode rules and interrupted judge config"
+
+offers="$work/offers"
+mkdir -p "$offers"
+offer_log="$work/offer-calls.log"
+for tool in "$tools"/*; do ln -s "$(readlink "$tool")" "$offers/$(basename "$tool")"; done
+# The curl shim prints the script the vendor command pipes into a shell; only OpenCode's creates its binary.
+cat >"$offers/curl" <<SH
+#!/bin/sh
+echo "curl \$*" >>"$offer_log"
+case "\$*" in
+  *opencode.ai*) echo 'mkdir -p "\$HOME/.opencode/bin"; printf "#!/bin/sh\\n" >"\$HOME/.opencode/bin/opencode"; chmod +x "\$HOME/.opencode/bin/opencode"' ;;
+esac
+SH
+chmod +x "$offers/curl"
+home=$(fresh_home offer-missing)
+: >"$offer_log"
+TOOL_PATH="$offers" drive "$home" offer
+expect_ok "offer with every tool missing"
+[ "$(grep '^ASKED ' <<<"$out")" = "ASKED Install opencode (curl -fsSL https://opencode.ai/v2/install | bash)?
+ASKED Install rtk (curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh)?
+ASKED Install codegraph (curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh)?
+ASKED Install herdr-app (curl -fsSL https://releases.herdr.dev/app/install.sh | sh)?" ] || fail "the offers or their order differ: $out"
+[ ! -s "$offer_log" ] || fail "a declined offer must run nothing: $(cat "$offer_log")"
+YES="Install opencode" TOOL_PATH="$offers" drive "$home" offer
+has 'INSTALLED opencode' "an accepted OpenCode install"
+has "installed opencode into $home/.opencode/bin, which is not on PATH" "an install off PATH"
+[ "$(cat "$offer_log")" = 'curl -fsSL https://opencode.ai/v2/install' ] || fail "only the accepted command may run: $(cat "$offer_log")"
+TOOL_PATH="$offers" drive "$home" offer
+lacks 'Install opencode' "opencode found in ~/.opencode/bin"
+
+# shellcheck disable=SC2016 # The shim expands these when it runs.
+printf '#!/bin/sh\necho "rtk $*" >>"%s"\nexit "${RTK_RC:-0}"\n' "$offer_log" >"$offers/rtk"
+printf '#!/bin/sh\n' >"$offers/herdr-app"
+chmod +x "$offers/rtk" "$offers/herdr-app"
+home=$(fresh_home offer-rtk)
+mkdir -p "$home/.config/herdr-app"
+: >"$offer_log"
+YES="RTK OpenCode plugin" TOOL_PATH="$offers" drive "$home" offer
+expect_ok "offer the RTK plugin"
+[ "$(grep '^ASKED ' <<<"$out" | sed 's/ (.*//')" = "ASKED Install opencode
+ASKED Install codegraph
+ASKED Configure RTK OpenCode plugin
+ASKED Install or update herdr-mods" ] || fail "the RTK question must sit between the tools and herdr-mods: $out"
+has 'ASKED Configure RTK OpenCode plugin (rtk init -g --opencode --hook-only --no-patch)?' "the RTK question"
+has 'INSTALLED rtk-opencode-plugin' "an accepted RTK plugin"
+[ "$(cat "$offer_log")" = 'rtk init -g --opencode --hook-only --no-patch' ] || fail "the RTK command differs: $(cat "$offer_log")"
+RTK_RC=3 YES="RTK OpenCode plugin" TOOL_PATH="$offers" drive "$home" offer
+expect_ok "a failing RTK plugin"
+has 'WARNING rtk OpenCode plugin init exited with status 3' "a failing RTK plugin"
+CANCEL="RTK OpenCode plugin" TOOL_PATH="$offers" drive "$home" offer
+expect_ok "a cancelled RTK plugin"
+has 'WARNING rtk OpenCode plugin init cancelled' "a cancelled RTK plugin"
+mkdir -p "$home/.config/opencode/plugins"
+: >"$offer_log"
+printf 'mine\n' >"$home/.config/opencode/plugins/rtk.ts"
+YES="RTK OpenCode plugin" TOOL_PATH="$offers" drive "$home" offer
+lacks 'RTK OpenCode plugin' "a plugin file already there"
+ln -sfn "$home/nowhere" "$home/.config/opencode/plugins/rtk.ts"
+YES="RTK OpenCode plugin" TOOL_PATH="$offers" drive "$home" offer
+lacks 'RTK OpenCode plugin' "a dangling link at the plugin path"
+[ ! -s "$offer_log" ] || fail "nothing may run when the plugin path is taken: $(cat "$offer_log")"
+echo "opencode install probe passed: vendor offers and the RTK plugin"
+
+home=$(fresh_home boxes)
+drive "$home" tty
+expect_ok "an interactive install"
+# shellcheck disable=SC2016 # The last text is printed with these names unexpanded.
+for text in 'BOX Installation Summary' 'AGENTS.md block written' 'opencode.json merged' 'b-agentic/auto-mode.json created' \
+  'BOX Installed' 'BOX Warnings' 'BOX Next steps' 'planted vendor warning' 'opencode is not on PATH' \
+  'export PATH="$PATH:$HOME/.config/opencode/b-agentic/bin"'; do
+  has "$text" "an interactive install"
+done
+[ "$(grep -c '^OFFER opencode$' <<<"$out")" = 1 ] || fail "an interactive install must offer once: $out"
+[ "$(grep -n -m1 'BOX Installation Summary' <<<"$out" | cut -d: -f1)" -lt "$(grep -n -m1 '^OFFER' <<<"$out" | cut -d: -f1)" ] \
+  || fail "the offers come after the sync: $out"
+INSTALLED=opencode drive "$home" tty
+lacks 'opencode is not on PATH' "a warning about a tool the offers installed"
+for flag in --dry-run --uninstall; do
+  drive "$home" tty "$flag"
+  expect_ok "$flag on a terminal"
+  lacks 'OFFER' "$flag"
+done
+home=$(fresh_home declined)
+PROCEED=no drive "$home" tty
+[ "$rc" -ne 0 ] || fail "a declined install must fail: $out"
+lacks 'OFFER' "a declined install"
+: >"$calls"
+home=$(fresh_home skip-modes)
+for flags in "" -y --dry-run --uninstall; do
+  # shellcheck disable=SC2086 # an empty value is no argument
+  run "$home" $flags
+  expect_ok "a non-terminal run with '$flags'"
+  if grep -Fq '[y/N]' <<<"$out$err"; then fail "a non-terminal run with '$flags' asked: $out"; fi
+done
+[ ! -s "$calls" ] || fail "a run without a terminal ran a program: $(cat "$calls")"
+home=$(fresh_home next-steps)
+drive "$home" plain -y
+expect_ok "next steps with no tools"
+# shellcheck disable=SC2016 # Printed with these names unexpanded.
+has 'export PATH="$PATH:$HOME/.config/opencode/b-agentic/bin"' "the helper PATH line"
+has 'Tools not found on PATH (install them to enable the affected workflows): node, rtk, codegraph, bunx' "the missing tools"
+has 'Search tools not found on PATH: rg, fd' "the search tools"
+TOOL_PATH="$tools:$home/.config/opencode/b-agentic/bin" drive "$home" plain -y
+lacks 'export PATH=' "a helper folder already on PATH"
+echo "opencode install probe passed: next steps, boxes, and skip modes"
+
+# --- the kit version: counted from git, all four fields or none (ADR-036) ---------------------------------------
+# copy_source <dest>: a private copy of the tracked and untracked source tree.
+copy_source() {
+  mkdir -p "$1"
+  (cd "$root" && git ls-files -co --exclude-standard -z | while IFS= read -r -d '' file; do if [[ -e "$file" || -L "$file" ]]; then printf '%s\0' "$file"; fi; done | tar --null -T - -cf -) >"$work/source.tar"
+  tar -xf "$work/source.tar" -C "$1"
+}
+kit_src="$work/kit-src"
+kit_git() { git -C "$kit_src" -c user.name=probe -c user.email=probe@example.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }
+kit_commit_change() {
+  printf '\n' >>"$kit_src/$1"
+  kit_git add -A
+  kit_git commit -q -m "change $1"
+}
+kit_fields() { jq -c '[.kit_seq, .kit_date, .kit_commit, .kit_dirty]' "$kit_manifest"; }
+kit_absent() { jq -e '[has("kit_seq", "kit_date", "kit_commit", "kit_dirty")] | any | not' "$kit_manifest" >/dev/null || fail "$1: no kit field may be recorded: $(cat "$kit_manifest")"; }
+# kit_run [args...]: install from the private copy.
+kit_run() {
+  SOURCE="$kit_src" drive "$home" plain "$@"
+  expect_ok "install from the git copy"
+}
+copy_source "$kit_src"
+git -C "$kit_src" init -q
+kit_git add -A
+kit_git commit -q -m base
+home=$(fresh_home kit)
+dir="$home/.config/opencode"
+kit_manifest="$dir/b-agentic/install.json"
+kit_run -y --dry-run
+[ ! -e "$kit_manifest" ] || fail "a dry run must write no manifest"
+kit_run -y
+base_fields=$(kit_fields)
+jq -e --arg head "$(kit_git rev-parse HEAD)" '.kit_seq == 1 and .kit_commit == $head and .kit_dirty == false and (.kit_date | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))' "$kit_manifest" >/dev/null || fail "the clean copy's version: $base_fields"
+for other in REFERENCE.md opencode/plugins/README.md claude/agents/b-worker.md claude/configs/settings.template.json; do
+  kit_commit_change "$other"
+  kit_run -y
+  [ "$(kit_fields)" = "$base_fields" ] || fail "a commit to $other must not change the OpenCode version: $(kit_fields)"
+done
+kit_commit_change opencode/plugins/b-agentic/index.ts
+kit_run -y
+jq -e --arg head "$(kit_git rev-parse HEAD)" '.kit_seq == 2 and .kit_commit == $head and .kit_dirty == false' "$kit_manifest" >/dev/null || fail "a plugin commit must count once: $(kit_fields)"
+clean_fields=$(kit_fields)
+printf 'mine\n' >>"$dir/skills/b-flow/SKILL.md"
+kit_run -y
+[ "$(kit_fields)" = "$(jq -c '.[3] = true' <<<"$clean_fields")" ] || fail "kept user content must set kit_dirty: $(kit_fields)"
+kit_run -y --force
+[ "$(kit_fields)" = "$clean_fields" ] || fail "--force restores a clean version: $(kit_fields)"
+SOURCE="$kit_src" drive "$home" stop-uninstall -y --uninstall
+[ "$rc" -ne 0 ] || fail "the planted stop must fail the uninstall: $out"
+kit_absent "an interrupted uninstall"
+kit_run -y
+rm "$dir/b-agentic/auto-mode.json" "$dir/opencode.json"
+SOURCE="$kit_src" drive "$home" stop-install -y
+[ "$rc" -ne 0 ] || fail "the planted stop must fail the install: $out"
+kit_absent "an interrupted install"
+echo "opencode install probe passed: kit version"
 
 echo "opencode install probe passed"

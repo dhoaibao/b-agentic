@@ -43,7 +43,14 @@ missing-classifier warning and the version floor. The other items follow from AD
 - The OpenCode tree is rendered at install time from the same sources. Hand-written parts live in `opencode/`.
 - `install.sh --runtime=opencode` writes only under `~/.config/opencode`, records what it owns in a manifest there,
   keeps the user's providers, keys, endpoints and plugins, and never runs `opencode` or npm. `--runtime=all` installs
-  Claude Code and OpenCode once Pi is removed.
+  Claude Code and OpenCode once Pi is removed. The offers below run after that sync, on a terminal, each only on a `y`.
+- As in Claude Code, a terminal install offers each missing vendor tool (`opencode`, `rtk`, `codegraph`, the Herdr app)
+  and `herdr-mods`, with the same skip conditions, and records the kit version (user decision, 2026-12-14).
+- It offers RTK's OpenCode plugin as `rtk init -g --opencode --hook-only --no-patch`, only when `rtk` is found and
+  nothing is at `~/.config/opencode/plugins/rtk.ts` (user decision, 2026-12-14). In a sandbox run before approval, on OpenCode 2.5.1 with rtk 1.3.0, the plugin rewrote a
+  command before the permission ask, so auto mode and the managed rules saw the command that runs: `.env` and a push
+  still reached the user, and `git reset --hard` stayed denied. The cost: `grep` and `cat` become `rtk grep` and
+  `rtk read`, which auto mode always judges. The plugin is RTK's, not recorded, and uninstall leaves it.
 - Every reviewed action is `ask` in global `permissions`, which start with an `ask` for anything not named. The managed
   hard denies are in global `policies`. Specialists deny editing, subagents, questions, skills, `execute`, web access,
   OpenCode's own Code Mode tools and every managed MCP server, then allow only their allowlisted read tools;
@@ -86,7 +93,7 @@ missing-classifier warning and the version floor. The other items follow from AD
 - A file write to an OpenCode or git configuration asks the user.
 - `--auto` and automatic session acceptance are not supported.
 - The plugin adds a context line that says auto mode is active, and the OpenCode kernel tells the model to warn when the
-  line is missing. No status line is ported yet.
+  line is missing. OpenCode gets no status line; it stays Claude Code only (user decision, 2026-12-14).
 - OpenCode has no built-in Antigravity provider, so those models are dropped. Agents use built-in `openai` or `zai`
   models.
 - The floor is OpenCode 2.5.1, unpinned. A manual spike after each upgrade gates the parity claim.
@@ -171,7 +178,7 @@ The order of the remaining work and the items deferred by the runs are in the
 - `b-state` and `b-run` run `git` with the repository's own configuration, so a program it names, such as
   `core.fsmonitor` or a clean filter, runs under the fixed helper rule without a judge, as under read-only inspection.
 - The installer does not yet rewrite a `~/.config/opencode/opencode.json` that holds comments or trailing commas, or
-  merge beside an `opencode.jsonc` there: it stops before writing. It records no kit version and offers no vendor installer.
+  merge beside an `opencode.jsonc` there: it stops before writing.
 - A failed `git ls-files` sends the command to the judges, not to the user.
 - The likely-secret rule for `git` also misses a file that only another branch, `--all`, or a stash holds.
 - `diff.submodule=diff` prints a submodule's files, which the rule does not list.

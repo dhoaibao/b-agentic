@@ -66,11 +66,9 @@ Ordered by risk.
 ## OpenCode installer follow-ups
 
 Deferred on 2026-12-14 by the review of the [OpenCode installer](../../tooling/install/opencode_install.py). None is
-approved for work, and they have no acceptance criteria yet.
+approved for work, and they have no acceptance criteria yet. The Claude Code installer shares both, so they are not a
+gap between the two (user decision to leave them, 2026-12-14).
 
-- An edited or unmanaged `b-agentic/auto-mode-rules.json` is kept with a warning, so a newly installed plugin can run
-  on old rules. The wrappers, helpers, hooks and plugin files refuse the install instead.
-- An install cut short after it writes `b-agentic/auto-mode.json` does not record it, so uninstall keeps the file.
 - A hand-damaged manifest field such as `created` or `kernel_sha256` ends in a traceback, not an install error.
 - An interactive install prints its merge warnings only after the confirmation and the writes.
 

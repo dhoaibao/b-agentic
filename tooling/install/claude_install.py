@@ -216,6 +216,33 @@ KIT_PATHS: dict[str, dict[str, tuple[str, ...]]] = {
         # The b-lim launcher, removed by ADR-053.
         "retired": ("claude/bin/b-lim",),
     },
+    "opencode": {
+        "paths": _KIT_SHARED
+        + (
+            ":(glob)skills/*/prompt.md",
+            ":(glob)claude/bin/b-state*.mjs",
+            "claude/bin/b-candidate-snapshot.mjs",
+            "claude/bin/b-protected.mjs",
+            "claude/bin/b_run.py",
+            "claude/bin/b_run_lib.py",
+            "claude/bin/b_codegraph_worker.py",
+            "claude/hooks/b-alexandria-guard.mjs",
+            "claude/hooks/b-codegraph-session.mjs",
+            "claude/hooks/b-path-guard.mjs",
+            "claude/hooks/b-run-context.mjs",
+            "claude/hooks/b-shell-context.mjs",
+            "claude/hooks/b-spec-context.mjs",
+            "claude/hooks/b-verify-gate.mjs",
+            "references/runtimes.yaml",
+            "opencode/bin",
+            "opencode/plugins",
+            # The render validates every runtime's entry, Pi's theme file included.
+            "pi/themes",
+            "tooling/generate/registry_sync.py",
+            "tooling/install/opencode_install.py",
+        ),
+        "retired": (),
+    },
 }
 KIT_EXCLUDE = ":(exclude,glob)**/README.md"
 KIT_GIT_TIMEOUT = 30
@@ -307,9 +334,10 @@ def home_dir() -> Path:
 
 
 def helper_bin_on_path() -> bool:
-    """Whether PATH already holds either runtime's helper folder; both hold the same command names."""
+    """Whether PATH already holds any runtime's helper folder; all hold the same command names."""
     home = home_dir()
-    folders = {os.path.realpath(home / root / "b-agentic" / "bin") for root in (".claude", ".pi/agent")}
+    roots = (".claude", ".pi/agent", ".config/opencode")
+    folders = {os.path.realpath(home / root / "b-agentic" / "bin") for root in roots}
     return any(os.path.realpath(entry) in folders for entry in os.environ.get("PATH", "").split(os.pathsep) if entry)
 
 

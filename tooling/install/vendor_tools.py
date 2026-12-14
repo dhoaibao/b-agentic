@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from claude_install_ui import Ui
 
 CLAUDE_INSTALL_CMD = "curl -fsSL https://claude.ai/install.sh | bash"
+OPENCODE_INSTALL_CMD = "curl -fsSL https://opencode.ai/v2/install | bash"
 PI_INSTALL_CMD = "curl -fsSL https://pi.dev/install.sh | sh"
 RTK_INSTALL_CMD = "curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh"
 CODEGRAPH_INSTALL_CMD = "curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh"
@@ -23,6 +24,8 @@ HERDR_APP_INSTALL_CMD = "curl -fsSL https://releases.herdr.dev/app/install.sh | 
 HERDR_MODS_INSTALL_CMD = "curl -fsSL https://raw.githubusercontent.com/dhoaibao/herdr-mods/main/install.sh | sh"
 RTK_HOOK_CMD = "rtk init -g --hook-only --auto-patch"
 RTK_PI_HOOK_CMD = "rtk init -g --agent pi --hook-only --auto-patch"
+# --no-patch: without it rtk also writes under ~/.claude, which this runtime's install never touches.
+RTK_OPENCODE_HOOK_CMD = "rtk init -g --opencode --hook-only --no-patch"
 
 RUNTIME_TOOLS: dict[str, tuple[tuple[str, str], ...]] = {
     "claude": (
@@ -33,6 +36,12 @@ RUNTIME_TOOLS: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     "pi": (
         ("pi", PI_INSTALL_CMD),
+        ("rtk", RTK_INSTALL_CMD),
+        ("codegraph", CODEGRAPH_INSTALL_CMD),
+        ("herdr-app", HERDR_APP_INSTALL_CMD),
+    ),
+    "opencode": (
+        ("opencode", OPENCODE_INSTALL_CMD),
         ("rtk", RTK_INSTALL_CMD),
         ("codegraph", CODEGRAPH_INSTALL_CMD),
         ("herdr-app", HERDR_APP_INSTALL_CMD),
@@ -51,6 +60,11 @@ def local_bin_dir() -> Path:
     return Path.home() / ".local" / "bin"
 
 
+def opencode_bin_dir() -> Path:
+    """Where OpenCode's own install script puts `opencode`."""
+    return Path.home() / ".opencode" / "bin"
+
+
 def herdr_config_home() -> Path:
     """The folder the herdr-mods installer needs: HERDR_APP_HOME when non-empty, else ~/.config/herdr-app."""
     override = os.environ.get("HERDR_APP_HOME")
@@ -58,11 +72,11 @@ def herdr_config_home() -> Path:
 
 
 def find_tool(name: str) -> str | None:
-    """Locate a tool on PATH first, then in ~/.local/bin (where RTK and native scripts may install)."""
+    """Locate a tool on PATH first, then in the folder its native script installs into."""
     found = shutil.which(name)
     if found is not None:
         return found
-    candidate = local_bin_dir() / name
+    candidate = (opencode_bin_dir() if name == "opencode" else local_bin_dir()) / name
     try:
         if candidate.is_file() and os.access(candidate, os.X_OK):
             return str(candidate)
@@ -110,6 +124,18 @@ def pi_rtk_hook_present() -> bool:
     return path.is_symlink() or path.exists()
 
 
+def opencode_rtk_plugin_path() -> Path:
+    """The plugin `rtk init -g --opencode` writes. rtk ignores XDG_CONFIG_HOME, which the OpenCode installer
+    refuses when it names another folder."""
+    return Path.home() / ".config" / "opencode" / "plugins" / "rtk.ts"
+
+
+def opencode_rtk_plugin_present() -> bool:
+    """Whether anything sits at the plugin path, a dangling link included."""
+    path = opencode_rtk_plugin_path()
+    return path.is_symlink() or path.exists()
+
+
 def _run_shell(command: str) -> int:
     result = subprocess.run(
         ["bash", "-o", "pipefail", "-c", command],
@@ -141,6 +167,15 @@ def _run_pi_hook(rtk_path: str) -> int:
     return result.returncode
 
 
+def _run_opencode_hook(rtk_path: str) -> int:
+    result = subprocess.run(
+        [rtk_path, *RTK_OPENCODE_HOOK_CMD.split()[1:]],
+        stdin=subprocess.DEVNULL,
+        check=False,
+    )
+    return result.returncode
+
+
 def _ask_and_run(name: str, command: str, ui: Ui, warnings: list[str], question: str | None = None) -> str:
     """Confirm and run one curl install. Returns "ok", "declined", "failed", or "cancelled"; failures only warn."""
     try:
@@ -161,15 +196,14 @@ def _ask_and_run(name: str, command: str, ui: Ui, warnings: list[str], question:
 
 
 def _warn_local_bin_if_needed(tools: list[str], warnings: list[str]) -> None:
-    local_bin = local_bin_dir()
-    path_entries = [os.path.realpath(entry) for entry in os.environ.get("PATH", "").split(os.pathsep) if entry]
-    if os.path.realpath(local_bin) in path_entries:
-        return
-    off_path = [name for name in tools if shutil.which(name) is None and find_tool(name) is not None]
-    if off_path:
-        warnings.append(
-            f"installed {', '.join(off_path)} into {local_bin}, which is not on PATH; add {local_bin} to PATH"
-        )
+    path_entries = {os.path.realpath(entry) for entry in os.environ.get("PATH", "").split(os.pathsep) if entry}
+    off_path: dict[Path, list[str]] = {}
+    for name in tools:
+        found = find_tool(name) if shutil.which(name) is None else None
+        if found is not None and os.path.realpath(Path(found).parent) not in path_entries:
+            off_path.setdefault(Path(found).parent, []).append(name)
+    for folder, names in off_path.items():
+        warnings.append(f"installed {', '.join(names)} into {folder}, which is not on PATH; add {folder} to PATH")
 
 
 def offer(runtime: str, ui: Ui) -> tuple[list[str], set[str]]:
@@ -236,6 +270,24 @@ def offer(runtime: str, ui: Ui) -> tuple[list[str], set[str]]:
                 warnings.append("rtk Pi hook init cancelled")
             except OSError as exc:
                 warnings.append(f"could not set up the rtk Pi hook: {exc}")
+
+    if runtime == "opencode":
+        rtk_path = find_tool("rtk")
+        if rtk_path is not None:
+            try:
+                if not opencode_rtk_plugin_present() and ui.confirm(
+                    f"Configure RTK OpenCode plugin ({RTK_OPENCODE_HOOK_CMD})?", default=False
+                ):
+                    ui.step("Configuring RTK OpenCode plugin", RTK_OPENCODE_HOOK_CMD)
+                    rc = _run_opencode_hook(rtk_path)
+                    if rc != 0:
+                        warnings.append(f"rtk OpenCode plugin init exited with status {rc}")
+                    else:
+                        installed.add("rtk-opencode-plugin")
+            except KeyboardInterrupt:
+                warnings.append("rtk OpenCode plugin init cancelled")
+            except OSError as exc:
+                warnings.append(f"could not set up the rtk OpenCode plugin: {exc}")
 
     if find_tool("herdr-app") is not None:
         config_home = herdr_config_home()

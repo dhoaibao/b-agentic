@@ -8,7 +8,27 @@ local MCP servers start `bunx`, so start OpenCode from a shell that has it on `P
 The installer adds its own permission rules, policies, and MCP servers to `opencode.json`, its kernel block to
 `AGENTS.md`, and its files beside them; `--uninstall` removes only what `b-agentic/install.json` records. It regroups
 your permission rules so that deny wins over ask and ask over allow, keeps an MCP server of yours that differs from the
-managed one, and stops before writing on a commented `opencode.json` or an `opencode.jsonc`.
+managed one, and stops before writing on a commented `opencode.json` or an `opencode.jsonc`. It refuses before writing
+when a file the plugin runs or reads as policy, `b-agentic/auto-mode-rules.json` included, was edited or is not its
+own, unless `--force` replaces it after a backup. The manifest records the OpenCode kit version
+([REFERENCE.md](../REFERENCE.md)), and the next steps print the helper `PATH` line and any missing tools, as for
+Claude Code.
+
+After the sync, on a terminal only (never with `-y`, `--dry-run` or `--uninstall`), it asks `[y/N]` before each of
+these, the same way the Claude Code installer does:
+
+- `curl -fsSL https://opencode.ai/v2/install | bash`, and the `rtk`, `codegraph` and Herdr app scripts, each only when
+  the tool is missing;
+- `rtk init -g --opencode --hook-only --no-patch`, when `rtk` is found and nothing is at `~/.config/opencode/plugins/rtk.ts`. It writes
+  only that file, which is RTK's and yours: `--uninstall` leaves it, and `rtk init -g --opencode --uninstall` also
+  touches the Claude Code hook, so delete the file to remove the OpenCode plugin alone;
+- `herdr-mods`, once the Herdr app and its config home exist.
+
+The RTK plugin rewrites a shell command before OpenCode asks for permission, so auto mode decides on the command that
+runs. The cost: a plain `grep` or `cat` becomes `rtk grep` or `rtk read`, which auto mode always sends to a judge,
+while the plain form can pass as read-only inspection.
+
+No status line is installed; b-agentic's is Claude Code only.
 
 A repository's own configuration can remove the plugin. To lock it, add `b-agentic` to `plugins` in
 `/etc/opencode/opencode.json` yourself, with sudo; if the plugin then fails to load, OpenCode may treat that name as a

@@ -256,7 +256,7 @@ for startup in .bashrc .zshrc .profile .bash_profile; do
   [ ! -e "$home/$startup" ] || fail "install wrote $startup"
 done
 ln -s "$home/.claude/b-agentic/bin" "$work/linked-helpers"
-for folder in "$home/.claude/b-agentic/bin" "$home/.pi/agent/b-agentic/bin" "$work/linked-helpers"; do
+for folder in "$home/.claude/b-agentic/bin" "$home/.pi/agent/b-agentic/bin" "$home/.config/opencode/b-agentic/bin" "$work/linked-helpers"; do
   runenv "$home" "PATH=$PATH:$folder" -y
   expect_ok "install with $folder on PATH"
   no_path_hint "$folder on PATH"

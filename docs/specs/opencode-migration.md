@@ -22,20 +22,35 @@ Remove Pi, and keep every known limit of the OpenCode runtime visible until it i
 | 6   | Auto mode                                               | `92a05c4a`, `4f4be2bf`             | Done        |
 | 7   | `--runtime=opencode` installer                          | `beb0ab3c`, `aea12cdd`             | Done        |
 | 8   | Live acceptance, the judge fixes, and accepting ADR-059 | `7aba5980`, `84125740`             | Done        |
-| 9   | Remove Pi                                               |                                    | Not started |
+| 9a  | Installer parity with Claude Code                       | the commit that adds this row      | Done        |
+| 9b  | Remove Pi                                               |                                    | Not started |
 
 The commit that accepts ADR-059 also adds this spec.
 
 ## Requirements
 
-### Run 9: remove Pi
+### Run 9a: installer parity
+
+The user split run 9 on 2026-12-14 and asked for OpenCode to be on par with Claude Code. The OpenCode installer now
+offers the vendor tools and RTK's OpenCode plugin, records the kit version, prints the same next-step hints and result
+boxes, and owns its auto mode rules and judge configuration across an interrupted run
+([ADR-059](../decisions/ADR-059-opencode-replaces-pi.md#decision)). Still open against Claude Code:
+
+- A commented `opencode.json` or an `opencode.jsonc` stops the install; merging them needs its own run (user decision).
+- The RTK plugin makes auto mode judge `grep` and `cat`, which it could allow as inspection when typed plain.
+- Not tried live: the vendor scripts themselves, and the RTK plugin in the TUI.
+
+### Run 9b: remove Pi
 
 ADR-059's Decision and the user decisions of 2026-12-14 set this work.
 
 - Delete `pi/`, its installer, guard and tests, and the Pi entry of `references/runtimes.yaml` with its render and
   parity checks.
-- `--runtime=all` installs Claude Code and OpenCode. `--runtime=pi` is refused with a message naming the last commit
-  that has Pi, which ADR-059 also records.
+- `--runtime=all` installs Claude Code and OpenCode, which needs `opencode_install.py` to offer `all_install.py` the
+  interface the other two installers do. `--runtime=pi` is refused with a message naming the last commit that has Pi,
+  which ADR-059 also records.
+- Move `pi/themes` and the other Pi-only entries of the kit path lists to `retired`, and reword the labels that call
+  OpenCode retired or removed (`claude_install.py`, `pi_install.py`, `claude/configs/README.md`).
 - Leave a `~/.pi/agent` install untouched. Say how to uninstall it, from that commit or by hand from its manifest.
 - Update the text that still names Claude Code and Pi as the two runtimes: `AGENTS.md`, `README.md`, `REFERENCE.md`,
   and the "until it is removed" notes in the older decision records.
@@ -75,10 +90,10 @@ Recorded by the run reviews on 2026-12-13 and not re-checked since.
 
 ## Acceptance criteria
 
-- AC-1: WHEN `./install.sh --runtime=pi` runs after run 9 THEN it writes nothing and names the last commit that has Pi.
-- AC-2: WHEN `./install.sh --runtime=all` runs after run 9 THEN it preflights and installs Claude Code and OpenCode, and
+- AC-1: WHEN `./install.sh --runtime=pi` runs after run 9b THEN it writes nothing and names the last commit that has Pi.
+- AC-2: WHEN `./install.sh --runtime=all` runs after run 9b THEN it preflights and installs Claude Code and OpenCode, and
   a refusal in either leaves both unchanged.
-- AC-3: WHEN the repository is searched after run 9 THEN no current document or check names Pi as a supported runtime.
+- AC-3: WHEN the repository is searched after run 9b THEN no current document or check names Pi as a supported runtime.
 
 ## Out of scope
 
