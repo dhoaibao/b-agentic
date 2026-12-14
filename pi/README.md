@@ -117,12 +117,15 @@ Recording stats also remembers this checkout's path in `~/.pi/agent/b-agentic/ru
 - `tests/install/pi-install-probe.sh` runs under `scripts/validate-skills.sh --release` against a temporary home.
 - `PI_PROBE_NPM_DIR=DIR tests/pi/spike.sh` is the manual spike: run it by hand after every Pi or package upgrade, never in CI.
   `PI_SPIKE_CLASSIFIER=1 PI_SPIKE_MODEL=PROVIDER/MODEL` adds the classifier check with a real model; it prints the verdicts
-  for a person to judge.
+  for a person to judge. It ends by starting an agent that selects an MCP tool of the offline server
+  `tests/pi/mcp-fixture.mjs`.
 
 ## Maintenance gate
 
 Because Pi and its four npm packages stay unpinned, run `tests/pi/spike.sh` by hand after every Pi or package upgrade
 ([ADR-032](../docs/decisions/ADR-032-equal-runtimes-three-tier-support.md)). Any failure blocks claiming Pi main-flow
-parity until fixed; demoting or removing Pi requires a new ADR. Known limits and accepted Pi safety divergences are
-recorded in [ADR-030](../docs/decisions/ADR-030-pi-runtime-rendered-at-install.md#consequences) and
+parity until fixed; demoting or removing Pi requires a new ADR. On 2026-12-14 the spike fails on the published
+`pi-subagents` 0.90.0: its MCP agent check reports the defect recorded in
+[the upstream wait](../docs/specs/pi-subagents-mcp-wait.md), and a locally patched copy does not count as a fix. Known
+limits and accepted Pi safety divergences are recorded in [ADR-030](../docs/decisions/ADR-030-pi-runtime-rendered-at-install.md#consequences) and
 [ADR-032](../docs/decisions/ADR-032-equal-runtimes-three-tier-support.md#consequences).
