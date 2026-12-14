@@ -86,6 +86,23 @@ cleanup_probes() {
   rm -rf "$probe_dir"
 }
 
+# Whether the probe at this index recorded its exit status, which is the last thing it does.
+probe_ended() {
+  [ -e "$probe_dir/${probe_names[$1]}.status" ]
+}
+
+# The tracked pid is the subshell that records the status, so the probe's own children are a level below.
+signal_probe() {
+  local signal=$1 pid=$2 child
+  if command -v pkill >/dev/null 2>&1; then
+    for child in $(pgrep -P "$pid"); do
+      pkill "-$signal" -P "$child" 2>/dev/null || true
+    done
+    pkill "-$signal" -P "$pid" 2>/dev/null || true
+  fi
+  kill "-$signal" "$pid" 2>/dev/null || true
+}
+
 abort_probes() {
   local reason=$1 index pid elapsed
   trap - USR1 INT TERM
@@ -93,16 +110,13 @@ abort_probes() {
   for index in "${!probe_names[@]}"; do
     [ "${probe_done[index]:-0}" -eq 0 ] || continue
     pid=${probe_pids[index]}
-    if command -v pkill >/dev/null 2>&1; then
-      pkill -TERM -P "$pid" 2>/dev/null || true
+    # An ended probe's pid may already name another process.
+    if ! probe_ended "$index"; then
+      signal_probe TERM "$pid"
+      sleep 0.2
+      signal_probe KILL "$pid"
+      wait "$pid" 2>/dev/null || true
     fi
-    kill -TERM "$pid" 2>/dev/null || true
-    sleep 0.2
-    if command -v pkill >/dev/null 2>&1; then
-      pkill -KILL -P "$pid" 2>/dev/null || true
-    fi
-    kill -KILL "$pid" 2>/dev/null || true
-    wait "$pid" 2>/dev/null || true
     elapsed=$((SECONDS - probe_starts[index]))
     if ci_actions; then
       printf '::error::probe unfinished (%s): %s (%ss)\n' "$reason" "${probe_names[index]}" "$elapsed" >&2
@@ -138,11 +152,11 @@ start_timer() {
 
 # Polled because macOS bash 3.2 has no `wait -n`.
 wait_for_slot() {
-  local pid running
+  local index running
   while :; do
     running=0
-    for pid in ${probe_pids[@]+"${probe_pids[@]}"}; do
-      if kill -0 "$pid" 2>/dev/null; then running=$((running + 1)); fi
+    for ((index = 0; index < ${#probe_pids[@]}; index++)); do
+      if ! probe_ended "$index" && kill -0 "${probe_pids[index]}" 2>/dev/null; then running=$((running + 1)); fi
     done
     [ "$running" -ge "$probe_jobs" ] || return 0
     sleep 0.2
@@ -154,27 +168,37 @@ wait_for_slot() {
 # starved at low priority on CI runners, so all of these run at normal priority and only the short
 # probes yield.
 start_probe() { # NAME COMMAND...
-  local name=$1 low_priority
+  local name=$1 low_priority cmd
   shift
   wait_for_slot
   case "$name" in
     state | claude-install | pi-install | all-install) low_priority=0 ;;
     *) low_priority=1 ;;
   esac
-  if [ "$low_priority" = 0 ] || ! command -v nice >/dev/null 2>&1; then
-    "$@" >"$probe_dir/$name.log" 2>&1 &
-  else
-    nice -n 10 "$@" >"$probe_dir/$name.log" 2>&1 &
+  cmd=("$@")
+  if [ "$low_priority" = 1 ] && command -v nice >/dev/null 2>&1; then
+    cmd=(nice -n 10 "$@")
   fi
+  # The status goes to a file because bash forgets a finished job's status once this shell forks a
+  # child that reuses its pid, and macOS wraps pids at 99999: wait then fails a probe that passed.
+  (
+    status=0
+    "${cmd[@]}" || status=$?
+    printf '%s\n' "$status" >"$probe_dir/$name.status"
+  ) >"$probe_dir/$name.log" 2>&1 &
   probe_pids+=($!)
   probe_names+=("$name")
   probe_done+=(0)
   probe_starts+=("$SECONDS")
 }
 finish_probes() {
-  local failed=() index elapsed
+  local failed=() index elapsed status
   for index in "${!probe_names[@]}"; do
-    if wait "${probe_pids[index]}"; then
+    # Only blocks until the probe ends: its result is the status file's, and none means it failed.
+    wait "${probe_pids[index]}" 2>/dev/null || true
+    status=""
+    read -r status 2>/dev/null <"$probe_dir/${probe_names[index]}.status" || true
+    if [ "$status" = 0 ]; then
       elapsed=$((SECONDS - probe_starts[index]))
       if ci_actions; then
         printf '::group::probe: %s (%ss)\n' "${probe_names[index]}" "$elapsed"
