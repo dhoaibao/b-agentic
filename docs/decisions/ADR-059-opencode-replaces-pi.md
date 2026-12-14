@@ -64,6 +64,8 @@ missing-classifier warning and the version floor. The other items follow from AD
   judge (user decision).
 - The whole managed ask list, pushes, pull request creation and external mutations among it, is never sent to the judges.
   It always goes to the user (user decision). The same holds for a command that matches a deny pattern inside a wrapper, and for any command naming `push` or `publish`.
+- `b-run stats --repos` and `b-run stats --evidence --repo` print other checkouts' paths or run text, so they also go
+  to the user without a judge, and a saved "Always allow" is raised back to an ask (user decision, 2026-12-14).
 - The judges see shell, `webfetch` and `websearch` asks. Every other ask goes to the user: managed `ask` MCP tools by the
   rule above, and a user's own MCP server or `execute` because the plugin cannot see their arguments.
 - The LLM judge also sees the user's own messages, never assistant text or tool output; if one is too long or looks like
@@ -121,8 +123,8 @@ The order of the remaining work and the items deferred by the runs are in the
   folder upwards, outside HOME's own entries, and the `OPENCODE_CONFIG` variables. A project plugin runs code inside
   OpenCode whatever the pause does, and a remote or organisation configuration is not checked. Which other places
   OpenCode reads is inferred from the 2.5.1 binary, not tested.
-- The read-only rule and the ask-list match read command text. A push built from variables or substitutions is seen only
-  by the judges; a shell write to an OpenCode or git configuration is judged, not forced to the user.
+- The read-only rule and the ask-list match read command text. A push, or a `b-run stats` call for other checkouts,
+  built from variables or substitutions is seen only by the judges; a shell write to an OpenCode or git configuration is judged, not forced to the user.
 - `git diff`, `show` and `log` ask when a likely-secret file is tracked now; one deleted earlier in history is not
   seen.
 - A judged shell command that sets a `git` config key such as `core.fsmonitor` makes later read-only `git` commands run

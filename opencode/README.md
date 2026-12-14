@@ -27,7 +27,9 @@ package and install it.
 - `plugins/b-agentic/plugin-auto-mode.mjs` is auto mode, which decides a permission ask in this order:
   1. The managed ask and deny lists, also inside `bash -c`, `env`, `rtk` or `git -C`, and any command naming `push` or
      `publish`, go to the user. So do asks of a managed `ask` MCP tool and of anything but `shell`, `webfetch` and
-     `websearch`. A read-only specialist asking for anything but `shell` is denied.
+     `websearch`. A read-only specialist asking for anything but `shell` is denied. So do `b-run stats --repos` and
+     `b-run stats --evidence --repo`, which print other checkouts' paths or run text: no judge is asked, and a saved
+     "Always allow" is raised back to an ask.
   2. Plain read-only inspection inside the project, run from a folder of the project, is allowed.
   3. Jev answers, then the LLM judge, which also sees the user's own messages. An uncertain answer, an error or a
      timeout ends with the user.

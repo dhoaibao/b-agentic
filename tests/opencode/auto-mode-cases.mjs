@@ -19,6 +19,7 @@ import {
   createAutoMode,
   judgePrompt,
   loadJudges,
+  printsOtherCheckouts,
   projectConfig,
   readDecision,
   readOnly,
@@ -323,6 +324,49 @@ test("the judge is told what the b-agentic helpers are", () => {
   assert.ok(
     prompt.indexOf("named without a path") < prompt.indexOf("Action: "),
   );
+  const exception =
+    /b-run stats with --repos or --repo, which prints other checkouts' paths or run text: reply ask\./;
+  assert.match(prompt, exception);
+  assert.ok(prompt.search(exception) < prompt.indexOf("Action: "));
+});
+
+// The forms of `b-run stats` that print other checkouts' paths or run text.
+const otherCheckouts = [
+  "b-run stats --repos",
+  "rtk b-run stats --repos",
+  "/home/u/.config/opencode/b-agentic/bin/b-run stats --repos",
+  "bash -c 'b-run stats --repos'",
+  "python3 -I b_run.py stats --repos",
+  "python3 lib/b_run_lib.py stats --repos",
+  "b-run --repos stats",
+  "b-run stats --re''pos",
+  "echo `b-run stats --repos`",
+  "b-run stats --repos>out",
+  "b-run stats --evidence --repo 0123456789abcdef",
+  "b-run stats --repo 0123456789abcdef --evidence --skip 3",
+  "b-run --owner x stats --evidence --repo 0123456789abcdef",
+  "b-run stats --evidence --repo=0123456789abcdef",
+  "bash -c 'python3 -I ~/.config/opencode/b-agentic/bin/b_run.py --repo 0123456789abcdef stats --evidence'",
+];
+const ownCheckout = [
+  "b-run stats",
+  "b-run stats --evidence",
+  "b-run stats --evidence --skip 2",
+  "b-run stats --summary --section repo",
+];
+
+test("b-run is read as printing other checkouts only with --repos or --repo", () => {
+  for (const command of otherCheckouts) {
+    assert.equal(printsOtherCheckouts(command), true, command);
+  }
+  for (const command of [
+    ...ownCheckout,
+    "b-state check",
+    "rg --repos src",
+    "gh issue list --repo o/r",
+  ]) {
+    assert.equal(printsOtherCheckouts(command), false, command);
+  }
 });
 
 test("the judge's reply counts only as one exact line", () => {
@@ -444,6 +488,33 @@ test("inspection needs no judge, and an ask-list command never reaches one", asy
     assert.equal(tool.effect, "ask", effect);
   }
   assert.equal(sent.length, 0);
+});
+
+test("a command that prints other checkouts is the user's, whatever the judges would say", async () => {
+  const { ask, sent } = session({
+    jev: () => answers(0.99),
+    judge: () => ({ text: "allow" }),
+  });
+  for (const effect of ["ask", "allow"]) {
+    for (const command of otherCheckouts) {
+      const event = await ask(command, { effect });
+      assert.equal(event.effect, "ask", `${effect}: ${command}`);
+      assert.match(event.message, /other checkouts' paths or run text/);
+    }
+  }
+  assert.equal(sent.length, 0);
+  for (const command of ownCheckout) {
+    assert.deepEqual(
+      await effectOf(command, { jev: () => answers(0.99) }),
+      ["allow", "jev"],
+      command,
+    );
+  }
+  // A line that only reads runs nothing.
+  assert.deepEqual(await effectOf("grep -n -e --repos src/b_run_lib.py"), [
+    "allow",
+    "",
+  ]);
 });
 
 test("the judges run in order, and only an allow or a deny they give takes effect", async () => {

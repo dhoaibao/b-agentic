@@ -45,9 +45,10 @@ ADR-059's Decision and the user decisions of 2026-12-14 set this work.
 
 - A full `/b-flow` run asks the user for several of its own `b-run` and `b-state` commands, and a run without a user
   stops at `b-state record review --low-risk`. Claude Code asks for none of these.
-- The judge's instructions describe the helpers as the agent's own, which may let it allow `b-run stats --repos` or
-  `b-run stats --evidence --repo`. Both send other checkouts' paths or blocker text to the model provider. Narrow the
-  sentence, with a case and a live probe.
+- Auto mode now sends `b-run stats --repos` and `b-run stats --evidence --repo` to the user without a judge, and the
+  judge's instructions name the exception. The new sentence was not tried against a live judge (user decision). Claude
+  Code still runs both without a prompt, as [ADR-037](../decisions/ADR-037-run-stats-repo-registry.md) accepts (user
+  decision, 2026-12-14).
 - The end of a timed-out judge request was not observed, only that the command went to the user.
 - `b-reviewer` and `b-auditor` made no MCP call in the live check.
 - The `tablepro` MCP server failed to connect (cause not checked), and whether the background service's `PATH` has
