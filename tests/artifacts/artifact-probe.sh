@@ -1536,7 +1536,7 @@ sp_rule '*' ask
 sp_rule 'edit *' ask
 sp_rule shell maybe
 sp_edit "no edit deny" '/"action": "edit"/d'
-sp_edit "no permissions list" '/^permissions:$/,/^---$/{/^---$/!d}'
+sp_edit "no permissions list" '/^permissions:$/,/^---$/{/^---$/!d;}'
 rm "$sp_project"
 sp_passes "the rendered OpenCode profile once the override is gone" b-planner
 

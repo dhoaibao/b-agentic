@@ -585,7 +585,8 @@ test("a command is read and judged in the folder it runs in", async () => {
   sent.length = 0;
   await run({ command: "npm test", workdir: "/etc" });
   const judged = JSON.parse(sent.at(-1)[1].prompt.match(/^Action: (.*)$/m)[1]);
-  assert.equal(judged.working_folder, "/etc");
+  // The judge is told the resolved folder; on macOS /etc links to /private/etc.
+  assert.equal(judged.working_folder, realpathSync("/etc"));
   assert.equal(judged.project_folder, clean);
   assert.equal(await ask("ls").then((event) => event.effect), "allow");
 });

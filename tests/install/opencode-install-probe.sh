@@ -106,7 +106,7 @@ for file in AGENTS.md opencode.json b-agentic/install.json b-agentic/auto-mode.j
   [ -f "$dir/$file" ] || fail "the install is missing $file"
 done
 [ ! -e "$dir/skills/b-datagrip" ] || fail "an unselected optional component was installed"
-[ "$(stat -c %a "$dir/b-agentic/bin/b-run")" = 700 ] || fail "the wrappers must be executable by the owner only"
+[ "$(python3 -I -B -c 'import os, sys; print(format(os.stat(sys.argv[1]).st_mode & 0o777, "o"))' "$dir/b-agentic/bin/b-run")" = 700 ] || fail "the wrappers must be executable by the owner only"
 (cd "$home" && HOME="$home" "$dir/b-agentic/bin/b-run" schema spec >/dev/null) || fail "the installed b-run does not run"
 node --input-type=module -e '
   const { DEFAULT_JUDGES } = await import(process.argv[1]);
