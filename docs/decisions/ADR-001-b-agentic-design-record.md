@@ -48,21 +48,34 @@ history; they were removed.
 
 OpenCode was replaced by Codex in [ADR-004](ADR-004-codex-runtime.md), restored in [ADR-005](ADR-005-opencode-restored.md), and removed again in [ADR-008](ADR-008-claude-code-only.md), which also retired the TablePro component; [ADR-041](ADR-041-tablepro-optional-component.md) restored TablePro.
 
+[ADR-059](ADR-059-opencode-replaces-pi.md) brought OpenCode back as a runtime
+rendered at install time, and [ADR-060](ADR-060-three-supported-runtimes.md)
+keeps Claude Code, Pi, and OpenCode all supported, with Pi main-flow parity not
+currently claimed. [ADR-061](ADR-061-opencode-anthropic-subagent-models.md) sets
+Anthropic model defaults for the managed OpenCode subagents. These replace the
+two-runtime statements above; the passages below describe the default Claude
+Code runtime unless they name another.
+
 ## Context
 
 b-agentic's default runtime is Claude Code
-([ADR-020](ADR-020-claude-code-only-again.md)), and Pi is an equal main-flow
-runtime rendered at install time
+([ADR-020](ADR-020-claude-code-only-again.md)). Pi
 ([ADR-030](ADR-030-pi-runtime-rendered-at-install.md),
-[ADR-031](ADR-031-pi-worker-steps.md),
-[ADR-032](ADR-032-equal-runtimes-three-tier-support.md)). It ships an always-loaded kernel,
-canonical skills, named read-only specialists, managed MCP configuration,
-hooks and small CLIs, and a merge-safe installer. On both runtimes the read-only
-`b-reviewer` subagent is the independent changed-code reviewer
-([ADR-043](ADR-043-remove-codex-review-gate.md)).
+[ADR-031](ADR-031-pi-worker-steps.md)) and OpenCode
+([ADR-059](ADR-059-opencode-replaces-pi.md)) are also supported
+([ADR-060](ADR-060-three-supported-runtimes.md)), each rendered at install time.
+The three-tier parity model of
+[ADR-032](ADR-032-equal-runtimes-three-tier-support.md) applies to all three,
+but Pi main-flow parity is not currently claimed. b-agentic ships an
+always-loaded kernel, canonical skills, named read-only specialists, managed MCP
+configuration, hooks and small CLIs, and a merge-safe installer. On every
+runtime the read-only `b-reviewer` subagent is the independent changed-code
+reviewer ([ADR-043](ADR-043-remove-codex-review-gate.md)).
 The earlier Pi and OpenCode trees were removed from this repository (the last Pi
 tree is commit `ba7bc2db`, the last OpenCode tree commit `f80281b7`) and nothing here
-restores those committed trees; Pi returns as an install-time render from `references/runtimes.yaml`.
+restores those committed trees; Pi and OpenCode return as install-time renders
+from `references/runtimes.yaml`, with their hand-written parts in `pi/` and
+`opencode/`.
 
 Evidence: [`references/kernel.template.md`](../../references/kernel.template.md),
 [`skills/registry.yaml`](../../skills/registry.yaml), and
@@ -482,12 +495,14 @@ and [`claude/bin/b-candidate-snapshot.mjs`](../../claude/bin/b-candidate-snapsho
 Accepted residual risks are recorded with each decision above. The intentional
 non-goals follow.
 
-Claude Code and Pi are equal main-flow runtimes rendered from one canonical
-source tree with Claude Code as the default install
-([ADR-030](ADR-030-pi-runtime-rendered-at-install.md),
-[ADR-032](ADR-032-equal-runtimes-three-tier-support.md)). b-agentic does not
-commit a second runtime tree or maintain a custom permission engine,
-argument-aware MCP gate, or persistent subagent store. On Claude Code, it does
+Claude Code, Pi, and OpenCode are supported runtimes rendered from one
+canonical source tree with Claude Code as the default install
+([ADR-060](ADR-060-three-supported-runtimes.md)); Pi main-flow parity is not
+currently claimed. b-agentic does not commit a rendered runtime tree or maintain
+a persistent subagent store. It maintains no custom permission engine or
+argument-aware MCP gate on Claude Code or Pi; OpenCode has no built-in auto
+mode, so b-agentic's own plugin decides its asks there
+([ADR-059](ADR-059-opencode-replaces-pi.md)). On Claude Code, it does
 not ship themes,
 TUI widgets beyond the read-only `b-statusline` status line (refined 2026-11-07),
 notifications, a self-updating command, or third-party extension

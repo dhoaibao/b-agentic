@@ -75,7 +75,9 @@ missing-classifier warning and the version floor. The other items follow from AD
   without the plugin the user is asked for each one. Plain read-only inspection inside the project is allowed without a
   judge (user decision).
 - The whole managed ask list, pushes, pull request creation and external mutations among it, is never sent to the judges.
-  It always goes to the user (user decision). The same holds for a command that matches a deny pattern inside a wrapper, and for any command naming `push` or `publish`.
+  It always goes to the user (user decision). The same holds for a command that matches a deny pattern inside a wrapper, and for any command naming `push` or `publish`. One exception: the listed bare `bash` and `sh`
+  patterns are skipped when the whole line is one `bash` or `sh` call of a shell script file, with plain arguments and
+  optionally `2>&1` and a pipe to `head` or `tail`. Every other listed pattern still applies to that line.
 - `b-run stats --repos` and `b-run stats --evidence --repo` print other checkouts' paths or run text, so they also go
   to the user without a judge, and a saved "Always allow" is raised back to an ask (user decision, 2026-12-14).
 - As in Claude Code, the helpers do not reach the user (user decision, 2026-12-14). A fixed rule, ahead of every list
@@ -146,6 +148,10 @@ The order of the remaining work and the items deferred by the runs are in the
   OpenCode reads is inferred from the 2.5.1 binary, not tested.
 - The read-only rule and the ask-list match read command text. A push, or a `b-run stats` call for other checkouts,
   built from variables or substitutions is seen only by the judges; a shell write to an OpenCode or git configuration is judged, not forced to the user.
+- A single script call (the exception under Decision) is judged from its command line: neither judge gets the
+  script's content. Jev answers first and can allow it alone; the LLM judge, which is told to answer ask for a script
+  it cannot see, is reached only when Jev defers. A script written through the natively allowed `edit` action can
+  therefore run without the user.
 - `git diff`, `show` and `log` ask when a likely-secret file is tracked now; one deleted earlier in history is not
   seen.
 - A judged shell command that sets a `git` config key such as `core.fsmonitor` makes later read-only `git` commands run
