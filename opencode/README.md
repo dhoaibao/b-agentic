@@ -67,7 +67,10 @@ package and install it.
      script call, such as `bash script.sh`, with plain arguments and optionally `2>&1` and a pipe to `head` or `tail`.
   2. Plain read-only inspection inside the project, run from a folder of the project, is allowed.
   3. Jev answers, then the LLM judge, which also sees the user's own messages. An uncertain answer, an error or a
-     timeout ends with the user.
+     timeout ends with the user. A judge's denial tells the agent not to retry the call or reach the same outcome
+     another way. Once 3 denials in a row, or 20 in all, have happened in one turn, every later judge denial in that
+     turn goes to the user instead. Before that, a judge's allow restarts the run of denials; after it, only the end of
+     the turn (idle or abort) clears the count.
 
   Any project-level OpenCode configuration pauses the judges, because it can send their requests elsewhere or widen
   the permissions. A `b-agentic auto mode:` context line says whether it is active. `b-agentic/auto-mode.json` sets the

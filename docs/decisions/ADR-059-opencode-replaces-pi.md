@@ -70,7 +70,11 @@ missing-classifier warning and the version floor. The other items follow from AD
   answer is at least 0.8 and denies when a hazard is at least 0.9; an LLM judge, by default `openai/gpt-6-luna`; then the
   user. Each judge call has its own timeout, an error goes to the next step, and the plugin never allows on an error.
   The judge defaults are written only when no configuration exists. A push or force-push hazard goes to the user
-  instead of being denied.
+  instead of being denied. Once 3 judge denials in a row, or 20 in all, have happened in one turn of the session the user
+  talks to (a subagent's included), every later judge denial in that turn goes to the user instead of being denied, so
+  an agent cannot loop on blocked actions. Before that, a judge's allow restarts the run of denials; after it, only the
+  end of the turn or an abort clears the count. The judges keep running, and a fixed-rule denial is not counted (user
+  decision, 2026-12-15).
 - As in Claude Code, every shell command is reviewed, not only a listed few: `permissions` do not allow `shell`, so
   without the plugin the user is asked for each one. Plain read-only inspection inside the project is allowed without a
   judge (user decision).
@@ -126,6 +130,8 @@ missing-classifier warning and the version floor. The other items follow from AD
 - A project `providers` setting redirects the plugin's judge calls (observed), and a project `permissions` rule can allow
   a shell command over the global ask (observed). Both are why project configuration pauses the judges.
 - A plugin that fails to load is logged but not shown. Under `--auto` its asks run, and only `policies` denies hold.
+  The same holds for an ask that escalation sends to the user: once escalation is armed, every call a judge would deny
+  for the rest of that turn runs.
 - A saved "Always allow" outranks a configured ask, and the hook still runs. The plugin asks again for a command on
   the managed list (observed for `git add`); from its code, a command it would otherwise judge then runs without a judge.
 - The plugin uses experimental APIs (`ctx.experimental.generate`), which an upgrade may change.

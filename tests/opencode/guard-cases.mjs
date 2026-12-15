@@ -616,6 +616,54 @@ test("only a known main session runs the helpers' writing forms without the user
   assert.equal(await effect("root"), "ask");
 });
 
+// AC-3
+test("the end of a turn clears the judges' denial tally; a subagent still working does not", async () => {
+  const denying = await build({
+    configDir: join(work, "denial-config"),
+    home: join(work, "no-home"),
+    generate: {
+      decisions: async () => ({ answers: [] }),
+      text: async () => ({ text: "deny: no" }),
+    },
+  });
+  denying.setCanAsk(true);
+  const effect = async (sessionID = "root") => {
+    const call = event("shell", { command: "npm test" }, { sessionID });
+    await denying.before(call);
+    const ask = {
+      action: "shell",
+      agent: "build",
+      effect: "ask",
+      sessionID,
+      resources: ["npm test"],
+      source: { type: "tool", id: call.id },
+    };
+    await denying.evaluate(ask);
+    return ask.effect;
+  };
+  const escalate = async () => {
+    // A subagent's denial counts toward the root session.
+    assert.deepEqual(
+      [await effect("root"), await effect("child"), await effect("root")],
+      ["deny", "deny", "deny"],
+    );
+    assert.equal(await effect("root"), "ask");
+  };
+
+  await escalate();
+  await denying.idle({ sessionID: "root", background: [{ kind: "subagent" }] });
+  await denying.idle({ sessionID: "child", background: [] });
+  assert.equal(await effect("root"), "ask");
+  await denying.idle({ sessionID: "root", background: [] });
+  assert.equal(await effect("root"), "deny");
+
+  // An aborted run clears it too.
+  await denying.idle({ sessionID: "root", background: [] });
+  await escalate();
+  denying.interrupted("root");
+  assert.equal(await effect("root"), "deny");
+});
+
 test("the plugin attaches every hook and keeps going when one is missing", async () => {
   const hooks = {};
   const registrar = (domain) => ({

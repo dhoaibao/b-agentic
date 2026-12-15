@@ -898,6 +898,129 @@ test("the judges run in order, and only an allow or a deny they give takes effec
   );
 });
 
+// AC-1, AC-6
+test("a denial tells the agent not to retry or go around, and the 4th in a row is the user's", async () => {
+  const { ask, sent } = session({ judge: () => ({ text: "deny: no" }) });
+  const events = [];
+  for (let n = 0; n < 4; n += 1) events.push(await ask("npm test"));
+  assert.deepEqual(
+    events.map((event) => event.effect),
+    ["deny", "deny", "deny", "ask"],
+  );
+  for (const event of events.slice(0, 3)) {
+    assert.match(event.message, /^b-agentic auto mode denied this: no\. /);
+    assert.match(event.message, /Do not retry this call unchanged/);
+    assert.match(event.message, /workaround/);
+    assert.match(event.message, /indirectly/);
+    assert.match(event.message, /ask the user\.$/);
+  }
+  assert.match(events[3].message, /yours to approve/);
+  assert.match(events[3].message, /The judge said: no\./);
+  // The judges still run after escalation.
+  assert.equal(sent.filter(([name]) => name === "judge").length, 4);
+});
+
+// AC-2
+test("the 20th denial in a turn arms escalation even when allows break every run", async () => {
+  let reply = "deny: no";
+  const { ask } = session({ judge: () => ({ text: reply }) });
+  for (let n = 1; n <= 20; n += 1) {
+    reply = "deny: no";
+    assert.equal((await ask("npm test")).effect, "deny", `denial ${n}`);
+    reply = "allow";
+    assert.equal((await ask("npm test")).effect, "allow", `allow ${n}`);
+  }
+  reply = "deny: no";
+  const last = await ask("npm test");
+  assert.equal(last.effect, "ask");
+  assert.match(last.message, /yours to approve/);
+});
+
+// AC-1, AC-5
+test("only a judge allow breaks a run of denials; a rule, a user verdict and a specialist's denial do not", async () => {
+  let reply = "deny: no";
+  let push = false;
+  // Jev's push hazard is the user's; otherwise Jev has no view and the judge decides.
+  const jev = () => (push ? answers(0.9, "push_or_publish", 0.95) : undefined);
+  const { ask } = session({ jev, judge: () => ({ text: reply }) });
+  const effect = async (value, options) => (await ask(value, options)).effect;
+  assert.equal(await effect("npm test"), "deny");
+  assert.equal(await effect("npm test"), "deny");
+  // A rule's allow does not reset the run, so the 3rd denial still arms escalation.
+  assert.equal(await effect("ls"), "allow");
+  // A user verdict is neither counted nor a reset.
+  reply = "ask";
+  assert.equal(await effect("npm test"), "ask");
+  // A read-only specialist's fixed denial is not a judge denial and stays a denial.
+  assert.equal(
+    await effect({}, { action: "mine_tool", agent: "b-reviewer" }),
+    "deny",
+  );
+  reply = "deny: no";
+  assert.equal(await effect("npm test"), "deny");
+  assert.equal(await effect("npm test"), "ask");
+  // Escalation is not a pause: a judge allow still allows, and a fixed denial still denies.
+  reply = "allow";
+  assert.equal(await effect("npm test"), "allow");
+  assert.equal(
+    await effect({}, { action: "mine_tool", agent: "b-reviewer" }),
+    "deny",
+  );
+  // Escalation lasts until the turn ends: a judge allow does not end it, so every later denial asks.
+  reply = "deny: no";
+  assert.equal(await effect("npm test"), "ask");
+  assert.equal(await effect("npm test"), "ask");
+
+  // A push hazard from Jev is the user's and is not counted: the 3rd judge denial is still a denial.
+  const pushed = session({ jev, judge: () => ({ text: reply }) });
+  const hazard = async () => (await pushed.ask("npm test")).effect;
+  assert.equal(await hazard(), "deny");
+  assert.equal(await hazard(), "deny");
+  push = true;
+  assert.equal(await hazard(), "ask");
+  push = false;
+  assert.equal(await hazard(), "deny");
+  assert.equal(await hazard(), "ask");
+
+  // After a judge allow the run starts over.
+  reply = "deny: no";
+  const fresh = session({ judge: () => ({ text: reply }) });
+  const again = async () => (await fresh.ask("npm test")).effect;
+  assert.equal(await again(), "deny");
+  assert.equal(await again(), "deny");
+  reply = "allow";
+  assert.equal(await again(), "allow");
+  reply = "deny: no";
+  assert.deepEqual(
+    [await again(), await again(), await again()],
+    ["deny", "deny", "deny"],
+  );
+  assert.equal(await again(), "ask");
+});
+
+// AC-4
+test("a subagent's denials count toward the session the user talks to", async () => {
+  const { ask } = session({ judge: () => ({ text: "deny: no" }) });
+  for (let n = 0; n < 3; n += 1) {
+    assert.equal(
+      (await ask("npm test", { sessionID: "child" })).effect,
+      "deny",
+    );
+  }
+  assert.equal((await ask("npm test")).effect, "ask");
+});
+
+// AC-3
+test("forgetting the root session starts a fresh turn", async () => {
+  const { auto, ask } = session({ judge: () => ({ text: "deny: no" }) });
+  for (let n = 0; n < 3; n += 1) await ask("npm test");
+  assert.equal((await ask("npm test")).effect, "ask");
+  auto.forget("root");
+  const events = [];
+  for (let n = 0; n < 4; n += 1) events.push((await ask("npm test")).effect);
+  assert.deepEqual(events, ["deny", "deny", "deny", "ask"]);
+});
+
 test("an error or a hang goes on to the next step, is aborted, and rests a minute", async () => {
   const broken = () => {
     throw new Error("500");

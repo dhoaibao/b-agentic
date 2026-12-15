@@ -20,6 +20,10 @@ export const VALUE_BYTES = 8192;
 const MESSAGE_CHARS = 4000;
 const HISTORY_CHARS = 16000;
 const RETRY_AFTER_MS = 60_000;
+// Judge denials in one turn after which a would-be deny goes to the user instead, so an agent
+// cannot loop on blocked actions: this many in a row, or this many in all.
+const DENIALS_IN_A_ROW = 3;
+const DENIALS_PER_TURN = 20;
 
 const ACTIVE =
   "b-agentic auto mode: active. Read-only commands run; other shell, webfetch and websearch asks go to judges, then to the user.";
@@ -792,6 +796,9 @@ export function createAutoMode({
 }) {
   // Input per call id, so an ask is judged on the call it belongs to.
   const calls = new Map();
+  // Judge denials per root session, so a subagent's denials count toward the session the user talks
+  // to: { streak, total, escalated }. Cleared by `forget` when that session goes idle or is aborted.
+  const denials = new Map();
   const failedAt = new Map();
   // OpenCode may keep a project configuration it has loaded after the file is gone, so once one is
   // seen the judges stay paused while the plugin lives.
@@ -890,6 +897,7 @@ export function createAutoMode({
     },
 
     forget(sessionID) {
+      denials.delete(sessionID);
       for (const [id, entry] of calls) {
         if (entry.sessionID === sessionID) calls.delete(id);
       }
@@ -1019,10 +1027,30 @@ export function createAutoMode({
         },
         root,
       );
-      if (verdict === "allow") event.effect = "allow";
-      else if (verdict !== "user") {
+      if (verdict === "allow") {
+        // Only a judge's allow breaks a run of denials; a rule's allow could be slipped in between.
+        const tally = denials.get(root);
+        if (tally) tally.streak = 0;
+        event.effect = "allow";
+      } else if (verdict !== "user") {
+        let tally = denials.get(root);
+        if (!tally) {
+          tally = { streak: 0, total: 0, escalated: false };
+          denials.set(root, tally);
+        }
+        if (tally.escalated) {
+          toUser(
+            `b-agentic auto mode: the judges have denied ${DENIALS_IN_A_ROW} calls in a row or ${DENIALS_PER_TURN} in all this turn, so this one is yours to approve. The judge said: ${verdict.deny}.`,
+          );
+          return;
+        }
+        tally.streak += 1;
+        tally.total += 1;
+        // This denial still stands; once armed, every later judge denial is the user's until `forget`.
+        tally.escalated =
+          tally.streak >= DENIALS_IN_A_ROW || tally.total >= DENIALS_PER_TURN;
         event.effect = "deny";
-        event.message = `b-agentic auto mode denied this: ${verdict.deny}. Take another route or ask the user.`;
+        event.message = `b-agentic auto mode denied this: ${verdict.deny}. Do not retry this call unchanged, and do not reach the same outcome another way, such as a workaround, a different tool, a script, a wrapper or a subagent that runs it indirectly. If it is needed, ask the user.`;
       }
     },
   };
