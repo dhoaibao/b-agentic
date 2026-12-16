@@ -108,6 +108,20 @@ COMMIT_IDENTITY_REGRESSION = {
     ),
 }
 
+# Regression: the fetch before work, and the check that pinned it, were dropped in fdae54f8, so
+# agents compared HEAD with a cached ref and could edit on an outdated branch (ADR-063).
+BRANCH_FRESHNESS_REGRESSION = {
+    "observed_failure": "An agent compared HEAD with the cached origin ref without fetching, so an outdated branch looked current.",
+    "intended_behavior": "A run or edit task fetches the current branch once first and stops for the user to pull when behind or diverged.",
+    "required_clauses": (
+        "Before the main session starts a run or edit task on a branch",
+        "runs `rtk git fetch origin <branch>` once",
+        "if behind or diverged, report counts, stop, and tell the user to pull; never pull yourself",
+        "No `origin` or remote branch, or a detached HEAD: say so and continue",
+        "any other fetch failure: report and ask",
+    ),
+}
+
 # Regression: unscoped Git diffs could expose protected content without a
 # literal path token, and RTK guidance must not weaken that protection.
 SHELL_POLICY_REGRESSION = {
@@ -1074,6 +1088,14 @@ def validate_grounded_claims_regression(errors: list[str]) -> None:
     )
 
 
+def validate_branch_freshness_regression(errors: list[str]) -> None:
+    validate_clause_regression(
+        "branch freshness regression",
+        BRANCH_FRESHNESS_REGRESSION,
+        errors,
+    )
+
+
 def validate_commit_identity_regression(errors: list[str]) -> None:
     validate_clause_regression(
         "commit identity regression",
@@ -1659,6 +1681,7 @@ def main() -> int:
     validate_output_shape_regression(errors)
     validate_grounded_claims_regression(errors)
     validate_commit_identity_regression(errors)
+    validate_branch_freshness_regression(errors)
     validate_peer_messaging_regression(errors)
     validate_requires_markers(errors)
     validate_local_repository_qa_regression(errors)

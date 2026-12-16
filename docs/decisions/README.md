@@ -78,7 +78,9 @@ ADR-034 in part, and
 [ADR-061](ADR-061-opencode-anthropic-subagent-models.md) for explicit Anthropic defaults for the managed OpenCode
 subagents, superseding ADR-059 in part, and
 [ADR-062](ADR-062-pi-subagents-off-antigravity.md) for moving the managed Pi subagents off the Antigravity provider,
-refining ADR-030.
+refining ADR-030, and
+[ADR-063](ADR-063-fetch-origin-before-work.md) for fetching the current branch before a run or an edit task, refining
+ADR-001.
 
 ## Naming
 
