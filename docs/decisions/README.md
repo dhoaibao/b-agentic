@@ -76,7 +76,9 @@ auto-mode plugin, and
 [ADR-060](ADR-060-three-supported-runtimes.md) for supporting Claude Code, Pi, and OpenCode, superseding ADR-059 and
 ADR-034 in part, and
 [ADR-061](ADR-061-opencode-anthropic-subagent-models.md) for explicit Anthropic defaults for the managed OpenCode
-subagents, superseding ADR-059 in part.
+subagents, superseding ADR-059 in part, and
+[ADR-062](ADR-062-pi-subagents-off-antigravity.md) for moving the managed Pi subagents off the Antigravity provider,
+refining ADR-030.
 
 ## Naming
 

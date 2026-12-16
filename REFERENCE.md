@@ -406,26 +406,19 @@ Pi models are the `provider/model` values of the `pi` entry in
 `references/runtimes.yaml`. `b-planner`, `b-debugger`, `b-auditor`, and
 `b-reviewer` run at thinking `high`; `b-researcher` and `b-worker` run at
 `medium`, lowered from `high` on 2026-12-14
-([ADR-061](docs/decisions/ADR-061-opencode-anthropic-subagent-models.md)). On
-2026-12-09 the user chose the models for cost per task, ruling out GPT-6.2 Astra
-and Fable 5.2 on price:
-`antigravity/gemini-4-neon` for `b-planner`, `b-debugger`, `b-auditor`, and
-`b-reviewer`; `antigravity/gemini-4-hydrogen` for `b-researcher`; and
-`openai/gpt-6.2-sol` for `b-worker`. The basis is independent leaderboards read
-that day. On the Artificial Analysis Intelligence and Coding Agent indexes, Neon
-scored highest of the six models compared, at about half the per-task cost of
-Opus 5.5. On AA-Omniscience, Neon and Hydrogen had the lowest hallucination
-rates. GPT-6.2 Sol had the lowest per-task cost on Terminal-Bench 4.1. OpenAI
+([ADR-061](docs/decisions/ADR-061-opencode-anthropic-subagent-models.md)). All six
+use `openai/gpt-6.2-sol`, chosen by the user on 2026-12-16; the five read-only
+agents left the `antigravity` provider because its `agy acp` transport runs
+tools outside Pi and does not forward the agent's system prompt
+([ADR-062](docs/decisions/ADR-062-pi-subagents-off-antigravity.md)). OpenAI
 discloses that Sol hides blockers when no developer prompt asks for them; the
-`b-worker` rule to answer `NEEDS INPUT` is meant to mitigate this, which is not
-measured. These are inferences from benchmarks, not replays on this repository.
-The `antigravity` provider comes from a Pi provider package the user installs;
-b-agentic pins no npm packages, so a Pi install without that provider sets the
-five read-only agents' `model` under `subagents.agentOverrides` (or
-`agentOverridesByProvider`) in the user's Pi settings, which
-`b-run specialist-profile` accepts while the override sets only model keys;
-`b-worker` keeps its rendered profile, since `b-run worker-profile` refuses any
-override of it.
+`b-worker` rule to answer `NEEDS INPUT` is meant to mitigate this, and no
+mitigation is measured for the read-only agents. A Pi install without the
+`openai` provider sets the five read-only agents' `model` under
+`subagents.agentOverrides` (or `agentOverridesByProvider`) in the user's Pi
+settings, which `b-run specialist-profile` accepts while the override sets only
+model keys; `b-worker` keeps its rendered profile, since `b-run worker-profile`
+refuses any override of it.
 
 ## Review gate
 

@@ -29,11 +29,11 @@
       "hook_dir": "$HOME/.pi/agent/b-agentic/hooks",
       "agent_models": [],
       "agents": {
-        "b-planner": {"model": "antigravity/gemini-4-neon", "thinking": "high"},
-        "b-researcher": {"model": "antigravity/gemini-4-hydrogen", "thinking": "medium"},
-        "b-debugger": {"model": "antigravity/gemini-4-neon", "thinking": "high"},
-        "b-auditor": {"model": "antigravity/gemini-4-neon", "thinking": "high"},
-        "b-reviewer": {"model": "antigravity/gemini-4-neon", "thinking": "high"}
+        "b-planner": {"model": "openai/gpt-6.2-sol", "thinking": "high"},
+        "b-researcher": {"model": "openai/gpt-6.2-sol", "thinking": "medium"},
+        "b-debugger": {"model": "openai/gpt-6.2-sol", "thinking": "high"},
+        "b-auditor": {"model": "openai/gpt-6.2-sol", "thinking": "high"},
+        "b-reviewer": {"model": "openai/gpt-6.2-sol", "thinking": "high"}
       },
       "workers": {
         "b-worker": {"model": "openai/gpt-6.2-sol", "thinking": "medium"}
