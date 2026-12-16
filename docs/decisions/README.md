@@ -80,7 +80,9 @@ subagents, superseding ADR-059 in part, and
 [ADR-062](ADR-062-pi-subagents-off-antigravity.md) for moving the managed Pi subagents off the Antigravity provider,
 refining ADR-030, and
 [ADR-063](ADR-063-fetch-origin-before-work.md) for fetching the current branch before a run or an edit task, refining
-ADR-001.
+ADR-001, and
+[ADR-064](ADR-064-notion-page-writes-without-prompt.md) for running Notion page create and update without a prompt,
+refining ADR-001.
 
 ## Naming
 

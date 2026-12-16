@@ -628,7 +628,7 @@ def opencode_errors(policy: dict) -> list[str]:
     for label, candidate in mutations:
         if not opencode_permission_errors(candidate, agent_rules, policy):
             errors.append(f"opencode permission regression: {label} was not detected")
-    for action in ("shell", "*", "codegraph_*", "notion_notion-create-pages"):
+    for action in ("shell", "*", "codegraph_*", "notion_notion-delete-pages"):
         loosened = {**agent_rules, "probe": [{"action": action, "resource": "*", "effect": "allow"}]}
         if not any("opencode probe " in error for error in opencode_permission_errors(config, loosened, policy)):
             errors.append(f"opencode permission regression: an agent allowing {action} was not detected")
@@ -710,11 +710,11 @@ def main() -> int:
         "mcp__playwright_ext__browser_resume",
         "mcp__playwright_ext__browser_start_recording",
         "mcp__playwright_ext__browser_stop_recording",
-        "mcp__notion__notion-create-pages",
-        "mcp__notion__notion-update-page",
         "mcp__notion__notion-create-file-upload",
         "mcp__notion__notion-spawn-session",
         "mcp__notion__notion-delete-pages",
+        "mcp__notion__notion-move-pages",
+        "mcp__notion__notion-duplicate-page",
         "mcp__notion__notion-calendar-create-events",
         "mcp__drawio__open_drawio_xml",
         "mcp__drawio__open_drawio_csv",
@@ -727,6 +727,13 @@ def main() -> int:
     ):
         if name not in ask:
             errors.append(f"{name} must ask before mutation")
+    page_writes = {"notion-create-pages", "notion-update-page"}
+    notion = servers.get("notion", {}).get("tools", {})
+    if {tool for tool, classification in notion.items() if classification == "trusted-mutation"} != page_writes:
+        errors.append("exactly the Notion page create and update tools must be classed trusted-mutation")
+    for tool in sorted(page_writes):
+        if f"mcp__notion__{tool}" not in allow:
+            errors.append(f"page write must be allowed: mcp__notion__{tool}")
     for tool in ("start_video", "stop_video", "video_chapter", "video_show_actions", "video_hide_actions"):
         if f"mcp__playwright_ext__browser_{tool}" not in allow:
             errors.append(f"video tool must be allowed: mcp__playwright_ext__browser_{tool}")

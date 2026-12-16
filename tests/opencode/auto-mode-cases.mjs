@@ -383,7 +383,7 @@ test("a listed bare shell is skipped only for a line that is one script call", (
 
 const rules = {
   user_only_shell: askPatterns,
-  user_only_tools: ["notion_notion-create-pages"],
+  user_only_tools: ["notion_notion-delete-pages"],
   specialists: ["b-reviewer"],
 };
 const rulesFile = join(work, "rules.json");
@@ -612,7 +612,7 @@ test("inspection needs no judge, and an ask-list command never reaches one", asy
     assert.equal(push.effect, "ask", effect);
     const tool = await ask(
       {},
-      { action: "notion_notion-create-pages", effect },
+      { action: "notion_notion-delete-pages", effect },
     );
     assert.equal(tool.effect, "ask", effect);
   }

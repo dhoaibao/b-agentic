@@ -624,8 +624,12 @@ server reports a missing ffmpeg, run `bunx @playwright/mcp@latest install-browse
 
 Notion is the official hosted server and reaches the user's whole private
 workspace, so workspace reads are `conditional-read` (allowed in the main session,
-never granted to the specialists), calendar and contact reads are `private-read`
-and ask, and every write asks. Excalidraw's
+never granted to the specialists), and calendar and contact reads are `private-read`
+and ask. Page create and update are `trusted-mutation`: they run without a prompt in
+the main session, are never granted to the specialists or `b-worker`, and `update-page`
+can replace or delete a page's content
+([ADR-064](docs/decisions/ADR-064-notion-page-writes-without-prompt.md)). Every other
+Notion write asks, including page delete and move. Excalidraw's
 `create_view` and draw.io's `open_drawio_*` ask on every call and send diagram
 text to a hosted endpoint or open the draw.io web editor. Excalidraw's app-only
 `export_to_excalidraw` (uploads to excalidraw.com), `save_checkpoint`, and
