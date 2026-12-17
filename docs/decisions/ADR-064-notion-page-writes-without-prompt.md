@@ -24,6 +24,9 @@ The user chose to allow page writes outright:
 - `notion-update-page` can replace or delete the content of any page the connection reaches, with no prompt.
 - Text read from the web or from Notion can steer a session into writing to Notion (prompt injection), anywhere in the
   workspace, including pages shared with other people. The prompt that used to stop this is gone.
+- "Main session only" is enforced by tool grants for the managed agents, but only by the kernel prompt for a runtime's
+  built-in subagents (such as Claude Code `general-purpose`), which may inherit the global allow. This is read from the
+  configuration and was not tested live.
 - Rejected: a `PermissionRequest` hook that allows only pages under one parent. It needs hook code and a page ID list
   for one runtime, which the user judged too complex.
 - An existing install changes only after `./install.sh` is run again.
