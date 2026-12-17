@@ -406,8 +406,9 @@ Pi models are the `provider/model` values of the `pi` entry in
 `references/runtimes.yaml`. `b-planner`, `b-debugger`, `b-auditor`, and
 `b-reviewer` run at thinking `high`; `b-researcher` and `b-worker` run at
 `medium`, lowered from `high` on 2026-12-14
-([ADR-061](docs/decisions/ADR-061-opencode-anthropic-subagent-models.md)). All six
-use `openai/gpt-6.2-sol`, chosen by the user on 2026-12-16; the five read-only
+([ADR-061](docs/decisions/ADR-061-opencode-anthropic-subagent-models.md)). Five
+use `openai/gpt-6.2-sol`, chosen by the user on 2026-12-16, and `b-auditor` uses
+`openai/gpt-6.3-astra`, chosen on 2026-12-17; the five read-only
 agents left the `antigravity` provider because its `agy acp` transport runs
 tools outside Pi and does not forward the agent's system prompt
 ([ADR-062](docs/decisions/ADR-062-pi-subagents-off-antigravity.md)). OpenAI

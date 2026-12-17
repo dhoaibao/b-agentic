@@ -24,11 +24,14 @@ This comes from source reading; the failure was not reproduced with a live subag
 Set all five read-only Pi subagents to `openai/gpt-6.2-sol`, the model `b-worker` already uses, and keep their thinking
 levels. The user chose one model for all six.
 
+On 2026-12-17 the user moved `b-auditor` alone to `openai/gpt-6.3-astra`, at the same `high` thinking level.
+
 ## Consequences
 
 - Managed Pi subagents no longer need the `antigravity` provider. They need the `openai` provider, or a model override
   for the read-only agents as described in the [operational reference](../../REFERENCE.md).
-- The independent reviewer and the worker now share a model, so they can share its blind spots.
+- The independent reviewer and the worker now share a model, so they can share its blind spots. `b-auditor` no longer
+  shares it, so an audit's blind spots differ from the ones the review gate and the worker share.
 - An existing install changes only after `./install.sh --runtime=pi` is run again.
 - A user who selects an `antigravity/*` model for the Pi session itself, or in an agent override, is still exposed to
   the behavior above. b-agentic does not block that choice.
