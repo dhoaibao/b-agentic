@@ -9,9 +9,11 @@ import {
   CONSENT_DRIFT,
   FINGERPRINT,
   invalid,
+  isRedExit,
   MAX_CMD,
   MAX_ROUNDS,
   QA_VERDICTS,
+  redRecord,
   refuse,
   REVIEW_VERDICTS,
   SHA,
@@ -362,13 +364,84 @@ export async function cmdRecord(
     if (!row || row.result !== status) {
       throw refuse(`qa.md records ${row?.result ?? "no row"} for ${id}`);
     }
-    state.ac[id] = { status, fingerprint: await currentFingerprint(state) };
+    const fingerprint = await currentFingerprint(state);
+    const criterion = art.artifacts.spec.criteria.find((c) => c.id === id);
+    if (status === "pass" && criterion?.red === "required") {
+      // A run on the candidate itself says nothing about the tree without the change.
+      const red = redRecord(state, criterion);
+      if (!red || red.fingerprint === fingerprint) {
+        throw refuse(
+          `${id} has no failing run of its command recorded before the change (b-state record red): rewrite its row as gap, or as waived when the user waives it`,
+        );
+      }
+    }
+    state.ac[id] = { status, fingerprint };
     saveState(dir, state, "record ac", {
       ac: id,
       status,
       fingerprint: state.ac[id].fingerprint,
     });
     return { ac: id, status };
+  }
+  if (kind === "red") {
+    const id = args._[2];
+    if (!AC_ID.test(id ?? "") || !state.ac[id]) throw invalid("unknown AC id");
+    if (state.phase !== "implement")
+      throw refuse(
+        "a failing run is recorded in phase implement, before the change",
+      );
+    const criterion = art.artifacts.spec.criteria.find((c) => c.id === id);
+    if (criterion?.red !== "required")
+      throw refuse(`${id} does not ask for a failing run (red: required)`);
+    const cmd = text(args.cmd, "--cmd", MAX_CMD);
+    if (cmd !== criterion.command)
+      throw refuse(
+        `that is not the approved command of ${id}: ${criterion.command}`,
+      );
+    const exit = Number(args.exit);
+    if (!Number.isInteger(exit) || exit < 0 || exit > 255)
+      throw invalid("--exit must be 0-255");
+    if (exit === 0)
+      throw refuse(
+        `the command passed (exit 0), so it does not show that ${id} needs the change: make its test assert the new behavior`,
+      );
+    if (!isRedExit(exit))
+      throw refuse(
+        `exit ${exit} is a timeout, a command that could not run, or a signal, not a failing test`,
+      );
+    if (missingSteps(state, art.artifacts.plan).length === 0)
+      throw refuse(
+        "every plan step is recorded, so the change is already applied",
+      );
+    const base = state.step_base;
+    if (!base)
+      throw refuse(
+        "this run has no step base, so a failing run cannot be placed before the change",
+      );
+    const fingerprint = await currentFingerprint(state);
+    if (fingerprint !== base.fingerprint)
+      throw refuse(
+        "the tree changed since the last recorded step: record the step that adds the test, then its failing run, before editing anything else",
+      );
+    const applied = state.history.findLast(
+      (entry) =>
+        entry.op === "record step" &&
+        entry.detail.fingerprint === fingerprint &&
+        state.steps[entry.detail.step],
+    );
+    const step = applied?.detail.step ?? "";
+    state.red[id] = { cmd, exit, fingerprint, step };
+    // This write is not the next step's doing: a base that was current stays current.
+    if (base.rev === state.rev)
+      state.step_base = { ...base, rev: state.rev + 1 };
+    saveState(dir, state, "record red", {
+      ac: id,
+      cmd,
+      exit,
+      fingerprint,
+      step,
+    });
+    return { ac: id, red: { exit, step } };
   }
   if (kind === "commit") {
     const sha = args._[2];
@@ -534,5 +607,5 @@ export async function cmdRecord(
     });
     return { step: id, owed: missingSteps(state, art.artifacts.plan) };
   }
-  throw invalid("record needs check|review|qa|ac|commit|step");
+  throw invalid("record needs check|review|qa|ac|red|commit|step");
 }

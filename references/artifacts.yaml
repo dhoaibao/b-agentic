@@ -29,6 +29,14 @@
       "automated",
       "ci"
     ],
+    "red_evidence": [
+      "required",
+      "unchanged",
+      "docs",
+      "prompt",
+      "config",
+      "refactor"
+    ],
     "ac_result": [
       "pass",
       "fail",
@@ -293,6 +301,7 @@
       "rules": [
         "AC ids run AC-1..AC-n in order",
         "automated and ci criteria carry a command and no source; every other evidence type carries a source and no command",
+        "only an automated criterion carries red, and write and lint require it there: required when the criterion changes observable behavior (b-state refuses its pass without a failing run recorded before the change), else the exemption that applies: unchanged (behavior that must stay as it is), docs, prompt (prompt wording), config, or refactor (behavior-preserving); recorded data is not checked against the requirement",
         "scope_paths are relative globs: no absolute path, no .., no likely-secret path",
         "consent records the user's commit and branch answers; approve refuses flags that differ from it, and it never covers push or PR (a codex consent in an older spec is legacy and read-only; new data omits it)",
         "size is full when absent; a quick run has at most 3 plan steps, 3 criteria with automated or inspection evidence, 5 literal scope paths, an empty answers list (the field is still required), and consent commit no, current",
@@ -396,6 +405,11 @@
               },
               "source": {
                 "type": "line",
+                "optional": true
+              },
+              "red": {
+                "type": "enum",
+                "enum": "red_evidence",
                 "optional": true
               }
             }
@@ -515,7 +529,8 @@
             "when": "export runs with --json",
             "then": "stdout is valid JSON",
             "evidence": "automated",
-            "command": "pytest tests/test_export.py"
+            "command": "pytest tests/test_export.py",
+            "red": "required"
           },
           {
             "id": "AC-2",
@@ -650,17 +665,17 @@
         "steps": [
           {
             "id": "S-1",
-            "action": "Add the --json flag",
+            "action": "Add a failing test for --json",
             "paths": [
-              "src/export.py"
+              "tests/test_export.py"
             ],
-            "done_when": "export --json prints valid JSON"
+            "done_when": "red for AC-1: pytest tests/test_export.py fails"
           },
           {
             "id": "S-2",
-            "action": "Cover it with a test",
+            "action": "Add the --json flag",
             "paths": [
-              "tests/test_export.py"
+              "src/export.py"
             ],
             "done_when": "the test passes",
             "depends_on": [

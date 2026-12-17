@@ -53,7 +53,7 @@ spec_json() { # N [SCOPE]: N automated criteria that run "make test"
   jq -n --argjson n "$1" --arg scope "${2:-**}" --arg commit "${CONSENT_COMMIT:-yes}" \
     --arg target "${CONSENT_TARGET:-current}" '{request: "probe request", answers: [],
     behavior: {current: [], new: ["x"], examples: [{input: "a", output: "b"}, {input: "c", output: "d"}], non_goals: []},
-    criteria: [range(1; $n + 1) | {id: "AC-\(.)", when: "a", then: "b", evidence: "automated", command: "make test"}],
+    criteria: [range(1; $n + 1) | {id: "AC-\(.)", when: "a", then: "b", evidence: "automated", command: "make test", red: "config"}],
     scope_paths: [$scope], out_of_scope: [],
     consent: {commit: $commit, branch_target: $target}}'
 }

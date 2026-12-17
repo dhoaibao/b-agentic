@@ -355,3 +355,137 @@ late_commit=$(step_js 'const capture = async (root, st) => { const captured = aw
   return JSON.stringify([result.ok, result.recorded, result.phase, result.blocked.reason]);')
 [ "$late_commit" = '[false,false,"blocked","HEAD moved during the step"]' ] || fail "a commit made after capture must block the run too: $late_commit"
 step_repo=
+
+# --- red evidence: a criterion marked red passes only after its command failed before the change ---
+red_run() { # REPO: a run whose AC-1 must fail first and whose AC-2 is exempt, in implement with two steps owed
+  make_repo "$1"
+  ok "$1" s1 init redrun
+  CONSENT_COMMIT=no spec_json 2 | jq '.criteria[0].red = "required"' | br "$1" s1 write spec >/dev/null || fail "write red spec ($1)"
+  plan_json | jq '.steps += [{id: "S-2", action: "change", paths: ["a.txt"], done_when: "done"}]' \
+    | br "$1" s1 write plan >/dev/null || fail "write red plan ($1)"
+  ok "$1" s1 approve --commit no --branch-target current
+}
+red_qa() { # REPO VERDICT AC1-RESULT [WAIVED-BY]
+  jq -n --arg verdict "$2" --arg result "$3" --arg by "${4:-}" '{rows: [
+    ({ac: "AC-1", evidence: "automated", command: "make test", result: $result} + (if $by == "" then {} else {waived_by: $by} end)),
+    {ac: "AC-2", evidence: "automated", command: "make test", result: "pass"}],
+    regression_scope: "all", not_covered: [], verdict: $verdict}' | br "$1" s1 write qa >/dev/null || fail "write red qa ($1)"
+}
+red_to_qa() { # REPO: from implement with every step recorded to phase qa
+  ok "$1" s1 advance verify
+  ok "$1" s1 record check --cmd "make test" --exit 0
+  ok "$1" s1 record review --low-risk "probe"
+  ok "$1" s1 advance qa
+}
+red_refused() { # REPO WHY ARGS...: refused for WHY, and nothing is written
+  local r=$1 why=$2 was
+  shift 2
+  was=$(snap "$r")
+  refused "$r" s1 "$@"
+  grep -Fq -- "$why" "$work/err" || fail "the refusal of '$*' must say '$why': $(cat "$work/err")"
+  [ "$was" = "$(snap "$r")" ] || fail "a refused '$*' must write nothing"
+}
+repoR="$work/repoR"
+red_run "$repoR"
+red_refused "$repoR" 'phase implement' record red AC-1 --cmd "make test" --exit 1
+ok "$repoR" s1 advance implement
+ok "$repoR" s1 check
+grep -Fq "b-state record red AC-1 --cmd 'make test'" <<<"$(jq -r '.next[]' <<<"$out")" || fail "implement must owe the failing run of AC-1: $out"
+grep -Fq 'record red AC-2' <<<"$out" && fail "an exempt criterion owes no failing run: $out"
+# Read top to bottom, `next` must not send a session to the change before the failing run.
+[ "$(jq -r '[.next[] | select(test("record red AC-1|record step S-1"))][0] | test("record red")' <<<"$out")" = true ] \
+  || fail "the failing run must be named before the steps: $out"
+printf 'test\n' >"$repoR/t.txt"
+red_refused "$repoR" 'changed since the last recorded step' record red AC-1 --cmd "make test" --exit 1
+ok "$repoR" s1 record step S-1
+red_refused "$repoR" 'passed (exit 0)' record red AC-1 --cmd "make test" --exit 0
+for red_exit in 124 126 127 137; do
+  red_refused "$repoR" "exit $red_exit" record red AC-1 --cmd "make test" --exit "$red_exit"
+done
+red_refused "$repoR" 'not the approved command of AC-1' record red AC-1 --cmd "make other" --exit 1
+red_refused "$repoR" 'AC-2 does not ask for a failing run' record red AC-2 --cmd "make test" --exit 1
+invalid "$repoR" s1 record red AC-9 --cmd "make test" --exit 1
+ok "$repoR" s1 record red AC-1 --cmd "make test" --exit 1
+[ "$(jq -c '[.red["AC-1"] | .cmd, .exit, .step, (.fingerprint | length)]' "$(sfile "$repoR")")" = '["make test",1,"S-1",64]' ] \
+  || fail "a failing run must be kept with its command, exit, tree, and last step"
+[ "$(jq -c '.history[-1] | [.op, .detail.ac, .detail.exit, .detail.step]' "$(sfile "$repoR")")" = '["record red","AC-1",1,"S-1"]' ] \
+  || fail "a failing run must add one history entry"
+[ "$(jq -c '.step_base.rev == .rev' "$(sfile "$repoR")")" = true ] || fail "recording a failing run must keep the step base current"
+ok "$repoR" s1 check
+grep -Fq 'record red' <<<"$out" && fail "a recorded failing run is no longer owed: $out"
+printf 'change\n' >"$repoR/a.txt"
+ok "$repoR" s1 record step S-2
+red_refused "$repoR" 'every plan step is recorded' record red AC-1 --cmd "make test" --exit 1
+red_to_qa "$repoR"
+red_qa "$repoR" "QA PASS" pass
+ok "$repoR" s1 record qa --verdict "QA PASS"
+ok "$repoR" s1 record ac AC-1 pass
+ok "$repoR" s1 record ac AC-2 pass
+# The failing run is a fact about the past: later edits, a fix round, and a new approval keep it.
+red_kept=$(jq -c .red "$(sfile "$repoR")")
+printf 'change again\n' >"$repoR/a.txt"
+ok "$repoR" s1 check
+[ "$(phase "$repoR")" = verify ] || fail "the edit must have voided the candidate"
+[ "$red_kept" = "$(jq -c .red "$(sfile "$repoR")")" ] || fail "a voiding check must keep the failing run"
+ok "$repoR" s1 advance blocked --reason "probe" --needs "nothing"
+ok "$repoR" s1 unblock fix --reason "probe"
+[ "$red_kept" = "$(jq -c .red "$(sfile "$repoR")")" ] || fail "a fix round must keep the failing run"
+ok "$repoR" s1 advance blocked --reason "probe" --needs "nothing"
+ok "$repoR" s1 unblock clarify --reason "same criteria"
+ok "$repoR" s1 approve --commit no --branch-target current
+[ "$red_kept" = "$(jq -c .red "$(sfile "$repoR")")" ] || fail "a new approval must keep the failing run"
+# Without the failing run a pass is refused; a gap records, and so does a waiver by the user.
+repoQ="$work/repoQ"
+red_run "$repoQ"
+ok "$repoQ" s1 advance implement
+ok "$repoQ" s1 record step S-1
+printf 'change\n' >"$repoQ/a.txt"
+ok "$repoQ" s1 record step S-2
+ok "$repoQ" s1 check
+grep -Fq 'AC-1 has no failing run recorded and every plan step is recorded' <<<"$out" || fail "implement must say that AC-1 will be a gap: $out"
+red_to_qa "$repoQ"
+red_qa "$repoQ" "QA PASS" pass
+red_refused "$repoQ" 'AC-1 has no failing run of its command recorded before the change' record ac AC-1 pass
+ok "$repoQ" s1 check
+grep -Fq 'rewrite its row as gap' <<<"$out" || fail "QA must be told to rewrite the row: $out"
+grep -Fq 'b-state record ac AC-1 pass' <<<"$out" && fail "QA must not be told to record a pass that is refused: $out"
+# A failing run of another command, or one taken on the candidate itself, does not count.
+jq '.red = {"AC-1": {cmd: "make old", exit: 1, fingerprint: ("a" * 64), step: "S-1"}}' "$(sfile "$repoQ")" >"$tmp" && cp "$tmp" "$(sfile "$repoQ")"
+red_refused "$repoQ" 'AC-1 has no failing run of its command' record ac AC-1 pass
+jq '.red = {"AC-1": {cmd: "make test", exit: 1, fingerprint: .candidate.fingerprint, step: "S-1"}}' "$(sfile "$repoQ")" >"$tmp" && cp "$tmp" "$(sfile "$repoQ")"
+red_refused "$repoQ" 'AC-1 has no failing run of its command' record ac AC-1 pass
+ok "$repoQ" s1 check
+grep -Fq 'rewrite its row as gap' <<<"$out" || fail "QA must be told to rewrite the row when the failing run is of the candidate itself: $out"
+grep -Fq 'b-state record ac AC-1 pass' <<<"$out" && fail "QA must not be told to record a pass that a run on the candidate cannot back: $out"
+red_qa "$repoQ" "QA FAIL" gap
+ok "$repoQ" s1 record ac AC-1 gap
+red_qa "$repoQ" "QA PASS" waived user
+ok "$repoQ" s1 record ac AC-1 waived
+# A kept record that cannot be a failing run makes the state invalid.
+jq '.red["AC-1"].exit = 0' "$(sfile "$repoQ")" >"$tmp" && cp "$tmp" "$(sfile "$repoQ")"
+invalid "$repoQ" s1 show
+# A run whose spec and state were made before criteria carried red loads and finishes as before.
+repoL="$work/repoL"
+make_repo "$repoL"
+ok "$repoL" s1 init beforered
+old_kit="$work/old-schema"
+mkdir -p "$old_kit/bin" "$old_kit/references"
+cp "$root/claude/bin/b_run.py" "$root/claude/bin/b_run_lib.py" "$old_kit/bin/"
+jq 'del(.kinds.spec.fields.criteria.items.fields.red)' "$root/references/artifacts.yaml" >"$old_kit/references/artifacts.yaml"
+CONSENT_COMMIT=no spec_json 1 | jq 'del(.criteria[].red)' \
+  | (cd "$repoL" && python3 -I -B "$old_kit/bin/b_run.py" write spec --owner s1 >/dev/null) || fail "write a spec without red"
+plan_json | br "$repoL" s1 write plan >/dev/null || fail "write plan (repoL)"
+ok "$repoL" s1 approve --commit no --branch-target current
+jq 'del(.red)' "$(sfile "$repoL")" >"$tmp" && cp "$tmp" "$(sfile "$repoL")"
+ok "$repoL" s1 show
+[ "$(jq -c .red <<<"$out")" = '{}' ] || fail "a state without red must load: $out"
+ok "$repoL" s1 advance implement
+ok "$repoL" s1 check
+grep -Fq 'record red' <<<"$out" && fail "a spec without red owes no failing run: $out"
+printf 'l\n' >"$repoL/a.txt"
+apply_steps "$repoL"
+red_to_qa "$repoL"
+write_qa "$repoL" 1 "QA PASS" pass
+ok "$repoL" s1 record qa --verdict "QA PASS"
+ok "$repoL" s1 record ac AC-1 pass
+ok "$repoL" s1 advance "done"

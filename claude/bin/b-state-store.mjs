@@ -31,6 +31,8 @@ import {
   HISTORY_OPS,
   invalid,
   Invalid,
+  isRedExit,
+  MAX_CMD,
   MAX_DIRTY,
   MAX_HISTORY,
   MAX_STATE_BYTES,
@@ -295,6 +297,18 @@ function validate(state) {
     )
       fail(`ac ${id}`);
   }
+  if (!isObj(state.red)) fail("red");
+  for (const [id, entry] of Object.entries(state.red)) {
+    if (
+      !AC_ID.test(id) ||
+      typeof entry?.cmd !== "string" ||
+      entry.cmd.length > MAX_CMD ||
+      !isRedExit(entry.exit) ||
+      !FINGERPRINT.test(entry.fingerprint ?? "") ||
+      !(entry.step === "" || STEP_ID.test(entry.step ?? ""))
+    )
+      fail(`red ${id}`);
+  }
   const { consent } = state;
   if (typeof consent.commit !== "boolean") fail("consent.commit");
   if (!BRANCH_TARGET.test(consent.branch_target ?? ""))
@@ -500,6 +514,8 @@ export function loadState(dir) {
     // Nor a step cursor: only `implement` asks for it, so a run already past
     // that phase is not sent back.
     state.steps ??= {};
+    // Nor kept failing runs: only a criterion marked red asks for one.
+    state.red ??= {};
     // Nor a step base: its steps are recorded unchecked, as they were, until
     // the run enters implement again.
     state.step_base ??= null;
@@ -622,6 +638,7 @@ export function freshState(runId, root, baseline) {
       voids: 0,
     },
     ac: {},
+    red: {},
     qa: { round: 0, verdict: "", fingerprint: "", artifact_rev: 0 },
     commits: [],
     prior_commits: [],

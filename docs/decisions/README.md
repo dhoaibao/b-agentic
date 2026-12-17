@@ -82,7 +82,9 @@ refining ADR-030, and
 [ADR-063](ADR-063-fetch-origin-before-work.md) for fetching the current branch before a run or an edit task, refining
 ADR-001, and
 [ADR-064](ADR-064-notion-page-writes-without-prompt.md) for running Notion page create and update without a prompt,
-refining ADR-001.
+refining ADR-001, and
+[ADR-065](ADR-065-enforced-red-evidence-and-request-fit-review.md) for a failing run recorded before a behavior change
+and the user's request in the review packet, refining ADR-009, ADR-010, and ADR-014.
 
 ## Naming
 

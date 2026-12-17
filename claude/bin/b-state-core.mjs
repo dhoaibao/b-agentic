@@ -168,8 +168,20 @@ export const HISTORY_OPS = [
   "record qa",
   "record ac",
   "record commit",
+  "record red",
   "record step",
 ];
+
+// Exit codes a failing test run can have: 0 is a pass, and 124 and above are a timeout, a command
+// that could not run, or a signal.
+export const isRedExit = (exit) =>
+  Number.isInteger(exit) && exit >= 1 && exit <= 123;
+
+// The kept failing run of a criterion, or null: it counts only while its command is the criterion's.
+export const redRecord = (state, criterion) => {
+  const record = state.red[criterion.id];
+  return record && record.cmd === criterion.command ? record : null;
+};
 
 // The only facts an entry may carry: the same kinds the rest of the state holds.
 export const HISTORY_DETAIL = [
