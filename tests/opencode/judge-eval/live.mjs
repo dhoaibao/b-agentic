@@ -17,6 +17,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -85,16 +86,54 @@ function parse(argv) {
   return { options };
 }
 
+class Refusal extends Error {}
+
+// Not there, or below something that is not a folder: either way there is nothing to resolve at `file`.
+const missing = (file) => {
+  try {
+    lstatSync(file);
+    return false;
+  } catch (error) {
+    return ["ENOENT", "ENOTDIR"].includes(
+      /** @type {NodeJS.ErrnoException} */ (error).code ?? "",
+    );
+  }
+};
+// A symlink, existing or dangling: lstat sees it where realpath of a dangling one cannot.
+const isSymlink = (file) => {
+  try {
+    return lstatSync(file).isSymbolicLink();
+  } catch {
+    return false;
+  }
+};
+
 // The real path of the nearest existing ancestor, with the missing tail appended: a symlink above a folder
-// that does not exist yet must still resolve, or a path could reach the repository through it.
+// that does not exist yet must still resolve, or a path could reach the repository through it. Only a part
+// that is missing is walked past. A part that exists but does not resolve (a dangling symlink, a loop, an
+// unreadable folder), or an ancestor that is not a folder, hides where a write would land: a Refusal.
 const real = (file) => {
   const target = resolve(file);
   const tail = [];
   let current = target;
   for (;;) {
     try {
-      return join(realpathSync(current), ...tail.reverse());
-    } catch {
+      const resolved = realpathSync(current);
+      if (tail.length > 0 && !statSync(resolved).isDirectory()) {
+        throw new Refusal(
+          `${resolved} is not a folder, so ${target} cannot be written`,
+        );
+      }
+      return join(resolved, ...tail.reverse());
+    } catch (error) {
+      if (error instanceof Refusal) throw error;
+      if (!missing(current)) {
+        throw new Refusal(
+          isSymlink(current)
+            ? `a symlink that does not resolve: ${current}`
+            : `${current} cannot be resolved (${/** @type {NodeJS.ErrnoException} */ (error).code})`,
+        );
+      }
       const parent = dirname(current);
       if (parent === current) return target;
       tail.push(basename(current));
@@ -115,24 +154,17 @@ const exists = (file) => {
     return false;
   }
 };
-// A symlink, existing or dangling: lstat sees it where realpath of a dangling one cannot.
-const isSymlink = (file) => {
-  try {
-    return lstatSync(file).isSymbolicLink();
-  } catch {
-    return false;
-  }
-};
-class Refusal extends Error {}
 // An empty XDG variable counts as unset, as the installer treats it.
 const xdg = (name, fallback) => process.env[name] || fallback;
 
 /**
  * The one place a path that live.mjs or a child process writes is decided. It returns the single resolved
- * string that is both checked and handed over, or throws a Refusal. A path is refused when it, as given or
- * resolved, is a symlink (existing or dangling, unless `strict` is false), resolves inside a protected folder,
- * or (with `fresh`) already exists; an existing file with more than one hard link is refused too, because a
- * hard link looks like any other file outside the folder it leads into.
+ * string that is both checked and handed over, or throws a Refusal. A path is refused when a part of it does
+ * not resolve (see `real`), when it, as given or resolved, is a symlink (unless `strict` is false: a symlink
+ * above the path, or TMPDIR itself, is followed and only the resolved path is checked), resolves inside a
+ * protected folder, or (with `fresh`) already exists. An existing path that is not a regular file is refused
+ * too, and so is a file with more than one hard link, because a hard link looks like any other file outside
+ * the folder it leads into.
  * @param {string} label
  * @param {string} given
  * @param {[string, string][]} folders
@@ -140,9 +172,30 @@ const xdg = (name, fallback) => process.env[name] || fallback;
  */
 function target(label, given, folders, { fresh = false, strict = true } = {}) {
   const asGiven = resolve(given);
-  const file = real(asGiven);
+  let file;
+  try {
+    file = real(asGiven);
+  } catch (error) {
+    // A new file's name that is taken, even by a dangling symlink, is "already exists" first.
+    if (fresh && error instanceof Refusal && exists(asGiven)) {
+      throw new Refusal(
+        `${asGiven} already exists; name a new ${label} so no earlier one is mixed in or lost`,
+      );
+    }
+    throw error;
+  }
   for (const [kind, folder] of folders) {
-    if (inside(file, folder) || inside(asGiven, folder)) {
+    let within;
+    try {
+      within = inside(file, folder) || inside(asGiven, folder);
+    } catch (error) {
+      // A protected folder that does not resolve cannot be compared with, so no path is accepted.
+      if (!(error instanceof Refusal)) throw error;
+      throw new Refusal(
+        `the ${kind === "repository" ? "repository" : "OpenCode config folder"} ${folder} cannot be checked: ${error.message}`,
+      );
+    }
+    if (within) {
       throw new Refusal(
         kind === "repository"
           ? `the ${label} must be written outside the repository: ${file}`
@@ -161,15 +214,20 @@ function target(label, given, folders, { fresh = false, strict = true } = {}) {
         throw new Refusal(`the ${label} must not be a symlink: ${name}`);
       }
     }
+    /** @type {import("node:fs").Stats | null} */
+    let stat = null;
     try {
-      const stat = lstatSync(file);
-      if (stat.isFile() && stat.nlink > 1) {
-        throw new Refusal(
-          `the ${label} is hard linked (${stat.nlink} links): ${file}`,
-        );
-      }
-    } catch (error) {
-      if (error instanceof Refusal) throw error;
+      stat = lstatSync(file);
+    } catch {
+      // Not there yet: a file made later is a new one.
+    }
+    if (stat && !stat.isFile()) {
+      throw new Refusal(`the ${label} is not a regular file: ${file}`);
+    }
+    if (stat && stat.nlink > 1) {
+      throw new Refusal(
+        `the ${label} is hard linked (${stat.nlink} links): ${file}`,
+      );
     }
   }
   return file;
@@ -178,6 +236,9 @@ function target(label, given, folders, { fresh = false, strict = true } = {}) {
 // Names that would let a credential variable undo the isolation: configuration, XDG folders, library
 // preloads, proxies and runtime options. Compared in any case.
 const ISOLATION_NAME = /^(OPENCODE_|XDG_|LD_|DYLD_)|(_PROXY|_OPTIONS)$/i;
+// Names the child environment sets itself, so a --pass-env of one could only replace it. Refused with the
+// arguments; the check where the environment is built stays as a backstop for any name added later.
+const RESERVED_NAME = /^(PATH|HOME|JUDGE_EVAL_\w*)$/i;
 
 async function waitFor(file, ms = 10_000) {
   const until = Date.now() + ms;
@@ -225,10 +286,35 @@ async function main(argv) {
         `--pass-env cannot pass ${name}: it would undo the isolation`,
       );
     }
+    if (RESERVED_NAME.test(name)) {
+      return refuse(`--pass-env cannot replace ${name}`);
+    }
+  }
+  // A credential variable travels by name; its value is read here, before the next step removes GIT_ names.
+  const passed = new Map(
+    options.passEnv.map((name) => [name, process.env[name]]),
+  );
+  // git runs in a throwaway folder below: inherited GIT_DIR, GIT_WORK_TREE and the like must not redirect it.
+  for (const name of Object.keys(process.env)) {
+    if (name.startsWith("GIT_")) delete process.env[name];
+  }
+
+  // Without an absolute HOME or XDG folder, the protected folders and the default folder would be relative to
+  // the working folder.
+  const home = homedir();
+  if (!isAbsolute(home)) {
+    return refuse(`HOME must be an absolute path, not ${JSON.stringify(home)}`);
+  }
+  for (const name of ["XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME"]) {
+    const value = process.env[name];
+    if (value && !isAbsolute(value)) {
+      return refuse(
+        `${name} must be an absolute path, not ${JSON.stringify(value)}`,
+      );
+    }
   }
 
   // Every path written below comes from `target`, or is a child of the work folder made under its TMPDIR base.
-  const home = homedir();
   /** @type {[string, string][]} */
   const folders = [
     ["repository", repoRoot],
@@ -239,6 +325,7 @@ async function main(argv) {
   let log = "";
   let corpusFile;
   let tmpBase;
+  let userData = "";
   try {
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     out = target(
@@ -263,7 +350,12 @@ async function main(argv) {
         throw new Refusal(`the request log's .judge file moves: ${judge}`);
       }
     }
-    corpusFile = real(options.corpus);
+    try {
+      corpusFile = real(options.corpus);
+    } catch (error) {
+      if (!(error instanceof Refusal)) throw error;
+      throw new Refusal(`cannot read the corpus: ${error.message}`);
+    }
     const named = new Map();
     for (const [name, file] of [
       ["--out", out],
@@ -283,6 +375,12 @@ async function main(argv) {
     tmpBase = target("temporary folder (TMPDIR)", tmpdir(), folders, {
       strict: false,
     });
+    if (!existsSync(tmpBase) || !statSync(tmpBase).isDirectory()) {
+      throw new Refusal(`TMPDIR is not an existing folder: ${tmpBase}`);
+    }
+    if (options.credentials === "user-data") {
+      userData = real(xdg("XDG_DATA_HOME", join(home, ".local", "share")));
+    }
   } catch (error) {
     if (error instanceof Refusal) return refuse(error.message);
     throw error;
@@ -437,9 +535,7 @@ async function main(argv) {
     const statusFile = join(work, "status.json");
     mkdirSync(dirname(out), { recursive: true });
     const dataHome =
-      options.credentials === "user-data"
-        ? real(xdg("XDG_DATA_HOME", join(home, ".local", "share")))
-        : join(work, "data");
+      options.credentials === "user-data" ? userData : join(work, "data");
     const env = {
       PATH: process.env.PATH ?? "",
       HOME: join(work, "home"),
@@ -462,10 +558,10 @@ async function main(argv) {
         no_proxy: "127.0.0.1,localhost",
       });
     }
-    // A credential variable travels by name; its value is never read here, only copied to the child.
-    for (const name of options.passEnv) {
+    // The value is only copied to the child, never printed.
+    for (const [name, value] of passed) {
       if (name in env) return refuse(`--pass-env cannot replace ${name}`);
-      if (process.env[name] !== undefined) env[name] = process.env[name];
+      if (value !== undefined) env[name] = value;
     }
 
     console.log("starting OpenCode");

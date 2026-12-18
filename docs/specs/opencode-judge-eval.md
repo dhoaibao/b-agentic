@@ -174,18 +174,25 @@ Checked by [`live-cases.mjs`](../../tests/opencode/judge-eval/live-cases.mjs), w
 - P2-AC-8: an existing `--out` (a file, an empty file or a dangling symlink) exits 2 before any start and is left unchanged
   (`out-exists`).
 - P2-AC-9: `CI` set to any value, even `false`, `0` or empty, refuses live mode (`ci-set`).
-- P2-AC-10: `--pass-env` refuses `OPENCODE_*`, `XDG_*`, `LD_*`, `DYLD_*` and names ending `_PROXY` or `_OPTIONS`, in any case,
-  before any start, while an ordinary name such as `EXAMPLE_API_KEY` still passes by name (`pass-env`).
+- P2-AC-10: `--pass-env` refuses `OPENCODE_*`, `XDG_*`, `LD_*`, `DYLD_*`, names ending `_PROXY` or `_OPTIONS`, and `PATH`,
+  `HOME` and every `JUDGE_EVAL_` name (the launcher sets or reads them itself), in any case,
+  with exit 2 while the arguments are read, before the corpus is read or anything is made, while an ordinary name such as
+  `EXAMPLE_API_KEY` still passes by name (`pass-env`). Inherited `GIT_*` variables are removed from the launcher's own
+  environment before its first child, so `git init` cannot be redirected; a `GIT_*` name given to `--pass-env` still
+  reaches OpenCode by name (`launch`).
 - P2-AC-11: `--out` and `--log` resolve through the nearest existing ancestor and are refused inside the repository or the
   OpenCode config folder, including through a symlink to a missing subfolder and a top-level folder named like `..x`;
-  nothing is created in the repository; a symlink as `--log` or `FILE.judge`, or a symlinked state folder, is refused
-  too (`out-path`).
+  nothing is created in the repository; a symlink as the last name of `--log` or `FILE.judge` is refused too, and a
+  symlinked state folder is followed and its resolved path checked (`out-path`).
 - P2-AC-12: the notice says the cap may stop the run early, never that it will (`notice`).
 - P2-AC-13: every path the launcher or a child writes (`--out`, the default recording folder, `--log`, `FILE.judge` and the
   `TMPDIR` base of the temporary folders) comes from one resolver and is refused, with exit 2 before the corpus is read or
-  anything is written, when it is a symlink or sits inside the repository or either OpenCode config folder; `--out`,
-  `--log`, `FILE.judge` and `--corpus` must be four different files; an existing log with more than one hard link is
-  refused; an empty `XDG_*` variable counts as unset (`write-paths`).
+  anything is written, when its last name is a symlink (a symlink above it, and `TMPDIR` itself, are followed and the resolved
+  path is checked) or it sits inside the repository or either OpenCode config folder, when a part of it exists but does
+  not resolve (a dangling symlink above it, a loop) or an ancestor is not a folder, or when an existing `--log` or
+  `FILE.judge` is not a regular file; `--out`, `--log`, `FILE.judge` and `--corpus` must be four different files; an
+  existing log with more than one hard link is refused; an empty `XDG_*` variable counts as unset, and an empty or relative
+  `HOME`, or a non-empty relative `XDG_CONFIG_HOME`, `XDG_STATE_HOME` or `XDG_DATA_HOME`, is refused (`write-paths`).
 
 ## Decision rule
 
@@ -241,16 +248,25 @@ checked offline; nothing in it has been run against a real judge.
   `--out` names a path, and it must not exist yet: an existing file is refused with exit 2, so no earlier recording is
   mixed in or lost. Every path the launcher or a child writes (`--out`, the default folder, `--log`, `FILE.judge` beside
   it, and the `TMPDIR` base of the temporary folders) goes through one resolver in `live.mjs`. It resolves the path
-  through the nearest existing ancestor and returns the one string that is checked and then handed over. It refuses a path
-  that, as given or resolved, is a symlink (even a dangling one), that sits inside the repository, `$XDG_CONFIG_HOME/opencode`
-  or `~/.config/opencode`, or that is an existing file with more than one hard link. An empty `XDG_CONFIG_HOME`,
-  `XDG_STATE_HOME` or `XDG_DATA_HOME` counts as unset, as in the installer. `--out`, `--log`, `FILE.judge` and `--corpus`
+  through the nearest existing ancestor and returns the one string that is checked and then handed over. A symlink above the
+  path, and `TMPDIR` itself, are followed and the resolved path is checked; only the last name of `--out`, `--log` and
+  `FILE.judge` is refused when it is a symlink (even a dangling one). It also refuses a path that sits inside the
+  repository, `$XDG_CONFIG_HOME/opencode` or `~/.config/opencode`; a path with a part that exists but does not resolve (a
+  dangling symlink, a loop, an unreadable folder) or an ancestor that is not a folder; an existing `--log` or `FILE.judge`
+  that is not a regular file; and an existing file with more than one hard link. An empty `XDG_CONFIG_HOME`,
+  `XDG_STATE_HOME` or `XDG_DATA_HOME` counts as unset, as in the installer; an empty or relative `HOME`, or a non-empty
+  relative one of the three, is refused because the protected folders would be relative to the working folder. The
+  user-data folder is resolved by the same rule before anything starts, and `TMPDIR` must be an existing folder. A
+  protected folder that does not resolve (for example a dangling `~/.config/opencode`) makes every run refuse, naming it,
+  because no path could be compared with it. `--out`, `--log`, `FILE.judge` and `--corpus`
   must be four different files. The mock model appends to `FILE.judge`, which is named from the string it is handed.
   A recording is never committed.
 - **Credentials.** They reach the run only through OpenCode. `--credentials isolated` (the default) uses a throwaway data
   folder and passes the environment variables named by `--pass-env NAME` by name; the launcher never prints a value. It
   refuses names that would undo the isolation: `OPENCODE_*`, `XDG_*`, `LD_*`, `DYLD_*` and names ending `_PROXY` or
-  `_OPTIONS`, in any case. The TypeSafe variable names are unverified, so there is no allowlist.
+  `_OPTIONS`, in any case, and `PATH`, `HOME` and every `JUDGE_EVAL_` name, all with the other arguments. The launcher removes inherited `GIT_*` variables from its own environment before its first
+  child, so git cannot be redirected; a name given to `--pass-env` is read first and still travels. The TypeSafe variable
+  names are unverified, so there is no allowlist.
   `--credentials user-data` points OpenCode at the user's own data folder, as a path string; it is for a separate approval,
   and writes an eval session into the user's OpenCode data. The launcher never opens, copies or prints a file or a key.
 - **Mock judges.** `--mock-judges` points `typesafe` and a `judgeprov` provider at the loopback mock behind a dead proxy,
@@ -278,8 +294,8 @@ an independent review of the live tooling has passed.
 - The check and the later write are separate steps, so a symlink planted between them, or a second run with the same
   `--out`, is not caught. The mock model and the eval plugin take paths, so closing the gap needs changes there.
 - `--pass-env` refuses a pattern list, not an allowlist: names such as `GIT_DIR`, `NODE_PATH`, `BASH_ENV` or `TMPDIR` pass
-  by name. No name is known to undo OpenCode's configuration or credential isolation, and the TypeSafe variable names are
-  unverified.
+  by name (and reach OpenCode, not the launcher's own git). No name is known to undo OpenCode's configuration or
+  credential isolation, and the TypeSafe variable names are unverified.
 - On a case-insensitive filesystem (macOS) a path spelled in another case than the repository or config path may pass the
   containment check. Not tested.
 - The user-data folder that `--credentials user-data` hands to OpenCode is not checked: OpenCode writes there by design.

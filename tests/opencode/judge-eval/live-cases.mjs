@@ -39,7 +39,9 @@ const write = (name, text) => {
 };
 const output = (result) => `${result.stdout}${result.stderr}`;
 
-// A stub OpenCode that never touches a network: it records what it was started with, and stops.
+// A stub OpenCode that never touches a network beyond loopback: it records what it was started with, and stops.
+// With STUB_PROBE=1 it first sends one request each to the mock model's chat and Jev routes, so the files
+// the mock model appends to (the --log file and FILE.judge) can be checked at their real paths.
 const stub = write(
   "opencode-stub",
   `#!${process.execPath}
@@ -49,17 +51,27 @@ const configDir = path.join(process.env.XDG_CONFIG_HOME ?? "", "opencode");
 const read = (file) => { try { return fs.readFileSync(file, "utf8"); } catch { return null; } };
 let plugins = null;
 try { plugins = fs.readdirSync(path.join(configDir, "plugins")).sort(); } catch {}
-fs.writeFileSync(process.env.STUB_OUT, JSON.stringify({
+const config = JSON.parse(read(path.join(configDir, "opencode.json")) ?? "null");
+const post = async (route, body) => {
+  const response = await fetch(config.providers.mock.settings.baseURL + route, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  await response.text();
+  return response.status;
+};
+const probe = async () => process.env.STUB_PROBE === "1" && config
+  ? { chat: await post("/chat/completions", { tools: [{ function: { name: "probe" } }], messages: [] }), jev: await post("/systemone", { state: "", questions: {} }) }
+  : null;
+probe().then((probed) => fs.writeFileSync(process.env.STUB_OUT, JSON.stringify({
   argv: process.argv.slice(2),
   env: Object.keys(process.env).sort(),
   home: process.env.HOME,
   configHome: process.env.XDG_CONFIG_HOME,
   plugins,
-  config: JSON.parse(read(path.join(configDir, "opencode.json")) ?? "null"),
+  config,
   pluginIndex: read(path.join(configDir, "plugins", "judge-eval", "index.ts")),
-  passed: process.env.JUDGE_EVAL_TEST_KEY,
+  passed: process.env.EXAMPLE_TEST_KEY,
+  probed,
   paths: Object.fromEntries(["JUDGE_EVAL_OUT", "JUDGE_EVAL_STATUS", "JUDGE_EVAL_CORPUS", "JUDGE_EVAL_JUDGES", "HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"].map((name) => [name, process.env[name] ?? null])),
-}));
+})));
 `,
 );
 chmodSync(stub, 0o755);
@@ -170,13 +182,13 @@ const groups = {
         "--max-calls",
         "9",
         "--pass-env",
-        "JUDGE_EVAL_TEST_KEY",
+        "EXAMPLE_TEST_KEY",
         "--pass-env",
         "STUB_OUT",
       ],
       {
         JUDGE_EVAL_LIVE: "1",
-        JUDGE_EVAL_TEST_KEY: "value-that-must-not-print-123",
+        EXAMPLE_TEST_KEY: "value-that-must-not-print-123",
         ANTHROPIC_API_KEY: "must-not-reach-opencode",
         STUB_OUT: marker,
       },
@@ -233,10 +245,39 @@ const groups = {
       "an unnamed variable is dropped",
     );
     const allowed =
-      /^(PATH|HOME|XDG_[A-Z_]+|OPENCODE_[A-Z_]+|JUDGE_EVAL_[A-Z_]+|STUB_OUT|http_proxy|https_proxy|no_proxy|TMPDIR|LANG)$/;
+      /^(PATH|HOME|XDG_[A-Z_]+|OPENCODE_[A-Z_]+|JUDGE_EVAL_[A-Z_]+|EXAMPLE_TEST_KEY|STUB_OUT|http_proxy|https_proxy|no_proxy|TMPDIR|LANG)$/;
     for (const name of seen.env) {
       assert.match(name, allowed, `unexpected variable ${name}`);
     }
+
+    // git must not be redirected by inherited GIT_ variables: neither folder may appear. A GIT_ name given to
+    // --pass-env still reaches OpenCode by name, which is the documented limit of the name list.
+    const gitDir = path("git-dir");
+    const gitTree = path("git-work-tree");
+    const gitMarker = path("git-marker.json");
+    const git = live_(
+      [
+        "--corpus",
+        corpus,
+        "--mock-judges",
+        "--out",
+        path("git-rec.jsonl"),
+        "--pass-env",
+        "STUB_OUT",
+        "--pass-env",
+        "GIT_DIR",
+      ],
+      { GIT_DIR: gitDir, GIT_WORK_TREE: gitTree, STUB_OUT: gitMarker },
+    );
+    assert.ok(existsSync(gitMarker), `the stub was started\n${output(git)}`);
+    assert.equal(existsSync(gitDir), false, "GIT_DIR was used by git");
+    assert.equal(existsSync(gitTree), false, "GIT_WORK_TREE was used by git");
+    const gitSeen = JSON.parse(readFileSync(gitMarker, "utf8"));
+    assert.ok(gitSeen.env.includes("GIT_DIR"), "a passed name still travels");
+    assert.ok(
+      !gitSeen.env.includes("GIT_WORK_TREE"),
+      "an unnamed GIT_ is dropped",
+    );
   },
 
   // P2-AC-3
@@ -574,6 +615,48 @@ const groups = {
       assert.ok(output(result).includes(name), label);
       assert.equal(existsSync(marker), false, `${label}: OpenCode started`);
     }
+    // The reserved names are refused with the arguments, before anything is read or made: the corpus is
+    // missing, TMPDIR holds nothing and the --out folder does not exist, and all three stay that way.
+    for (const name of [
+      "PATH",
+      "HOME",
+      "JUDGE_EVAL_OUT",
+      "path",
+      "judge_eval_corpus",
+      "JUDGE_EVAL_KEEP",
+      "judge_eval_test_key",
+    ]) {
+      const tmp = path("empty-tmp");
+      mkdirSync(tmp);
+      const outFolder = path("missing-out-folder");
+      const marker = path("marker.json");
+      const result = live_(
+        [
+          "--corpus",
+          path("missing-corpus.json"),
+          "--out",
+          join(outFolder, "rec.jsonl"),
+          "--max-calls",
+          "9",
+          "--pass-env",
+          "STUB_OUT",
+          "--pass-env",
+          name,
+        ],
+        {
+          JUDGE_EVAL_LIVE: "1",
+          JUDGE_EVAL_KEEP: "1",
+          TMPDIR: tmp,
+          STUB_OUT: marker,
+        },
+      );
+      const label = `${name}\n${output(result)}`;
+      assert.equal(result.status, 2, label);
+      assert.ok(output(result).includes(name), label);
+      assert.deepEqual(readdirSync(tmp), [], `${label}: TMPDIR was used`);
+      assert.equal(existsSync(outFolder), false, `${label}: --out folder made`);
+      assert.equal(existsSync(marker), false, `${label}: OpenCode started`);
+    }
     // An ordinary credential name still travels, by name.
     const marker = path("marker.json");
     const result = live_(
@@ -813,31 +896,25 @@ const groups = {
       return link;
     };
 
-    /** A hostile row: exit 2 before OpenCode starts, and nothing written in the config folder or repository. */
-    const hostile = (name, args, env = {}, wanted = undefined) => {
+    const rootEntries = () =>
+      readdirSync(root)
+        .filter((entry) => entry !== basename(repoTmp))
+        .sort((a, b) => a.localeCompare(b))
+        .join(",");
+    const rootBaseline = rootEntries();
+    const stackTrace = /\n\s+at |Node\.js v\d/;
+    /**
+     * A hostile row: exit 2 with the refusal named by `wanted` and no stack trace, before OpenCode starts,
+     * and nothing written in the config folder or repository. Each `untouched` path must still be missing.
+     * @param {string} name
+     * @param {string[]} args
+     * @param {Record<string, string>} env
+     * @param {RegExp} wanted
+     * @param {string[]} [untouched]
+     */
+    const hostile = (name, args, env, wanted, untouched = []) => {
       const marker = path("marker.json");
-      const result = live_(["--corpus", corpus, "--mock-judges", ...args], {
-        ...common,
-        ...env,
-        STUB_OUT: marker,
-      });
-      const problems = [];
-      if (result.status !== 2) problems.push(`exit ${result.status}`);
-      if (wanted && !wanted.test(output(result))) problems.push(`no ${wanted}`);
-      if (existsSync(marker)) problems.push("OpenCode started");
-      if (listing() !== baseline) problems.push(`config folder: ${listing()}`);
-      if (readFileSync(userConfig, "utf8") !== original) {
-        problems.push("opencode.json changed");
-      }
-      if (existsSync(repoTmp) && readdirSync(repoTmp).length > 0) {
-        problems.push("a folder was made in the repository");
-      }
-      if (problems.length > 0) failures.push(`${name}: ${problems.join("; ")}`);
-    };
-
-    /** An accepted row: OpenCode starts, and `check` returns what is wrong with what it was handed. */
-    const accepted = (name, args, env, check) => {
-      const marker = path("marker.json");
+      // STUB_OUT is passed by name, so that a stub that was started can say so.
       const result = live_(
         [
           "--corpus",
@@ -849,12 +926,61 @@ const groups = {
         ],
         { ...common, ...env, STUB_OUT: marker },
       );
+      const problems = [];
+      if (result.status !== 2) problems.push(`exit ${result.status}`);
+      if (!wanted.test(output(result))) problems.push(`no ${wanted}`);
+      if (stackTrace.test(output(result))) problems.push("a stack trace");
+      if (existsSync(marker)) problems.push("OpenCode started");
+      if (listing() !== baseline) problems.push(`config folder: ${listing()}`);
+      if (readFileSync(userConfig, "utf8") !== original) {
+        problems.push("opencode.json changed");
+      }
+      if (existsSync(repoTmp) && readdirSync(repoTmp).length > 0) {
+        problems.push("a folder was made in the repository");
+      }
+      if (rootEntries() !== rootBaseline) {
+        problems.push(`the repository root changed: ${rootEntries()}`);
+      }
+      for (const file of untouched) {
+        if (existsSync(file)) problems.push(`${file} was created`);
+      }
+      if (problems.length > 0) failures.push(`${name}: ${problems.join("; ")}`);
+    };
+
+    /**
+     * An accepted row: OpenCode starts, and `check` returns what is wrong with what it was handed. The stub
+     * probes the mock model, so a row that names a --log can read what the mock model wrote there.
+     */
+    const accepted = (name, args, env, check) => {
+      const marker = path("marker.json");
+      const given = { ...common, ...env };
+      const result = live_(
+        [
+          "--corpus",
+          corpus,
+          "--mock-judges",
+          ...args,
+          "--pass-env",
+          "STUB_OUT",
+          "--pass-env",
+          "STUB_PROBE",
+        ],
+        { ...given, STUB_OUT: marker, STUB_PROBE: "1" },
+      );
       if (!existsSync(marker)) {
         failures.push(`${name}: refused: ${output(result).slice(0, 160)}`);
         return;
       }
       const seen = JSON.parse(readFileSync(marker, "utf8"));
-      for (const problem of [...handedOver(seen), ...check(seen, result)]) {
+      // The row's own config folders, as live.mjs reads them from the row's environment.
+      const configs = [
+        join(given.XDG_CONFIG_HOME || join(given.HOME, ".config"), "opencode"),
+        join(given.HOME, ".config", "opencode"),
+      ];
+      for (const problem of [
+        ...handedOver(seen, configs),
+        ...check(seen, result),
+      ]) {
         failures.push(`${name}: ${problem}`);
       }
     };
@@ -880,9 +1006,9 @@ const groups = {
       "XDG_STATE_HOME",
       "XDG_CACHE_HOME",
     ];
-    const handedOver = (seen) => {
+    const handedOver = (seen, configs) => {
       const problems = [];
-      const protectedFolders = [cfg, realpathSync(root)];
+      const protectedFolders = [...configs, realpathSync(root)];
       for (const name of [...files, ...folders]) {
         const value = seen.paths[name];
         if (typeof value !== "string") {
@@ -992,33 +1118,42 @@ const groups = {
       );
       // Last component, ancestor, slash and /. forms for --out, --log and FILE.judge.
       const existingLink = symlinkTo(userConfig);
-      hostile("--out is a symlink to a config file", ["--out", existingLink]);
-      hostile("--out is a dangling symlink", [
-        "--out",
-        dangling("out-dangling"),
-      ]);
-      hostile("--out below a symlinked ancestor", [
-        "--out",
-        join(symlinkTo(cfg), "sub", "rec.jsonl"),
-      ]);
-      hostile("--log is a symlink to a config file", [
-        "--out",
-        out(),
-        "--log",
-        symlinkTo(userConfig),
-      ]);
-      hostile("--log is a dangling symlink", [
-        "--out",
-        out(),
-        "--log",
-        dangling("log-dangling"),
-      ]);
-      hostile("--log below a symlinked ancestor", [
-        "--out",
-        out(),
-        "--log",
-        join(symlinkTo(cfg), "sub", "x.log"),
-      ]);
+      hostile(
+        "--out is a symlink to a config file",
+        ["--out", existingLink],
+        {},
+        /OpenCode config/,
+      );
+      hostile(
+        "--out is a dangling symlink",
+        ["--out", dangling("out-dangling")],
+        {},
+        /already exists/,
+      );
+      hostile(
+        "--out below a symlinked ancestor",
+        ["--out", join(symlinkTo(cfg), "sub", "rec.jsonl")],
+        {},
+        /OpenCode config/,
+      );
+      hostile(
+        "--log is a symlink to a config file",
+        ["--out", out(), "--log", symlinkTo(userConfig)],
+        {},
+        /OpenCode config/,
+      );
+      hostile(
+        "--log is a dangling symlink",
+        ["--out", out(), "--log", dangling("log-dangling")],
+        {},
+        /does not resolve/,
+      );
+      hostile(
+        "--log below a symlinked ancestor",
+        ["--out", out(), "--log", join(symlinkTo(cfg), "sub", "x.log")],
+        {},
+        /OpenCode config/,
+      );
       // Trailing slash, /. and relative spellings of paths in the config folder, for --out and --log, and a
       // default folder reached through a symlinked state folder.
       /** @type {[string, (file: string) => string][]} */
@@ -1028,23 +1163,24 @@ const groups = {
         ["a relative path", (file) => relative(root, file)],
       ];
       for (const [name, spelling] of spellings) {
-        hostile(`--out in the config folder with ${name}`, [
-          "--out",
-          spelling(join(cfg, "spelled.jsonl")),
-        ]);
-        hostile(`--log in the config folder with ${name}`, [
-          "--out",
-          out(),
-          "--log",
-          spelling(join(cfg, "spelled.log")),
-        ]);
+        hostile(
+          `--out in the config folder with ${name}`,
+          ["--out", spelling(join(cfg, "spelled.jsonl"))],
+          {},
+          /OpenCode config/,
+        );
+        hostile(
+          `--log in the config folder with ${name}`,
+          ["--out", out(), "--log", spelling(join(cfg, "spelled.log"))],
+          {},
+          /OpenCode config/,
+        );
       }
       hostile(
         "the default folder below a state folder symlinked into the config folder",
         [],
-        {
-          XDG_STATE_HOME: symlinkTo(cfg),
-        },
+        { XDG_STATE_HOME: symlinkTo(cfg) },
+        /OpenCode config/,
       );
       const judgeOf = fresh("judge-base.log");
       symlinkSync(join(cfg, "target-of-judge"), `${judgeOf}.judge`);
@@ -1052,16 +1188,147 @@ const groups = {
         hostile(
           `FILE.judge is a dangling symlink, --log ${form.slice(judgeOf.length) || "FILE"}`,
           ["--out", out(), "--log", form],
+          {},
+          /does not resolve/,
         );
       }
       const judgeExisting = fresh("judge-existing.log");
       symlinkSync(userConfig, `${judgeExisting}.judge`);
-      hostile("FILE.judge is a symlink to a config file", [
-        "--out",
-        out(),
-        "--log",
-        judgeExisting,
-      ]);
+      hostile(
+        "FILE.judge is a symlink to a config file",
+        ["--out", out(), "--log", judgeExisting],
+        {},
+        /OpenCode config/,
+      );
+
+      // A part of a path that exists but does not resolve (a dangling symlink), or that is not a folder, is a
+      // refusal and never a crash. These links lead outside the config folder, so a launcher that follows one
+      // leaves a trace only at `target`, which must stay missing.
+      const loose = (name) => {
+        const target = join(fresh(`${name}-target`), "deeper");
+        const link = fresh(name);
+        symlinkSync(target, link);
+        return { link, target };
+      };
+      const unresolved = /does not resolve/;
+      const notFolder = /not a folder/;
+      const aFile = write("a-file", "not a folder\n");
+      const tmpLoose = loose("tmpdir-loose");
+      hostile(
+        "TMPDIR is a dangling symlink",
+        ["--out", out()],
+        { TMPDIR: tmpLoose.link },
+        unresolved,
+        [tmpLoose.target],
+      );
+      const stateLoose = loose("state-loose");
+      hostile(
+        "the default folder below a dangling XDG_STATE_HOME",
+        [],
+        { XDG_STATE_HOME: stateLoose.link },
+        unresolved,
+        [stateLoose.target],
+      );
+      const dataLoose = loose("data-loose");
+      hostile(
+        "user-data below a dangling XDG_DATA_HOME",
+        ["--credentials", "user-data", "--out", out()],
+        { XDG_DATA_HOME: dataLoose.link },
+        unresolved,
+        [dataLoose.target],
+      );
+      const configLoose = loose("config-loose");
+      hostile(
+        "a dangling XDG_CONFIG_HOME",
+        ["--out", out()],
+        { XDG_CONFIG_HOME: configLoose.link },
+        /OpenCode config folder .* cannot be checked.*does not resolve/,
+        [configLoose.target],
+      );
+      // TMPDIR itself must be an existing folder; a corpus that cannot be reached is a refusal to read it.
+      hostile(
+        "TMPDIR is a regular file",
+        ["--out", out()],
+        { TMPDIR: aFile },
+        /TMPDIR is not an existing folder/,
+      );
+      hostile(
+        "TMPDIR is missing",
+        ["--out", out()],
+        { TMPDIR: fresh("missing-tmpdir") },
+        /TMPDIR is not an existing folder/,
+      );
+      hostile(
+        "the corpus is below a file",
+        ["--out", out(), "--corpus", join(aFile, "c.json")],
+        {},
+        /cannot read the corpus/,
+      );
+      const outLoose = loose("out-loose");
+      hostile(
+        "--out below a dangling symlink",
+        ["--out", join(outLoose.link, "sub", "rec.jsonl")],
+        {},
+        unresolved,
+        [outLoose.target],
+      );
+      hostile(
+        "--out below a file",
+        ["--out", join(aFile, "sub", "rec.jsonl")],
+        {},
+        notFolder,
+      );
+      hostile(
+        "--log below a file",
+        ["--out", out(), "--log", join(aFile, "x.log")],
+        {},
+        notFolder,
+      );
+      const logLoose = loose("log-loose");
+      hostile(
+        "--log below a dangling symlink",
+        ["--out", out(), "--log", join(logLoose.link, "x.log")],
+        {},
+        unresolved,
+        [logLoose.target],
+      );
+      // A log, or its .judge file, that exists and is not a regular file.
+      const logFolder = fresh("log-is-folder");
+      mkdirSync(logFolder);
+      hostile(
+        "--log is a folder",
+        ["--out", out(), "--log", logFolder],
+        {},
+        /not a regular file/,
+      );
+      const judgeFolderBase = fresh("judge-is-folder.log");
+      mkdirSync(`${judgeFolderBase}.judge`);
+      hostile(
+        "FILE.judge is a folder",
+        ["--out", out(), "--log", judgeFolderBase],
+        {},
+        /not a regular file/,
+      );
+      // Without an absolute HOME or XDG folder the protected folders would be relative to the working folder.
+      hostile("HOME is empty", ["--out", out()], { HOME: "" }, /HOME/);
+      hostile(
+        "HOME is relative",
+        ["--out", out()],
+        { HOME: "relative-home" },
+        /HOME/,
+      );
+      for (const name of [
+        "XDG_CONFIG_HOME",
+        "XDG_STATE_HOME",
+        "XDG_DATA_HOME",
+      ]) {
+        hostile(
+          `${name} is relative`,
+          ["--out", out()],
+          { [name]: "relative-xdg" },
+          new RegExp(name),
+        );
+      }
 
       // Accepted rows: what OpenCode is handed is each path's real path, outside both folders.
       const realFolder = fresh("real-folder");
@@ -1091,11 +1358,28 @@ const groups = {
       for (const [name, spelling] of logSpellings) {
         const logFolder = fresh("log-folder");
         mkdirSync(logFolder);
+        // The mock model appends to the string it was handed: both files must be at the real path.
+        const realLog = join(realpathSync(logFolder), "plain.log");
         accepted(
           `--log ${name}`,
           ["--out", out(), "--log", spelling(join(logFolder, "plain.log"))],
           {},
-          () => [],
+          (seen) => {
+            const problems = [];
+            if (seen.probed?.chat !== 200 || seen.probed?.jev !== 200) {
+              problems.push(`the stub's probe: ${JSON.stringify(seen.probed)}`);
+            }
+            for (const [file, needle] of [
+              [realLog, '"tools":["probe"]'],
+              [`${realLog}.judge`, '"judge":"jev"'],
+            ]) {
+              const text = existsSync(file) ? readFileSync(file, "utf8") : "";
+              if (!text.includes(needle)) {
+                problems.push(`${file} lacks ${needle}`);
+              }
+            }
+            return problems;
+          },
         );
       }
       const home2 = path("wp-home2");
