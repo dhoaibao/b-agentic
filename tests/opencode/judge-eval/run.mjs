@@ -260,7 +260,7 @@ export async function runCase(item, env, generate) {
     history: async () => texts.map((text) => ({ type: "user", text })),
     listFiles: listSearchFiles,
     rulesFile,
-    judgesFile: join(work, "no-judges.json"),
+    judgesFile: env.judgesFile ?? join(work, "no-judges.json"),
     configDir: join(work, "global"),
     home: join(work, "home"),
     env: {},
@@ -915,10 +915,17 @@ async function main(argv) {
   }
 }
 
-const entry = process.argv[1];
-if (
-  entry !== undefined &&
-  import.meta.url === pathToFileURL(realpathSync(entry)).href
-) {
+// Run as a command only. The eval plugin imports this module inside OpenCode, where argv[1] may not be a
+// file at all, so a path that cannot be resolved means "imported", not an error.
+const isMain = () => {
+  const entry = process.argv[1];
+  if (entry === undefined) return false;
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(entry)).href;
+  } catch {
+    return false;
+  }
+};
+if (isMain()) {
   process.exitCode = await main(process.argv.slice(2));
 }

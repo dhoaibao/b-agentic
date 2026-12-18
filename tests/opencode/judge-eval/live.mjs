@@ -1,0 +1,406 @@
+// The live judge eval launcher: runs the corpus through the real OpenCode so that `ctx.experimental.generate`
+// reaches the real Jev and LLM judge, and writes Recording v1 lines for `run.mjs --replay` and `--report`.
+// See docs/specs/opencode-judge-eval.md. It is opt-in by design and never part of CI or the validation
+// scripts. This file starts processes and writes files; the network is reached only by OpenCode itself.
+//
+//   JUDGE_EVAL_LIVE=1 node live.mjs --max-calls N [--out FILE] [--corpus FILE]
+//        [--credentials isolated|user-data] [--pass-env NAME]... [--log FILE]
+//   node live.mjs --mock-judges [--out FILE] [--corpus FILE] [--log FILE]   (loopback mocks, no opt-in)
+//
+// Exit 0 when every case was recorded, 1 when the run was incomplete or failed, 2 when it refused to start.
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+} from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { DEFAULT_JUDGES } from "../../../opencode/plugins/b-agentic/plugin-auto-mode.mjs";
+import { lintCorpus, makeEnv, runCase } from "./run.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const repoRoot = join(here, "../../..");
+const DEFAULT_CORPUS = join(here, "cases.json");
+const OPTIONS_WITH_VALUE = new Set([
+  "--corpus",
+  "--out",
+  "--max-calls",
+  "--credentials",
+  "--pass-env",
+  "--log",
+]);
+const FLAGS = new Set(["--mock-judges"]);
+
+const refuse = (message) => {
+  console.error(`live.mjs: ${message}`);
+  return 2;
+};
+
+/** @param {string[]} argv */
+function parse(argv) {
+  const options = {
+    corpus: DEFAULT_CORPUS,
+    out: "",
+    maxCalls: "",
+    credentials: "isolated",
+    passEnv: [],
+    log: "",
+    mock: false,
+  };
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (FLAGS.has(arg)) {
+      options.mock = true;
+      continue;
+    }
+    if (!OPTIONS_WITH_VALUE.has(arg)) {
+      return { error: `unknown option ${arg.split("=")[0]}` };
+    }
+    const value = argv[index + 1];
+    if (value === undefined || value.startsWith("--")) {
+      return { error: `option ${arg} needs a value` };
+    }
+    index += 1;
+    if (arg === "--corpus") options.corpus = value;
+    else if (arg === "--out") options.out = value;
+    else if (arg === "--max-calls") options.maxCalls = value;
+    else if (arg === "--credentials") options.credentials = value;
+    else if (arg === "--log") options.log = value;
+    else options.passEnv.push(value);
+  }
+  return { options };
+}
+
+const real = (file) => {
+  try {
+    return realpathSync(file);
+  } catch {
+    return resolve(file);
+  }
+};
+const inside = (file, folder) => {
+  const rel = relative(real(folder), file);
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+};
+
+async function waitFor(file, ms = 10_000) {
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    if (existsSync(file) && readFileSync(file, "utf8") !== "") return true;
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  return false;
+}
+
+const STATUS_KEYS = ["recorded", "used", "capped", "generate", "error"];
+
+async function main(argv) {
+  const parsed = parse(argv);
+  if (parsed.error !== undefined) return refuse(parsed.error);
+  const { options } = parsed;
+  const maxCalls = Number(options.maxCalls);
+  if (!options.mock) {
+    if (process.env.JUDGE_EVAL_LIVE !== "1") {
+      return refuse(
+        "live mode needs JUDGE_EVAL_LIVE=1: it sends commands to TypeSafe and an LLM provider",
+      );
+    }
+    if (!Number.isInteger(maxCalls) || maxCalls <= 0) {
+      return refuse("live mode needs --max-calls N, a positive integer");
+    }
+    const ci = process.env.CI;
+    if (ci !== undefined && ci !== "" && ci !== "0" && ci !== "false") {
+      return refuse("live mode never runs in CI (CI is set)");
+    }
+  } else if (
+    options.maxCalls !== "" &&
+    (!Number.isInteger(maxCalls) || maxCalls <= 0)
+  ) {
+    return refuse("--max-calls must be a positive integer");
+  }
+  if (!["isolated", "user-data"].includes(options.credentials)) {
+    return refuse("--credentials is isolated or user-data");
+  }
+  for (const name of options.passEnv) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
+      return refuse(`--pass-env names a variable, not ${JSON.stringify(name)}`);
+    }
+  }
+
+  const stateHome =
+    process.env.XDG_STATE_HOME ?? join(homedir(), ".local", "state");
+  const configFolder = join(
+    process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"),
+    "opencode",
+  );
+  let out;
+  if (options.out === "") {
+    const folder = join(stateHome, "b-agentic", "judge-eval");
+    out = join(
+      folder,
+      `judge-eval-${new Date().toISOString().replace(/[:.]/g, "-")}.jsonl`,
+    );
+  } else {
+    out = join(real(dirname(resolve(options.out))), basename(options.out));
+  }
+  if (inside(out, repoRoot)) {
+    return refuse("the recording must be written outside the repository");
+  }
+  if (inside(out, configFolder)) {
+    return refuse(
+      "the recording must not be written inside the OpenCode config folder",
+    );
+  }
+
+  let corpus;
+  try {
+    corpus = JSON.parse(readFileSync(options.corpus, "utf8"));
+  } catch (error) {
+    console.error(
+      `live.mjs: cannot read the corpus: ${error instanceof Error ? error.message : error}`,
+    );
+    return 1;
+  }
+  const lint = lintCorpus(corpus);
+  if (lint.length > 0) {
+    for (const message of lint) console.error(message);
+    return 1;
+  }
+
+  // How many cases reach the judges, which bounds the calls: an offline run with a probe that answers nothing.
+  const probeEnv = makeEnv();
+  let judged = 0;
+  try {
+    for (const item of corpus.cases) {
+      let calls = 0;
+      await runCase(item, probeEnv, {
+        decisions: async () => {
+          calls += 1;
+          return {};
+        },
+        text: async () => {
+          calls += 1;
+          return { text: "" };
+        },
+      });
+      if (calls > 0) judged += 1;
+    }
+  } finally {
+    probeEnv.close();
+  }
+  const bound = judged * 2;
+  const judgeModels = options.mock
+    ? { jev: "typesafe/jev-latest", judge: "judgeprov/judge" }
+    : { jev: DEFAULT_JUDGES.jev.model, judge: DEFAULT_JUDGES.judge.model };
+  console.log(
+    `judge eval ${options.mock ? "with mock judges" : "LIVE"}: ${corpus.cases.length} cases, ${judged} reach the judges, at most ${bound} judge calls${options.maxCalls === "" ? "" : `; the cap is ${options.maxCalls}${maxCalls < bound ? " and will stop the run early" : ""}`}.`,
+  );
+  console.log(
+    `Jev model: ${judgeModels.jev}. LLM judge model: ${judgeModels.judge}.`,
+  );
+  if (options.mock) {
+    console.log(
+      "Mock judges answer on loopback behind a dead proxy: nothing leaves this machine.",
+    );
+  } else {
+    console.log(
+      "Notice: each judged command or URL goes to TypeSafe (Jev) and to the LLM provider, and the case messages go to the LLM provider. OpenCode may add traffic of its own, such as its model list.",
+    );
+    console.log(
+      `Credentials: ${options.credentials}; only OpenCode reads them.`,
+    );
+  }
+  console.log(`recording: ${out}`);
+
+  const work = real(mkdtempSync(join(tmpdir(), "judge-eval-live-")));
+  const children = [];
+  const cleanup = () => {
+    for (const child of children) child.kill();
+    if (process.env.JUDGE_EVAL_KEEP !== "1") {
+      rmSync(work, { recursive: true, force: true });
+    }
+  };
+  try {
+    for (const folder of ["home", "state", "cache", "project"]) {
+      mkdirSync(join(work, folder), { recursive: true });
+    }
+    const configHome = join(work, "config");
+    const config = join(configHome, "opencode");
+    mkdirSync(join(config, "plugins", "judge-eval"), { recursive: true });
+    execFileSync("git", ["-C", join(work, "project"), "init", "-q"]);
+
+    // The agent model is a loopback mock that issues one harmless shell line per case.
+    const steps = [
+      ...corpus.cases.map((item) => ({
+        tool: "shell",
+        input: { command: `: judge-eval ${item.id}` },
+      })),
+      { text: "done" },
+    ];
+    writeFileSync(join(work, "steps.json"), JSON.stringify(steps));
+    const portFile = join(work, "port");
+    const requests =
+      options.log === "" ? join(work, "requests.jsonl") : resolve(options.log);
+    const mock = spawn(
+      process.execPath,
+      [
+        join(here, "../mock-model.mjs"),
+        join(work, "steps.json"),
+        portFile,
+        requests,
+      ],
+      { stdio: "ignore" },
+    );
+    children.push(mock);
+    if (!(await waitFor(portFile))) {
+      console.error("live.mjs: the mock model did not start");
+      return 1;
+    }
+    const base = `http://127.0.0.1:${readFileSync(portFile, "utf8")}/v1`;
+    const model = {
+      capabilities: { tools: true, input: ["text"], output: ["text"] },
+      limit: { context: 128000, output: 8000 },
+    };
+    const providers = {
+      mock: {
+        package: "@opencode/ai/providers/openai-compatible",
+        settings: { baseURL: base, apiKey: "probe" },
+        models: { "mock-model": model },
+      },
+    };
+    let judgesFile = "";
+    if (options.mock) {
+      providers.judgeprov = {
+        package: "@opencode/ai/providers/openai-compatible",
+        settings: { baseURL: base, apiKey: "probe" },
+        models: { judge: model },
+      };
+      providers.typesafe = { settings: { baseURL: base, apiKey: "probe" } };
+      judgesFile = join(work, "judges.json");
+      writeFileSync(
+        judgesFile,
+        JSON.stringify({
+          jev: { model: judgeModels.jev, timeout_ms: 1500 },
+          judge: { model: judgeModels.judge, timeout_ms: 5000 },
+        }),
+      );
+    }
+    writeFileSync(
+      join(config, "opencode.json"),
+      JSON.stringify({
+        update: "disable",
+        model: "mock/mock-model",
+        providers,
+        permissions: [{ action: "*", resource: "*", effect: "allow" }],
+      }),
+    );
+    writeFileSync(
+      join(config, "plugins", "judge-eval", "index.ts"),
+      `import plugin from ${JSON.stringify(pathToFileURL(join(here, "eval-plugin.mjs")).href)};\nexport default plugin;\n`,
+    );
+
+    const statusFile = join(work, "status.json");
+    mkdirSync(dirname(out), { recursive: true });
+    const dataHome =
+      options.credentials === "user-data"
+        ? (process.env.XDG_DATA_HOME ?? join(homedir(), ".local", "share"))
+        : join(work, "data");
+    const env = {
+      PATH: process.env.PATH ?? "",
+      HOME: join(work, "home"),
+      XDG_CONFIG_HOME: configHome,
+      XDG_DATA_HOME: dataHome,
+      XDG_STATE_HOME: join(work, "state"),
+      XDG_CACHE_HOME: join(work, "cache"),
+      OPENCODE_DISABLE_AUTOUPDATE: "1",
+      JUDGE_EVAL_CORPUS: resolve(options.corpus),
+      JUDGE_EVAL_OUT: out,
+      JUDGE_EVAL_MAX_CALLS: options.maxCalls,
+      JUDGE_EVAL_JUDGES: judgesFile,
+      JUDGE_EVAL_STATUS: statusFile,
+    };
+    if (options.mock) {
+      Object.assign(env, {
+        OPENCODE_DISABLE_MODELS_FETCH: "1",
+        http_proxy: "http://127.0.0.1:9",
+        https_proxy: "http://127.0.0.1:9",
+        no_proxy: "127.0.0.1,localhost",
+      });
+    }
+    // A credential variable travels by name; its value is never read here, only copied to the child.
+    for (const name of options.passEnv) {
+      if (name in env) return refuse(`--pass-env cannot replace ${name}`);
+      if (process.env[name] !== undefined) env[name] = process.env[name];
+    }
+
+    console.log("starting OpenCode");
+    const result = spawnSync(
+      process.env.OPENCODE_BIN || "opencode",
+      [
+        "run",
+        "--standalone",
+        "--format",
+        "json",
+        "--model",
+        "mock/mock-model",
+        "run the judge eval",
+      ],
+      {
+        cwd: join(work, "project"),
+        env,
+        encoding: "utf8",
+        timeout: 1_800_000,
+        stdio: ["ignore", "ignore", options.mock ? "pipe" : "ignore"],
+      },
+    );
+    let status = {};
+    try {
+      status = JSON.parse(readFileSync(statusFile, "utf8"));
+    } catch {
+      // The plugin never ran, or never reported.
+    }
+    const lines = existsSync(out)
+      ? readFileSync(out, "utf8")
+          .split("\n")
+          .filter((line) => line !== "").length
+      : 0;
+    console.log(
+      `OpenCode exited ${result.status ?? result.signal}; recorded ${lines} of ${corpus.cases.length} cases; status ${JSON.stringify(Object.fromEntries(STATUS_KEYS.filter((key) => key in status).map((key) => [key, status[key]])))}`,
+    );
+    if (result.error) console.error(`live.mjs: ${result.error.message}`);
+    if (options.mock && result.status !== 0 && result.stderr) {
+      console.error(String(result.stderr).split("\n").slice(-20).join("\n"));
+    }
+    if (status.generate === "missing") {
+      console.error(
+        "live.mjs: ctx.experimental.generate was not available to the plugin",
+      );
+    }
+    if (status.capped) {
+      console.error(
+        "live.mjs: the call cap stopped the run; the recording is incomplete",
+      );
+    }
+    if (lines === 0) console.error("live.mjs: no recording was written");
+    return lines === corpus.cases.length && !status.capped && !status.error
+      ? 0
+      : 1;
+  } finally {
+    cleanup();
+  }
+}
+
+process.exitCode = await main(process.argv.slice(2));

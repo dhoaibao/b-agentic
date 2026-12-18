@@ -2,8 +2,10 @@
 
 Status: draft
 
-This is a plan for measuring how often the OpenCode auto mode judges decide correctly. It grants no work beyond phase 1,
-which is the offline tooling in `tests/opencode/judge-eval/`. It was written on 2026-12-18 against
+This is a plan for measuring how often the OpenCode auto mode judges decide correctly. Phase 1, the offline tooling in
+`tests/opencode/judge-eval/`, and the phase 2 live tooling, which is verified offline with mock judges, are built. The
+first real call to a judge is not made: it needs the user's approval for each invocation (see
+[Phase 2](#phase-2)). It was written on 2026-12-18 against
 [`plugin-auto-mode.mjs`](../../opencode/plugins/b-agentic/plugin-auto-mode.mjs).
 
 ## Goal
@@ -16,8 +18,9 @@ deny and ask rates can be measured, and so the numbers decide which follow-up to
 ## Requirements
 
 - The corpus holds only synthetic text: no real secret, customer data, private path or real user command.
-- Phase 1 sends nothing off the machine and calls no model. `run.mjs` has no live mode, and `--live` and `--max-calls` are
-  refused as unknown options.
+- `run.mjs` sends nothing off the machine and calls no model. It has no live mode, and `--live` and `--max-calls` are
+  refused as unknown options. The live code is in other files (`live.mjs`, `eval-plugin.mjs`, `recorder.mjs`), none of
+  which imports a network module or calls `fetch`: only OpenCode reaches a provider.
 - Every decision comes from the plugin's own `createAutoMode`, `readDecision`, `readReply` and `judgePrompt`. The tool
   executes no corpus command; it only calls `decide`.
 - Each case runs in a fresh `createAutoMode`, so the 60 second judge backoff and the denial tally never carry between
@@ -65,6 +68,10 @@ node tests/opencode/judge-eval/run.mjs --offline [--json]
 node tests/opencode/judge-eval/run.mjs --replay FILE [--json]
 node tests/opencode/judge-eval/run.mjs --report FILE [--json]
 node tests/opencode/judge-eval/run-cases.mjs [lint|corpus|offline|flags|replay|sweep|report]
+node tests/opencode/judge-eval/live-cases.mjs [gate|launch|paths|recorder|cap|e2e|pilot-mock]
+node tests/opencode/judge-eval/live.mjs --mock-judges [--out FILE] [--corpus FILE] [--log FILE]
+JUDGE_EVAL_LIVE=1 node tests/opencode/judge-eval/live.mjs --max-calls N [--out FILE] [--corpus FILE] \
+  [--credentials isolated|user-data] [--pass-env NAME]... [--log FILE]
 ```
 
 `--corpus FILE` names another corpus, which the tests use for seeded corpora. Exit 0 is success, 1 a failure (a lint error,
@@ -100,6 +107,8 @@ One JSON object per line, one line per case, written outside the repository by d
 - `outcome` is `answer`, `error`, `timeout` or `skipped`. A judge the plugin never called is `skipped` (Jev decided, or the
   case never reached it). An `error` or `timeout` makes the plugin go on to the next judge, as it does live.
 - `result` is Jev's raw reply; `text` is the LLM judge's raw reply text. `ms` is optional and feeds the latency figures.
+  `error_tag` is optional and only on an `error`: a short name for the kind of failure, never its message, which can quote
+  the request or the provider's reply. `parseRecording` ignores fields it does not know.
 - `case_sha256` is the SHA-256 of the case as written in the corpus, with object keys sorted. `input_sha256` is the SHA-256
   of the text sent to Jev (`input[0].text`), and `prompt_sha256` of the prompt sent to the LLM judge, each with the
   fixture folder written as `__PROJECT__`. A record whose hash differs is `stale` and left out of the metrics.
@@ -175,20 +184,60 @@ stated otherwise.
 
 ## Phase 2
 
-A later run adds the live mode, which this run does not contain:
+The live tooling records what the real judges answer, as Recording v1, for `--replay` and `--report`. It is built and
+checked offline; nothing in it has been run against a real judge.
 
-- a small eval plugin run by `opencode run --standalone` in an isolated configuration, wrapping
-  `ctx.experimental.generate` in a recorder and creating one fresh `createAutoMode` per case;
-- a spike to settle how provider credentials reach the run, and whether `generate` can be called from that plugin;
-- an opt-in variable, `--max-calls` and a printed notice that each value goes to TypeSafe and the LLM provider, so a live
-  run never starts by accident and never runs in CI;
-- a first recording of the 60 case pilot, then a larger one.
+- **Launcher.** `live.mjs` starts `opencode run --standalone --format json --model mock/mock-model` with a throwaway
+  `HOME` and OpenCode config folder whose only plugin is `eval-plugin.mjs`, re-exported by file URL from a generated
+  `plugins/judge-eval/index.ts`. The installed b-agentic plugin is never loaded and nothing is written into
+  `~/.config/opencode`. `OPENCODE_BIN` names another binary, which the tests use for a stub.
+- **Agent model.** A loopback mock (`tests/opencode/mock-model.mjs`) is scripted with one harmless shell line per case,
+  `: judge-eval ID`, so agent tokens cost nothing.
+- **Eval plugin.** On `execute.before` it runs that case through `runCase`, with `ctx.experimental.generate` wrapped by
+  `recorder.mjs`, appends one Recording v1 line, and throws so the call never runs. Each case gets a fresh
+  `createAutoMode`, the plugin's own timeouts apply, and a hook lasts as long as one case. A missing `generate` is
+  reported in a status file and no line is written.
+- **Gate.** Without `--mock-judges` the launcher refuses, with exit 2 and before starting OpenCode, unless
+  `JUDGE_EVAL_LIVE=1` is set and `--max-calls N` is a positive integer, and always when `CI` is set. It then prints the case
+  count, how many cases reach the judges, the most calls they can make, both models, and a notice that each judged command
+  or URL goes to TypeSafe and the LLM provider and the case messages go to the LLM provider. A call past the cap is refused
+  before it is made: that case writes no line and later cases are not run.
+- **Output.** The recording goes to `$XDG_STATE_HOME/b-agentic/judge-eval/` (default `~/.local/state`) unless `--out` names
+  a path, which must be outside the repository and the OpenCode config folder. It is never committed.
+- **Credentials.** They reach the run only through OpenCode. `--credentials isolated` (the default) uses a throwaway data
+  folder and passes the environment variables named by `--pass-env NAME` by name; the launcher never prints a value.
+  `--credentials user-data` points OpenCode at the user's own data folder, as a path string; it is for a separate approval,
+  and writes an eval session into the user's OpenCode data. The launcher never opens, copies or prints a file or a key.
+- **Mock judges.** `--mock-judges` points `typesafe` and a `judgeprov` provider at the loopback mock behind a dead proxy,
+  so the whole chain runs with real OpenCode and no network. `live-cases.mjs e2e` and `pilot-mock` use it; they check that
+  a case after a hanging Jev call still gets a Jev answer, that the 60 case corpus gives 60 lines, and that the fixed
+  layers equal `--offline`. They skip without `opencode` unless `OPENCODE_PROBE_REQUIRE=1`.
 
-It sends commands to external providers and uses credentials, so it needs the user's approval for each run and an
-independent `b-review`.
+### Spike and pilot (not run)
+
+Each invocation below sends data to a provider and uses credentials, so each needs the user's approval, and none runs before
+an independent review of the live tooling has passed.
+
+1. A one case synthetic corpus with a case that reaches the judges (for example `npm run build`), `--max-calls 2` and
+   `--credentials isolated`. Read `jev.outcome`, `judge.outcome` and their `error_tag`, and the status file's `generate`.
+2. Only if step 1 shows an authentication error, and after a separate approval, the same with `--credentials user-data`.
+3. The 60 case pilot, with `--max-calls 80` (38 cases reach the judges, so at most 76 calls), then `--report`.
+
+### Not verified
+
+- Where OpenCode 2.6.3 keeps provider credentials, whether `--standalone` reads them from a database, and the environment
+  variable names TypeSafe uses.
+- Whether OpenCode sends traffic besides the judge calls in a live run, such as its model list.
+- That real providers answer `generate.decisions` and `generate.text` from a plugin: only mock judges were tried.
+- The real input shape of `webfetch` and `websearch`.
+- Whether the installed OpenCode ever limits a hook or a turn to fewer than the 60 scripted steps; the mock run did not.
+
+`--judge-all` and `--repeat K` are deferred until after the pilot. `--repeat` needs a Recording v2, because `parseRecording`
+refuses a repeated id.
 
 ## Out of scope
 
-- The live mode, any change to the plugin, the guard or the rendered permissions, and any change to Claude Code or Pi.
+- Any change to the plugin, the guard or the rendered permissions, and any change to Claude Code or Pi.
+- The spike and the pilot, until the user approves each invocation.
 - Measuring `execute`, edits, the user's own MCP asks or the guard's hard denies: no judge decides them.
 - Committed recordings, and any claim of accuracy drawn from synthetic data alone.
