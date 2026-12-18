@@ -2,7 +2,7 @@
 // real judge: gate, launch and paths use a stub OpenCode binary, recorder and cap use stub judges, and e2e
 // and pilot-mock run the installed OpenCode against loopback mock judges behind a dead proxy.
 // Usage: node live-cases.mjs [GROUP]; no group runs all of: gate, launch, paths, recorder, cap, out-exists, ci-set,
-// pass-env, out-path, notice, write-paths, e2e, pilot-mock.
+// pass-env, out-path, notice, judge-model, write-paths, e2e, pilot-mock.
 // e2e and pilot-mock skip without `opencode`, unless OPENCODE_PROBE_REQUIRE=1 turns the skip into a failure.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -22,6 +22,7 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { DEFAULT_JUDGES } from "../../../opencode/plugins/b-agentic/plugin-auto-mode.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "../../..");
@@ -69,6 +70,7 @@ probe().then((probed) => fs.writeFileSync(process.env.STUB_OUT, JSON.stringify({
   config,
   pluginIndex: read(path.join(configDir, "plugins", "judge-eval", "index.ts")),
   passed: process.env.EXAMPLE_TEST_KEY,
+  judges: JSON.parse(read(process.env.JUDGE_EVAL_JUDGES) ?? "null"),
   probed,
   paths: Object.fromEntries(["JUDGE_EVAL_OUT", "JUDGE_EVAL_STATUS", "JUDGE_EVAL_CORPUS", "JUDGE_EVAL_JUDGES", "HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"].map((name) => [name, process.env[name] ?? null])),
 })));
@@ -228,6 +230,14 @@ const groups = {
     assert.ok(seen.home.startsWith(tmpdir()), "HOME is a temporary folder");
     assert.ok(seen.configHome.startsWith(tmpdir()));
     assert.deepEqual(seen.plugins, ["judge-eval"], "only the eval plugin");
+    // Without --judge-model the plugin reads no judges file, and the default judge is named.
+    assert.equal(
+      seen.paths.JUDGE_EVAL_JUDGES,
+      "",
+      "no judges file in live mode",
+    );
+    assert.equal(seen.judges, null, "no judges file content");
+    assert.ok(text.includes("LLM judge model: openai/gpt-6-luna"), text);
     assert.equal(seen.config.model, "mock/mock-model");
     assert.match(
       seen.config.providers.mock.settings.baseURL,
@@ -390,6 +400,30 @@ const groups = {
       assert.equal(failed.line.judge.text, "ask");
       assert.match(failed.line.judge.prompt_sha256, /^[0-9a-f]{64}$/);
 
+      // A judge model named in the judges file is the one each line records, answered or skipped.
+      const haiku = { jev: judges.jev, judge: "anthropic/claude-haiku-5-5" };
+      env.judgesFile = write(
+        "haiku-judges.json",
+        JSON.stringify({
+          jev: DEFAULT_JUDGES.jev,
+          judge: { ...DEFAULT_JUDGES.judge, model: haiku.judge },
+        }),
+      );
+      const recordHaiku = (generate) =>
+        recordCase({
+          item,
+          env,
+          generate,
+          judges: haiku,
+          budget: createBudget(10),
+        });
+      const haikuAnswered = await recordHaiku(failing);
+      assert.equal(haikuAnswered.line.judge.outcome, "answer");
+      assert.equal(haikuAnswered.line.judge.model, haiku.judge);
+      const haikuSkipped = await recordHaiku(answering);
+      assert.equal(haikuSkipped.line.judge.outcome, "skipped");
+      assert.equal(haikuSkipped.line.judge.model, haiku.judge);
+
       // A call the plugin aborts by its timeout is recorded as a timeout.
       const hanging = {
         decisions: (_request, { signal }) =>
@@ -421,6 +455,8 @@ const groups = {
         ["answer", done.line],
         ["error", failed.line],
         ["timeout", slow.line],
+        ["haiku-answer", haikuAnswered.line],
+        ["haiku-skipped", haikuSkipped.line],
       ];
       for (const [name, line] of recorded) {
         const file = write(`${name}.jsonl`, `${JSON.stringify(line)}\n`);
@@ -1441,6 +1477,124 @@ const groups = {
     assert.match(text, /the cap is 1/, text);
     assert.match(text, /may stop the run early/, text);
     assert.doesNotMatch(text, /will stop/, text);
+  },
+
+  // P2-AC-14: --judge-model picks the LLM judge for a live run, and is refused anywhere else.
+  async "judge-model"() {
+    const failures = [];
+    const model = "anthropic/claude-haiku-5-5";
+    const corpus = corpusFile(small());
+
+    // Accepted: the notice names the model before the start, and the stub is handed a judges file that is
+    // DEFAULT_JUDGES with the judge model replaced.
+    const marker = path("marker.json");
+    const result = live_(
+      [
+        "--corpus",
+        corpus,
+        "--out",
+        path("rec.jsonl"),
+        "--max-calls",
+        "9",
+        "--judge-model",
+        model,
+        "--pass-env",
+        "STUB_OUT",
+      ],
+      { JUDGE_EVAL_LIVE: "1", STUB_OUT: marker },
+    );
+    const text = output(result);
+    if (!existsSync(marker)) {
+      failures.push(`accepted: refused: ${text.slice(0, 200)}`);
+    } else {
+      const seen = JSON.parse(readFileSync(marker, "utf8"));
+      const start = text.indexOf("starting OpenCode");
+      const named = text.indexOf(`LLM judge model: ${model}`);
+      if (named < 0 || start < named) failures.push("accepted: notice order");
+      if (!text.includes(DEFAULT_JUDGES.jev.model)) {
+        failures.push("accepted: the Jev model is not named");
+      }
+      if (text.includes(DEFAULT_JUDGES.judge.model)) {
+        failures.push("accepted: the default judge model is still named");
+      }
+      if (basename(seen.paths.JUDGE_EVAL_JUDGES ?? "") !== "judges.json") {
+        failures.push(
+          `accepted: JUDGE_EVAL_JUDGES is ${seen.paths.JUDGE_EVAL_JUDGES}`,
+        );
+      }
+      const expected = {
+        jev: DEFAULT_JUDGES.jev,
+        judge: { ...DEFAULT_JUDGES.judge, model },
+      };
+      if (JSON.stringify(seen.judges) !== JSON.stringify(expected)) {
+        failures.push(`accepted: judges file ${JSON.stringify(seen.judges)}`);
+      }
+    }
+
+    // Refused: exit 2 naming the option, before the corpus is read or anything is made.
+    /**
+     * @param {string} name
+     * @param {string[]} flags
+     * @param {RegExp} wanted
+     * @param {Record<string, string>} [env]
+     */
+    const refused = (name, flags, wanted, env = { JUDGE_EVAL_LIVE: "1" }) => {
+      const tmp = path("empty-tmp");
+      mkdirSync(tmp);
+      const outFolder = path("missing-out-folder");
+      const refusedMarker = path("marker.json");
+      const run = live_(
+        [
+          "--corpus",
+          path("missing-corpus.json"),
+          "--out",
+          join(outFolder, "rec.jsonl"),
+          "--max-calls",
+          "9",
+          "--pass-env",
+          "STUB_OUT",
+          ...flags,
+        ],
+        { ...env, JUDGE_EVAL_KEEP: "1", TMPDIR: tmp, STUB_OUT: refusedMarker },
+      );
+      const problems = [];
+      if (run.status !== 2) problems.push(`exit ${run.status}`);
+      if (!wanted.test(output(run))) problems.push(`no ${wanted}`);
+      if (/\n\s+at |Node\.js v\d/.test(output(run))) {
+        problems.push("a stack trace");
+      }
+      if (readdirSync(tmp).length > 0) problems.push("TMPDIR was used");
+      if (existsSync(outFolder)) problems.push("the --out folder was made");
+      if (existsSync(refusedMarker)) problems.push("OpenCode started");
+      if (problems.length > 0) failures.push(`${name}: ${problems.join("; ")}`);
+    };
+    const malformed = /--judge-model needs PROVIDER\/MODEL/;
+    for (const [name, value] of [
+      ["no slash", "claude-haiku-5-5"],
+      ["empty provider", "/claude-haiku-5-5"],
+      ["empty model", "anthropic/"],
+      ["a space", "anthropic/claude haiku"],
+      ["a shell character", "anthropic/claude;ls"],
+      ["a quote", 'anthropic/claude"x'],
+      ["a newline", "anthropic/claude\nx"],
+      ["a leading dash", "-anthropic/claude"],
+      ["a long provider", `${"p".repeat(65)}/claude`],
+      ["a long model", `anthropic/${"m".repeat(129)}`],
+    ]) {
+      refused(`malformed: ${name}`, ["--judge-model", value], malformed);
+    }
+    refused(
+      "given twice",
+      ["--judge-model", model, "--judge-model", "openai/gpt-6-luna"],
+      /--judge-model may be given once/,
+    );
+    refused(
+      "with --mock-judges",
+      ["--mock-judges", "--judge-model", model],
+      /--judge-model is for live mode only/,
+      {},
+    );
+    assert.deepEqual(failures, [], `\n${failures.join("\n")}`);
   },
 
   // P2-AC-6

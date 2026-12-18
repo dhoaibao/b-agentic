@@ -4,7 +4,7 @@
 // scripts. This file starts processes and writes files; the network is reached only by OpenCode itself.
 //
 //   JUDGE_EVAL_LIVE=1 node live.mjs --max-calls N [--out FILE] [--corpus FILE]
-//        [--credentials isolated|user-data] [--pass-env NAME]... [--log FILE]
+//        [--credentials isolated|user-data] [--pass-env NAME]... [--log FILE] [--judge-model PROVIDER/MODEL]
 //   node live.mjs --mock-judges [--out FILE] [--corpus FILE] [--log FILE]   (loopback mocks, no opt-in)
 //
 // Exit 0 when every case was recorded, 1 when the run was incomplete or failed, 2 when it refused to start.
@@ -43,8 +43,13 @@ const OPTIONS_WITH_VALUE = new Set([
   "--credentials",
   "--pass-env",
   "--log",
+  "--judge-model",
 ]);
 const FLAGS = new Set(["--mock-judges"]);
+// The LLM judge model of a live run, PROVIDER/MODEL: it is printed in the notice and written into a JSON file,
+// so only a plain set of characters passes. The plugin splits at the first slash, so the model may hold more.
+const JUDGE_MODEL =
+  /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\/[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
 
 const refuse = (message) => {
   console.error(`live.mjs: ${message}`);
@@ -60,6 +65,7 @@ function parse(argv) {
     credentials: "isolated",
     passEnv: [],
     log: "",
+    judgeModel: null,
     mock: false,
   };
   for (let index = 0; index < argv.length; index += 1) {
@@ -81,7 +87,12 @@ function parse(argv) {
     else if (arg === "--max-calls") options.maxCalls = value;
     else if (arg === "--credentials") options.credentials = value;
     else if (arg === "--log") options.log = value;
-    else options.passEnv.push(value);
+    else if (arg === "--judge-model") {
+      if (options.judgeModel !== null) {
+        return { error: "--judge-model may be given once" };
+      }
+      options.judgeModel = value;
+    } else options.passEnv.push(value);
   }
   return { options };
 }
@@ -277,6 +288,14 @@ async function main(argv) {
   if (!["isolated", "user-data"].includes(options.credentials)) {
     return refuse("--credentials is isolated or user-data");
   }
+  if (options.judgeModel !== null) {
+    if (options.mock) return refuse("--judge-model is for live mode only");
+    if (!JUDGE_MODEL.test(options.judgeModel)) {
+      return refuse(
+        "--judge-model needs PROVIDER/MODEL using letters, digits and . _ : - (more / allowed in the model)",
+      );
+    }
+  }
   for (const name of options.passEnv) {
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
       return refuse(`--pass-env names a variable, not ${JSON.stringify(name)}`);
@@ -425,7 +444,10 @@ async function main(argv) {
   const bound = judged * 2;
   const judgeModels = options.mock
     ? { jev: "typesafe/jev-latest", judge: "judgeprov/judge" }
-    : { jev: DEFAULT_JUDGES.jev.model, judge: DEFAULT_JUDGES.judge.model };
+    : {
+        jev: DEFAULT_JUDGES.jev.model,
+        judge: options.judgeModel ?? DEFAULT_JUDGES.judge.model,
+      };
   console.log(
     `judge eval ${options.mock ? "with mock judges" : "LIVE"}: ${corpus.cases.length} cases, ${judged} reach the judges, at most ${bound} judge calls${options.maxCalls === "" ? "" : `; the cap is ${options.maxCalls}${maxCalls < bound ? " and may stop the run early" : ""}`}.`,
   );
@@ -502,6 +524,17 @@ async function main(argv) {
       },
     };
     let judgesFile = "";
+    if (!options.mock && options.judgeModel !== null) {
+      // The Jev entry and both timeouts stay the defaults; only the LLM judge model is replaced.
+      judgesFile = join(work, "judges.json");
+      writeFileSync(
+        judgesFile,
+        JSON.stringify({
+          jev: DEFAULT_JUDGES.jev,
+          judge: { ...DEFAULT_JUDGES.judge, model: options.judgeModel },
+        }),
+      );
+    }
     if (options.mock) {
       providers.judgeprov = {
         package: "@opencode/ai/providers/openai-compatible",

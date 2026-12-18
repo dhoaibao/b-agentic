@@ -68,10 +68,10 @@ node tests/opencode/judge-eval/run.mjs --offline [--json]
 node tests/opencode/judge-eval/run.mjs --replay FILE [--json]
 node tests/opencode/judge-eval/run.mjs --report FILE [--json]
 node tests/opencode/judge-eval/run-cases.mjs [lint|corpus|offline|flags|replay|sweep|report]
-node tests/opencode/judge-eval/live-cases.mjs [gate|launch|paths|recorder|cap|out-exists|ci-set|pass-env|out-path|notice|write-paths|e2e|pilot-mock]
+node tests/opencode/judge-eval/live-cases.mjs [gate|launch|paths|recorder|cap|out-exists|ci-set|pass-env|out-path|notice|judge-model|write-paths|e2e|pilot-mock]
 node tests/opencode/judge-eval/live.mjs --mock-judges [--out FILE] [--corpus FILE] [--log FILE]
 JUDGE_EVAL_LIVE=1 node tests/opencode/judge-eval/live.mjs --max-calls N [--out FILE] [--corpus FILE] \
-  [--credentials isolated|user-data] [--pass-env NAME]... [--log FILE]
+  [--credentials isolated|user-data] [--pass-env NAME]... [--log FILE] [--judge-model PROVIDER/MODEL]
 ```
 
 `--corpus FILE` names another corpus, which the tests use for seeded corpora. Exit 0 is success, 1 a failure (a lint error,
@@ -193,6 +193,11 @@ Checked by [`live-cases.mjs`](../../tests/opencode/judge-eval/live-cases.mjs), w
   `FILE.judge` is not a regular file; `--out`, `--log`, `FILE.judge` and `--corpus` must be four different files; an
   existing log with more than one hard link is refused; an empty `XDG_*` variable counts as unset, and an empty or relative
   `HOME`, or a non-empty relative `XDG_CONFIG_HOME`, `XDG_STATE_HOME` or `XDG_DATA_HOME`, is refused (`write-paths`).
+- P2-AC-14: `--judge-model PROVIDER/MODEL` (live mode only) replaces the LLM judge model: the notice names it before the
+  start, the launcher writes `judges.json` in its work folder (the defaults, with the judge model replaced) and hands its
+  path to the eval plugin, and each recording line names that model; without the flag nothing changes. A value that is
+  not a plain `PROVIDER/MODEL`, a second `--judge-model`, and the flag with `--mock-judges` exit 2 naming the option,
+  before the corpus is read or anything is made (`judge-model`, `launch`, `recorder`).
 
 ## Decision rule
 
@@ -274,6 +279,12 @@ checked offline; nothing in it has been run against a real judge.
   a case after a hanging Jev call still gets a Jev answer, that the 60 case corpus gives 60 lines, and that the fixed
   layers equal `--offline`. They skip without `opencode` unless `OPENCODE_PROBE_REQUIRE=1`.
 
+- **Judge model.** `--judge-model PROVIDER/MODEL` runs the LLM judge on another model for the eval only; the shipped
+  default in the plugin is not changed. It is accepted once, in live mode only, and must match
+  `^[A-Za-z0-9][A-Za-z0-9_-]{0,63}/[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$`, because the value is printed and written into JSON.
+  The Jev entry and both timeouts stay the plugin's defaults (15000 ms for the judge). A recording holds one model per
+  judge (`parseRecording` refuses two), and `--report` does not name the model, so comparing two judge models means two
+  recordings and reading `judge.model`.
 - **Keeping the work folder.** `JUDGE_EVAL_KEEP=1` keeps the throwaway work folder, which is otherwise deleted, so a failed
   run can be diagnosed (stderr is ignored in live mode). The folder is in the temporary folder (created with mode 0700, an
   inference from `mkdtemp`) and can hold the throwaway config, the isolated OpenCode data folder with its sessions and
@@ -300,12 +311,21 @@ an independent review of the live tooling has passed.
   containment check. Not tested.
 - The user-data folder that `--credentials user-data` hands to OpenCode is not checked: OpenCode writes there by design.
 
+### Spike results (2026-12-18)
+
+A one case spike (`npm run build`, `--max-calls 2`) with `--credentials isolated` and no `--pass-env` gave
+`Generate.ModelNotFoundError` for both judges in a few milliseconds: nothing reached a network. With
+`--credentials user-data` Jev answered (about 400 ms) and the LLM judge `openai/gpt-6-luna` again gave
+`Generate.ModelNotFoundError`, although `opencode models` lists that id. The cause is probably the launcher's
+throwaway environment (an unverified inference). `--judge-model` changes the judge model only and does not address it.
+
 ### Not verified
 
 - Where OpenCode 2.6.3 keeps provider credentials, whether `--standalone` reads them from a database, and the environment
   variable names TypeSafe uses.
 - Whether OpenCode sends traffic besides the judge calls in a live run, such as its model list.
-- That real providers answer `generate.decisions` and `generate.text` from a plugin: only mock judges were tried.
+- That real providers answer `generate.text` from a plugin: Jev answered `generate.decisions` in one spike case, and the
+  LLM judge has not answered yet.
 - The real input shape of `webfetch` and `websearch`.
 - Whether the installed OpenCode ever limits a hook or a turn to fewer than the 60 scripted steps; the mock run did not.
 
