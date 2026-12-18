@@ -57,6 +57,31 @@ SCENARIOS = (
         "the handed-off approach and quality criteria (the approved steps, invariants, and non-goals)",
     ),
     (
+        "review request fit",
+        "b-review",
+        "also judge whether the acceptance criteria and the candidate together solve that request",
+    ),
+    (
+        "review request gap",
+        "b-review",
+        "A `Request gap:` follow-up is the user's to settle: report it and ask before acting on the verdict",
+    ),
+    (
+        "plan red step",
+        "b-plan",
+        "Give each automated criterion a `red` value: `required` when it changes observable behavior",
+    ),
+    (
+        "qa red evidence",
+        "b-qa",
+        "A criterion marked `red: required` passes only with the failing run recorded before the change",
+    ),
+    (
+        "flow red record",
+        "b-flow",
+        "`record ac AC-n pass` is refused for a `red: required` criterion without that run",
+    ),
+    (
         "review check fingerprint",
         "b-review",
         "A check result that does not name F0 as the fingerprint it ran on is a stale required check",

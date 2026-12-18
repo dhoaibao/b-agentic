@@ -173,7 +173,7 @@ make_repo "$repoK"
 ok "$repoK" s1 init canary-slug-zzz
 jq -n '{request: "canary-request-zzz", answers: [], behavior: {current: [], new: ["canary-behavior-zzz"],
   examples: [{input: "a", output: "b"}, {input: "c", output: "d"}], non_goals: []},
-  criteria: [{id: "AC-1", when: "a", then: "b", evidence: "automated", command: "make canary-cmd-zzz"}],
+  criteria: [{id: "AC-1", when: "a", then: "b", evidence: "automated", command: "make canary-cmd-zzz", red: "config"}],
   scope_paths: ["a.txt"], out_of_scope: [], consent: {commit: "no", branch_target: "current"}, size: "quick"}' \
   | br "$repoK" s1 write spec >/dev/null || fail "write canary spec"
 jq -n '{steps: [{id: "S-1", action: "canary-action-zzz", paths: ["a.txt"], done_when: "canary-done-zzz"}], checks: ["make canary-cmd-zzz"], invariants: [], stop_conditions: []}' \

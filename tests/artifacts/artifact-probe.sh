@@ -246,6 +246,17 @@ lint_bad spec '.criteria[1].id = "AC-3"' "non-contiguous ids"
 lint_bad spec '.criteria[0].evidence = "magic"' "unknown evidence type"
 lint_bad spec '.criteria[0].command = "run `x`"' "backtick in a command"
 lint_bad spec '.criteria[0].extra = 1' "unknown field"
+lint_bad spec 'del(.criteria[0].red)' "a new automated criterion without red"
+grep -Fq 'criteria[0].red: required on a new automated criterion' "$work/err" || fail "the missing-red refusal must name the field: $(cat "$work/err")"
+lint_bad spec '.criteria[0].red = "maybe"' "red outside the vocabulary"
+lint_bad spec '.criteria[1].red = "required"' "red on an inspection criterion"
+grep -Fq 'criteria[1].red: only an automated criterion carries red' "$work/err" || fail "the misplaced-red refusal must name the field: $(cat "$work/err")"
+for red_value in required unchanged docs prompt config refactor; do
+  br "$repo" lint spec < <(example spec | jq -c --arg v "$red_value" '.criteria[0].red = $v')
+  [ "$rc" -eq 0 ] || fail "red $red_value must lint: $(cat "$work/err")"
+done
+br "$repo" lint spec < <(example spec | jq -c '.criteria[0].evidence = "ci" | del(.criteria[0].red)')
+[ "$rc" -eq 0 ] || fail "a ci criterion needs no red: $(cat "$work/err")"
 lint_bad spec '.scope_paths = ["config/secrets.yaml"]' "protected scope path"
 lint_bad spec '.scope_paths = ["config/SECRETS.yaml"]' "protected scope path in another case"
 lint_bad spec '.scope_paths = ["/etc/passwd"]' "absolute scope path"
@@ -395,6 +406,8 @@ br "$repo" write spec < <(example spec)
 [ "$(jq -r .file <<<"$out")" = spec.md ] || fail "write spec result"
 head -1 "$run_dir/spec.md" | grep -Fq '<!-- b-run:spec v1 -->' || fail "rendered spec marker"
 grep -Fq -- '- AC-1: WHEN export runs with --json THEN stdout is valid JSON' "$run_dir/spec.md" || fail "rendered criterion"
+grep -Fxq -- '  - Red: required' "$run_dir/spec.md" || fail "rendered red value"
+[ "$(grep -c -- '  - Red:' "$run_dir/spec.md")" = 1 ] || fail "only the criterion that carries red renders it"
 for line in '## Consent' '- Commit: no' '- Push or PR: never'; do
   grep -Fq -- "$line" "$run_dir/spec.md" || fail "rendered consent: $line"
 done
@@ -689,7 +702,7 @@ mkdir -p "$repo/src" "$repo/tests/unit"
 printf 'x\n' >"$repo/src/export.py"
 printf 'x\n' >"$repo/tests/unit/test_export.py"
 step_tree=$(tree_of "$repo")
-ok "$repo" scope-check --base "$base_tree" --tree "$step_tree" --step S-1
+ok "$repo" scope-check --base "$base_tree" --tree "$step_tree" --step S-2
 [ "$(jq -c '[.ok, .changed, .outside_step, .outside_scope, .protected]' <<<"$out")" = '[true,2,1,[],[]]' ] \
   || fail "a step inside the scope passes, and a path outside its own paths is only counted: $out"
 ok "$repo" scope-check --base "$step_tree" --tree "$step_tree" --step S-2
@@ -718,7 +731,7 @@ rm -rf "$repo/src" "$repo/tests"
 setphase "$repo" review
 ok "$repo" handoff review
 grep -Fq 'REVIEW handoff for run' <<<"$out" || fail "review packet header"
-grep -Fq -- '- AC-1: WHEN export runs with --json THEN stdout is valid JSON (automated; command `pytest tests/test_export.py`)' <<<"$out" || fail "packet criteria: $out"
+grep -Fq -- '- AC-1: WHEN export runs with --json THEN stdout is valid JSON (automated; command `pytest tests/test_export.py`; red required)' <<<"$out" || fail "packet criteria: $out"
 grep -Fq 'Round: 1' <<<"$out" || fail "review round"
 grep -Fq 'Review trigger: none recorded' <<<"$out" || fail "no trigger before one is recorded"
 grep -Fq 'Prior review' <<<"$out" && fail "round 1 has no prior review section"
@@ -763,15 +776,40 @@ invalid "$repo" handoff nope
 grep -Fq 'clarify, implement, verify, review, fix, qa, commit' "$work/err" || fail "an unknown phase must name the phases: $(cat "$work/err")"
 # The review and QA packets keep their sections; every other phase has a packet too.
 ok "$repo" handoff qa
-[ "$(grep '^## ' <<<"$out" | tr '\n' '|')" = '## Acceptance criteria|## Scope|## Recorded checks|## Changed paths|## Included ignored artifacts|## Earlier follow-ups|' ] \
-  || fail "the QA packet sections must not change: $out"
+[ "$(grep '^## ' <<<"$out" | tr '\n' '|')" = '## Acceptance criteria|## Red evidence|## Scope|## Recorded checks|## Changed paths|## Included ignored artifacts|## Earlier follow-ups|' ] \
+  || fail "the QA packet sections with a red criterion: $out"
+grep -Fxq -- '- AC-1: not recorded' <<<"$out" || fail "the QA packet must say that red is not recorded: $out"
 grep -Fq 'Approved plan' <<<"$out" && fail "the QA packet carries no plan: $out"
-# The reviewer gets the approved plan as its quality criteria, between the criteria and the scope.
+grep -Fq '## Request' <<<"$out" && fail "the QA packet carries no request: $out"
+# A red record counts only while its command is the criterion's command.
+red_record='{"AC-1": {cmd: $cmd, exit: 1, fingerprint: ("a" * 64), step: "S-1"}}'
+jq --arg cmd 'pytest tests/test_export.py' ".red = $red_record" "$state_file" >"$tmp" && cp "$tmp" "$state_file"
+ok "$repo" handoff qa
+grep -Fxq -- '- AC-1: recorded, exit 1 after S-1' <<<"$out" || fail "the QA packet must name the red record: $out"
+jq '.red["AC-1"].step = ""' "$state_file" >"$tmp" && cp "$tmp" "$state_file"
+ok "$repo" handoff qa
+grep -Fxq -- '- AC-1: recorded, exit 1 before the first step' <<<"$out" || fail "a red record made before any step must say so: $out"
+jq --arg cmd 'pytest -q' ".red = $red_record" "$state_file" >"$tmp" && cp "$tmp" "$state_file"
+ok "$repo" handoff qa
+grep -Fxq -- '- AC-1: not recorded' <<<"$out" || fail "a red record of another command must not count: $out"
+jq 'del(.red)' "$state_file" >"$tmp" && cp "$tmp" "$state_file"
+# The reviewer gets the user's own words, and the approved plan as its quality criteria.
 ok "$repo" handoff review
-[ "$(grep '^## ' <<<"$out" | tr '\n' '|')" = '## Acceptance criteria|## Approved plan|## Invariants|## Out of scope|## Scope|## Recorded checks|## Changed paths|## Included ignored artifacts|## Earlier follow-ups|' ] \
+[ "$(grep '^## ' <<<"$out" | tr '\n' '|')" = '## Request|## Clarify answers|## Acceptance criteria|## Approved plan|## Invariants|## Out of scope|## Scope|## Recorded checks|## Changed paths|## Included ignored artifacts|## Earlier follow-ups|' ] \
   || fail "the review packet sections: $out"
-grep -Fxq -- '- S-1: Add the --json flag' <<<"$out" || fail "the review packet must list the approved steps: $out"
-grep -Fxq -- '- S-2: Cover it with a test' <<<"$out" || fail "the review packet must list every approved step: $out"
+grep -Fxq -- '> Add a --json flag to the export command.' <<<"$(sed -n '/^## Request$/,/^## Clarify answers$/p' <<<"$out")" || fail "the review packet must carry the request: $out"
+grep -Fxq -- '- Q: Which formats? A: JSON only.' <<<"$(sed -n '/^## Clarify answers$/,/^## Acceptance criteria$/p' <<<"$out")" || fail "the review packet must carry the clarify answers: $out"
+setphase "$repo" clarify
+ok "$repo" write spec < <(example spec | jq -c '.answers = []')
+setphase "$repo" review
+ok "$repo" handoff review
+[ "$(sed -n '/^## Clarify answers$/{n;p;}' <<<"$out")" = '- none' ] || fail "a spec without answers must say none: $out"
+setphase "$repo" clarify
+ok "$repo" write spec < <(example spec)
+setphase "$repo" review
+ok "$repo" handoff review
+grep -Fxq -- '- S-1: Add a failing test for --json' <<<"$out" || fail "the review packet must list the approved steps: $out"
+grep -Fxq -- '- S-2: Add the --json flag' <<<"$out" || fail "the review packet must list every approved step: $out"
 grep -Fxq -- '- The table output is unchanged' <<<"$(sed -n '/^## Invariants/,/^## Out of scope/p' <<<"$out")" || fail "the review packet must carry the invariants: $out"
 scope_out=$(sed -n '/^## Out of scope/,/^## Scope/p' <<<"$out")
 grep -Fxq -- '- CSV output' <<<"$scope_out" || fail "the review packet must carry the spec's out of scope: $out"
@@ -787,19 +825,20 @@ for packet in review qa; do
     || fail "the $packet packet must name the fingerprint the checks ran on: $out"
   grep -Fxq -- '- `pytest tests/test_export.py` exit 0' <<<"$out" || fail "the $packet packet must keep the check lines: $out"
 done
-[ "$(grep '^## ' <<<"$out" | tr '\n' '|')" = '## Acceptance criteria|## Scope|## Recorded checks|## Changed paths|## Included ignored artifacts|## Earlier follow-ups|' ] \
-  || fail "the QA packet sections must not change with recorded checks: $out"
+[ "$(grep '^## ' <<<"$out" | tr '\n' '|')" = '## Acceptance criteria|## Red evidence|## Scope|## Recorded checks|## Changed paths|## Included ignored artifacts|## Earlier follow-ups|' ] \
+  || fail "the QA packet sections with recorded checks: $out"
 jq --argjson c "$saved_candidate" '.candidate = $c' "$state_file" >"$tmp" && cp "$tmp" "$state_file"
 ok "$repo" handoff implement
 grep -Fq 'IMPLEMENT handoff for run' <<<"$out" || fail "implement packet header"
-grep -Fq -- '- S-1 [open]: Add the --json flag' <<<"$out" || fail "an unrecorded step must be open: $out"
+grep -Fq -- '- S-1 [open]: Add a failing test for --json' <<<"$out" || fail "an unrecorded step must be open: $out"
+[ "$(sed -n '/^## Red evidence$/{n;p;}' <<<"$out")" = '- AC-1: not recorded' ] || fail "the implement packet must say that red is not recorded: $out"
 grep -Fq '  - Depends on: S-1' <<<"$out" || fail "the packet must name what a step waits for: $out"
 grep -Fq '  - Depends on: none' <<<"$out" || fail "the first step waits for none: $out"
 grep -Fq -- '- A path outside the spec scope is needed' <<<"$out" || fail "the packet must carry the stop conditions: $out"
 jq '.steps = {"S-1": {status: "done", fingerprint: ("a" * 64)}}' "$state_file" >"$tmp" && cp "$tmp" "$state_file"
 ok "$repo" handoff implement
-grep -Fq -- '- S-1 [recorded]: Add the --json flag' <<<"$out" || fail "a recorded step must be marked: $out"
-grep -Fq -- '- S-2 [open]: Cover it with a test' <<<"$out" || fail "the next step must stay open: $out"
+grep -Fq -- '- S-1 [recorded]: Add a failing test for --json' <<<"$out" || fail "a recorded step must be marked: $out"
+grep -Fq -- '- S-2 [open]: Add the --json flag' <<<"$out" || fail "the next step must stay open: $out"
 ok "$repo" handoff verify
 grep -Fq -- '- `pytest tests/test_export.py`: not recorded' <<<"$out" || fail "a plan check without a result must be named: $out"
 grep -Fq 'Checks that could not run (exit 126/127): 0' <<<"$out" || fail "a state without the counter must print 0: $out"
@@ -847,11 +886,11 @@ expected='<!-- b-run:plan v1 -->
 # Plan
 
 ## Steps
-- S-1: Add the --json flag
-  - Paths: `src/export.py`
-  - Done when: export --json prints valid JSON
-- S-2: Cover it with a test
+- S-1: Add a failing test for --json
   - Paths: `tests/test_export.py`
+  - Done when: red for AC-1: pytest tests/test_export.py fails
+- S-2: Add the --json flag
+  - Paths: `src/export.py`
   - Done when: the test passes
 
 ## Checks
@@ -915,7 +954,7 @@ ok "$dep_repo" write plan < <(example plan | jq -c '.worker_steps = ["S-2"]')
 ok "$dep_repo" validate
 [ "$(jq -c '.artifacts.plan.worker_steps' <<<"$out")" = '["S-2"]' ] || fail "the summary must list the worker steps: $out"
 ok "$dep_repo" handoff implement
-grep -Fxq -- '- S-2 [open]: Cover it with a test (worker step)' <<<"$out" || fail "a worker step must be marked in the full packet: $out"
+grep -Fxq -- '- S-2 [open]: Add the --json flag (worker step)' <<<"$out" || fail "a worker step must be marked in the full packet: $out"
 [ "${out// (worker step)/}" = "$plain_implement" ] || fail "the marker is the only difference in the full packet: $out"
 # The packet of one step: what that step needs, and what the main session compares afterwards.
 dep_state="$(rundir "$dep_repo")/state.json"
@@ -929,7 +968,7 @@ grep -Fxq 'Step: S-2 (worker step)' <<<"$out" || fail "the Pi step packet must s
 grep -Fq -- '- Never write under .b-agentic, a likely-secret path, or git history, and run no b-state.mjs or b_run.py command (nor its b-state or b-run wrapper).' <<<"$out" \
   || fail "the Pi worker-step packet must forbid the state/run wrappers: $out"
 B_AGENTIC_HELPER_DIR="$pi_override" ok "$dep_repo" handoff implement
-grep -Fxq -- '- S-2 [open]: Cover it with a test (worker step)' <<<"$out" || fail "the Pi full packet must mark the worker step: $out"
+grep -Fxq -- '- S-2 [open]: Add the --json flag (worker step)' <<<"$out" || fail "the Pi full packet must mark the worker step: $out"
 pi_help=$(B_AGENTIC_HELPER_DIR="$pi_override" python3 -I -B "$cli" help | grep -F -- '--owner NAME')
 grep -Fq '(default: PI_SESSION_ID)' <<<"$pi_help" || fail "the Pi help must name PI_SESSION_ID: $pi_help"
 claude_help=$(python3 -I -B "$cli" help | grep -F -- '--owner NAME')
@@ -938,7 +977,7 @@ ok "$dep_repo" handoff implement --step S-2
 grep -Fxq 'Step base tree: not recorded' <<<"$out" || fail "a run without a step base says so: $out"
 grep -Fxq "State revision: $(jq -r .rev "$dep_state")" <<<"$out" || fail "the packet must carry the state revision: $out"
 grep -Fxq 'Follow-ups revision: 0' <<<"$out" || fail "the packet must carry the follow-ups revision: $out"
-grep -Fxq -- '- S-2 [open]: Cover it with a test' <<<"$out" || fail "the step packet must carry the step: $out"
+grep -Fxq -- '- S-2 [open]: Add the --json flag' <<<"$out" || fail "the step packet must carry the step: $out"
 grep -Fxq '  - Depends on: S-1 (open)' <<<"$out" || fail "the step packet must give the status of what the step waits for: $out"
 [ "$(grep '^## ' <<<"$out" | tr '\n' '|')" = '## Step|## Acceptance criteria|## Scope|## Out of scope|## Invariants|## Stop conditions|## Boundaries|## Changed paths|' ] \
   || fail "the step packet sections: $out"
@@ -1656,6 +1695,33 @@ grep -Fq 'plan.parallel_steps is retired (ADR-042)' "$work/err" || fail "a legac
 ok "$legacy_plan_repo" write plan < <(example plan | jq -c "$legacy_three")
 grep -Fq 'may run together' "$legacy_plan_dir/plan.md" && fail "a rewritten plan must drop the retired section"
 ok "$legacy_plan_repo" validate
+
+# --- a spec recorded before criteria carried red, or under a schema without the field ----------
+# An install can keep an older artifacts.yaml beside newer helpers: it must require nothing, and what it wrote must
+# still validate and render the same under the current schema.
+old_kit="$work/old-schema"
+mkdir -p "$old_kit/bin" "$old_kit/references"
+cp "$cli" "$cli_lib" "$old_kit/bin/"
+jq 'del(.kinds.spec.fields.criteria.items.fields.red, .kinds.spec.example.criteria[].red)' "$schema" >"$old_kit/references/artifacts.yaml"
+nored_repo="$work/no-red"
+make_repo "$nored_repo"
+newrun "$nored_repo"
+rc=0
+out=$(cd "$nored_repo" && example spec | jq -c 'del(.criteria[].red)' | python3 -I -B "$old_kit/bin/b_run.py" write spec --owner s1 2>"$work/err") || rc=$?
+[ "$rc" -eq 0 ] || fail "a schema without red must take an automated criterion without it: rc=$rc $(cat "$work/err")"
+ok "$nored_repo" write plan < <(example plan)
+ok "$nored_repo" validate
+[ "$(jq -c '.artifacts.spec.criteria' <<<"$out")" = '[{"id":"AC-1","evidence":"automated"},{"id":"AC-2","evidence":"inspection"}]' ] \
+  || fail "the summary of a spec without red keeps its shape: $out"
+grep -Fq 'Red:' "$(rundir "$nored_repo")/spec.md" && fail "a spec without red must render no Red line"
+ok "$nored_repo" handoff implement
+grep -Fq 'Red evidence' <<<"$out" && fail "a spec without red gets no Red evidence section: $out"
+grep -Fq '; red ' <<<"$out" && fail "a spec without red gets no red in its criterion lines: $out"
+invalid "$nored_repo" write spec < <(example spec | jq -c 'del(.criteria[].red)')
+ok "$nored_repo" write spec < <(example spec)
+ok "$nored_repo" validate
+[ "$(jq -c '.artifacts.spec.criteria[0]' <<<"$out")" = '{"id":"AC-1","evidence":"automated","red":"required","command":"pytest tests/test_export.py"}' ] \
+  || fail "the summary must give the red value and the command b-state compares: $out"
 
 # --- runs and prune: only finished, old, non-active runs of plain files are ever removed ------
 old_stamp=2026-01-01T00:00:00.000Z

@@ -4,6 +4,7 @@ import {
   BUDGET_REASON,
   BUDGET_WINDOW_S,
   countedSeconds,
+  redRecord,
 } from "./b-state-core.mjs";
 import {
   currentFingerprint,
@@ -69,6 +70,10 @@ export async function nextSteps(root, state, art, fingerprint = "") {
   if (!art)
     return [`the run artifacts could not be read: ${runCmd("validate")}`];
   const { spec, plan, qa, followups } = art.artifacts;
+  // Criteria that may pass only after their command failed before the change, and have no such run.
+  const redOwed = (spec?.criteria ?? []).filter(
+    (c) => c.red === "required" && !redRecord(state, c),
+  );
   if (state.phase === "done") {
     // A finished program run owes the next one; the chain check judges it (ADR-048).
     const slug = spec?.program?.runs[0];
@@ -105,6 +110,12 @@ export async function nextSteps(root, state, art, fingerprint = "") {
     const handed = workerSteps(art);
     return [
       ...(owed.length > 0 ? [runCmd("handoff implement")] : []),
+      // Before the steps: once the change is applied, the failing run can no longer be recorded.
+      ...redOwed.map((c) =>
+        owed.length > 0
+          ? `${c.id} must fail before the change: once the step that adds its test is recorded and before the change itself, run \`${c.command}\`, see it fail, then ${stateCmd(`record red ${c.id} --cmd ${shellQuote(c.command)} --exit <its exit code>`)}`
+          : `${c.id} has no failing run recorded and every plan step is recorded: its QA row will be a gap unless the user waives it`,
+      ),
       ...owed.map((id) =>
         handed.includes(id)
           ? `hand ${id} to one b-worker with ${runCmd(`handoff implement --step ${id}`)} and wait for its report (or apply it yourself), then ${stateCmd(`record step ${id} --by worker`)} (--by main when the main session applied it)`
@@ -203,9 +214,21 @@ export async function nextSteps(root, state, art, fingerprint = "") {
         `${stateCmd("record ac AC-n <result>")} for each row, then ${stateCmd("record qa --verdict V")}`,
       ];
     }
+    // As `record ac` judges it: a failing run taken on the candidate itself backs no pass.
+    const marked = (spec?.criteria ?? []).filter((c) => c.red === "required");
+    const candidate =
+      marked.length > 0 ? fingerprint || (await currentFingerprint(state)) : "";
+    const unbacked = marked.filter((c) => {
+      const red = redRecord(state, c);
+      return !red || red.fingerprint === candidate;
+    });
     const steps = qa.rows
       .filter((row) => state.ac[row.ac]?.status !== row.result)
-      .map((row) => stateCmd(`record ac ${row.ac} ${row.result}`));
+      .map((row) =>
+        row.result === "pass" && unbacked.some((c) => c.id === row.ac)
+          ? `${row.ac} has no failing run recorded before the change: rewrite its row as gap with ${runCmd("write qa")}, or as waived when the user waives it`
+          : stateCmd(`record ac ${row.ac} ${row.result}`),
+      );
     if (state.qa.verdict !== qa.verdict) {
       steps.push(stateCmd(`record qa --verdict "${qa.verdict}"`));
     }

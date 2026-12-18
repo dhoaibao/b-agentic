@@ -332,6 +332,8 @@ def check_rules(kind: str, data: dict, ctx: dict, schema: dict, previous: dict |
         _contiguous([c["id"] for c in data["criteria"]], "AC", "criteria")
         for i, criterion in enumerate(data["criteria"]):
             _command_or_source(criterion, f"criteria[{i}]", schema)
+            if "red" in criterion and criterion["evidence"] != "automated":
+                raise Invalid(f"criteria[{i}].red: only an automated criterion carries red")
         for i, glob in enumerate(data["scope_paths"]):
             _scope_glob_ok(glob, f"scope_paths[{i}]")
         program = data.get("program")
@@ -458,6 +460,8 @@ def render(kind: str, data: dict) -> str:
             out.append(f"- {c['id']}: WHEN {c['when']} THEN {c['then']}")
             out.append(f"  - Evidence: {c['evidence']}")
             out.append(f"  - Command: `{c['command']}`" if "command" in c else f"  - Source: {c['source']}")
+            if "red" in c:
+                out.append(f"  - Red: {c['red']}")
         out += [
             "",
             "## Scope",
@@ -828,7 +832,11 @@ def summary(data: dict) -> dict:
         out["reviews"] = [{k: r[k] for k in ("n", "round", "fingerprint", "final")} for r in data["reviews"]]
     if "spec" in data:
         out["spec"] = {
-            "criteria": [{k: c[k] for k in ("id", "evidence")} for c in data["spec"]["criteria"]],
+            # b-state gates a pass on `red`, and compares a red run's command with `command`.
+            "criteria": [
+                {k: c[k] for k in ("id", "evidence", *(("red", "command") if "red" in c else ()))}
+                for c in data["spec"]["criteria"]
+            ],
             "scope_paths": data["spec"]["scope_paths"],
             "consent": data["spec"]["consent"],
             # b-state checks a quick run against its limits from these.
@@ -970,7 +978,20 @@ def validate_input(kind: str, value: object, ctx: dict, schema: dict, previous: 
     crossed = check_rules(kind, cast(dict, value), ctx, schema, previous)
     if kind == "followups":
         require_analytics(cast(dict, value), previous, schema)
+    if kind == "spec":
+        require_red(cast(dict, value), schema)
     return crossed
+
+
+def require_red(data: dict, schema: dict) -> None:
+    """A new automated criterion says whether it must fail first. Input only: older recorded specs lack the field."""
+    # An install can keep an older, user-edited artifacts.yaml: require only what that schema can record.
+    if "red" not in schema["kinds"]["spec"]["fields"]["criteria"]["items"]["fields"]:
+        return
+    for i, criterion in enumerate(data["criteria"]):
+        if criterion["evidence"] == "automated" and "red" not in criterion:
+            values = ", ".join(schema["enums"]["red_evidence"])
+            raise Invalid(f"criteria[{i}].red: required on a new automated criterion; one of {values}")
 
 
 def require_analytics(data: dict, previous: dict | None, schema: dict) -> None:
@@ -1385,7 +1406,25 @@ def _criteria_lines(spec: dict) -> list[str]:
     out = []
     for c in spec["criteria"]:
         ref = f"command `{c['command']}`" if "command" in c else f"source {c['source']}"
-        out.append(f"- {c['id']}: WHEN {c['when']} THEN {c['then']} ({c['evidence']}; {ref})")
+        red = f"; red {c['red']}" if "red" in c else ""
+        out.append(f"- {c['id']}: WHEN {c['when']} THEN {c['then']} ({c['evidence']}; {ref}{red})")
+    return out
+
+
+def _red_lines(state: dict, spec: dict) -> list[str]:
+    """What the state holds for each criterion that must have failed first; nothing for a spec without one."""
+    owed = [c for c in spec["criteria"] if c.get("red") == "required"]
+    if not owed:
+        return []
+    records = state.get("red") or {}
+    out = ["", "## Red evidence"]
+    for c in owed:
+        record = records.get(c["id"]) if isinstance(records, dict) else None
+        if not isinstance(record, dict) or record.get("cmd") != c["command"]:
+            out.append(f"- {c['id']}: not recorded")
+            continue
+        when = f"after {record['step']}" if record.get("step") else "before the first step"
+        out.append(f"- {c['id']}: recorded, exit {record.get('exit')} {when}")
     return out
 
 
@@ -1419,7 +1458,7 @@ def _packet_implement(root: Path, state: dict, data: dict) -> list[str]:
     spec, plan = data["spec"], data["plan"]
     recorded = state.get("steps") or {}
     applied = set(plan.get("worker_steps", []))
-    out = ["", "## Acceptance criteria", *_criteria_lines(spec)]
+    out = ["", "## Acceptance criteria", *_criteria_lines(spec), *_red_lines(state, spec)]
     out += ["", "## Scope", *_path_lines(spec["scope_paths"])]
     out += ["", "## Out of scope", *_bullets(spec["out_of_scope"], "none"), "", "## Steps"]
     for step, needs in zip(plan["steps"], step_needs(plan["steps"]), strict=True):
@@ -1569,7 +1608,15 @@ def _packet_review_qa(which: str, root: Path, state: dict, data: dict) -> list[s
             "Review gate: " + _review_gate(review),
         ]
     spec, plan = data["spec"], data["plan"]
+    if which == "review":
+        # The criteria were written from the request: without the user's own words a reviewer can only grade the
+        # candidate against the planner's reading of them.
+        out += ["", "## Request", *(f"> {line}" for line in spec["request"].split("\n"))]
+        out += ["", "## Clarify answers"]
+        out += [f"- Q: {a['q']} A: {a['a']}" for a in spec["answers"]] or ["- none"]
     out += ["", "## Acceptance criteria", *_criteria_lines(spec)]
+    if which == "qa":
+        out += _red_lines(state, spec)
     if which == "review":
         # The approved plan is the reviewer's quality criteria; the implementer's rationale never travels here.
         out += ["", "## Approved plan", *(f"- {s['id']}: {s['action']}" for s in plan["steps"])]
