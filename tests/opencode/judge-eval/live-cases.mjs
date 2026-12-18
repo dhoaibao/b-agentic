@@ -1,17 +1,20 @@
 // Cases for the live judge eval tooling (live.mjs, eval-plugin.mjs, recorder.mjs). Nothing here reaches a
 // real judge: gate, launch and paths use a stub OpenCode binary, recorder and cap use stub judges, and e2e
 // and pilot-mock run the installed OpenCode against loopback mock judges behind a dead proxy.
-// Usage: node live-cases.mjs [GROUP]; no group runs all of: gate, launch, paths, recorder, cap, e2e, pilot-mock.
+// Usage: node live-cases.mjs [GROUP]; no group runs all of: gate, launch, paths, recorder, cap, out-exists, ci-set,
+// pass-env, out-path, notice, e2e, pilot-mock.
 // e2e and pilot-mock skip without `opencode`, unless OPENCODE_PROBE_REQUIRE=1 turns the skip into a failure.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -480,6 +483,312 @@ const groups = {
       readFileSync(process.env.JUDGE_EVAL_STATUS, "utf8"),
     );
     assert.equal(status.capped, true);
+  },
+
+  // Run 3, AC-1 (R1-1): an existing --out is never appended to or counted.
+  async "out-exists"() {
+    const corpus = corpusFile(small());
+    const four = `${'{"v":1}\n'.repeat(4)}`;
+    const dangling = path("dangling.jsonl");
+    symlinkSync(path("missing-target"), dangling);
+    const targets = [
+      ["four lines", write("old.jsonl", four), four],
+      ["empty", write("empty.jsonl", ""), ""],
+      ["dangling symlink", dangling, null],
+    ];
+    for (const [name, out, content] of targets) {
+      for (const mode of ["live", "mock"]) {
+        const marker = path("marker.json");
+        const args =
+          mode === "live"
+            ? ["--corpus", corpus, "--out", out, "--max-calls", "9"]
+            : ["--corpus", corpus, "--out", out, "--mock-judges"];
+        const result = live_(args, {
+          JUDGE_EVAL_LIVE: "1",
+          STUB_OUT: marker,
+        });
+        const label = `${name}, ${mode}\n${output(result)}`;
+        assert.equal(result.status, 2, label);
+        assert.match(output(result), /already exists/, label);
+        assert.equal(existsSync(marker), false, `${label}: OpenCode started`);
+        if (content !== null) {
+          assert.equal(readFileSync(out, "utf8"), content, `${label}: changed`);
+        }
+      }
+    }
+  },
+
+  // Run 3, AC-2 (R1-2): CI present in any form refuses live mode.
+  async "ci-set"() {
+    const corpus = corpusFile(small());
+    for (const value of ["false", "0", ""]) {
+      const marker = path("marker.json");
+      const result = live_(
+        ["--corpus", corpus, "--out", path("rec.jsonl"), "--max-calls", "80"],
+        { JUDGE_EVAL_LIVE: "1", CI: value, STUB_OUT: marker },
+      );
+      const label = `CI=${JSON.stringify(value)}\n${output(result)}`;
+      assert.equal(result.status, 2, label);
+      assert.match(output(result), /\bCI\b/, label);
+      assert.equal(existsSync(marker), false, `${label}: OpenCode started`);
+    }
+  },
+
+  // Run 3, AC-3 (R1-3): --pass-env cannot undo the isolation.
+  async "pass-env"() {
+    const corpus = corpusFile(small());
+    const base = (name) => [
+      "--corpus",
+      corpus,
+      "--out",
+      path("rec.jsonl"),
+      "--max-calls",
+      "9",
+      "--pass-env",
+      name,
+    ];
+    const refused = [
+      "OPENCODE_CONFIG",
+      "OPENCODE_CONFIG_DIR",
+      "OPENCODE_CONFIG_CONTENT",
+      "XDG_RUNTIME_DIR",
+      "NODE_OPTIONS",
+      "BUN_OPTIONS",
+      "HTTP_PROXY",
+      "HTTPS_PROXY",
+      "NO_PROXY",
+      "http_proxy",
+      "LD_PRELOAD",
+    ];
+    for (const name of refused) {
+      const marker = path("marker.json");
+      const result = live_(base(name), {
+        JUDGE_EVAL_LIVE: "1",
+        STUB_OUT: marker,
+      });
+      const label = `${name}\n${output(result)}`;
+      assert.equal(result.status, 2, label);
+      assert.ok(output(result).includes(name), label);
+      assert.equal(existsSync(marker), false, `${label}: OpenCode started`);
+    }
+    // An ordinary credential name still travels, by name.
+    const marker = path("marker.json");
+    const result = live_(
+      [...base("EXAMPLE_API_KEY"), "--pass-env", "STUB_OUT"],
+      {
+        JUDGE_EVAL_LIVE: "1",
+        EXAMPLE_API_KEY: "value-that-must-not-print-789",
+        STUB_OUT: marker,
+      },
+    );
+    assert.ok(existsSync(marker), output(result));
+    assert.ok(
+      JSON.parse(readFileSync(marker, "utf8")).env.includes("EXAMPLE_API_KEY"),
+    );
+    assert.ok(!output(result).includes("value-that-must-not-print-789"));
+  },
+
+  // Run 3, AC-4 (R1-4): --out and --log stay out of the repository and the config folder.
+  async "out-path"() {
+    const corpus = corpusFile(small());
+    const unique = `judge-eval-red-${process.pid}`;
+    const inRepo = [
+      join(root, `${unique}-sub`),
+      join(root, `..${unique}`),
+      join(root, `${unique}.log`),
+      join(root, `${unique}-linked.log`),
+    ];
+    try {
+      const env = { JUDGE_EVAL_LIVE: "1" };
+      const link = path("link-to-repo");
+      symlinkSync(root, link);
+      const viaLink = live_(
+        [
+          "--corpus",
+          corpus,
+          "--max-calls",
+          "5",
+          "--out",
+          join(link, `${unique}-sub`, "rec.jsonl"),
+        ],
+        env,
+      );
+      assert.equal(viaLink.status, 2, `symlink\n${output(viaLink)}`);
+      assert.match(output(viaLink), /outside the repository/);
+
+      const dotted = live_(
+        [
+          "--corpus",
+          corpus,
+          "--max-calls",
+          "5",
+          "--out",
+          join(root, `..${unique}`, "rec.jsonl"),
+        ],
+        env,
+      );
+      assert.equal(dotted.status, 2, `dotted folder\n${output(dotted)}`);
+      assert.match(output(dotted), /outside the repository/);
+
+      const okOut = () => path("rec.jsonl");
+      const logInRepo = live_(
+        [
+          "--corpus",
+          corpus,
+          "--max-calls",
+          "5",
+          "--out",
+          okOut(),
+          "--log",
+          join(root, `${unique}.log`),
+        ],
+        env,
+      );
+      assert.equal(
+        logInRepo.status,
+        2,
+        `log in repository\n${output(logInRepo)}`,
+      );
+      assert.match(output(logInRepo), /outside the repository/);
+
+      const configHome = path("config-home");
+      const logInConfig = live_(
+        [
+          "--corpus",
+          corpus,
+          "--max-calls",
+          "5",
+          "--out",
+          okOut(),
+          "--log",
+          join(configHome, "opencode", "x.log"),
+        ],
+        { ...env, XDG_CONFIG_HOME: configHome },
+      );
+      assert.equal(
+        logInConfig.status,
+        2,
+        `log in config\n${output(logInConfig)}`,
+      );
+      assert.match(output(logInConfig), /OpenCode config/);
+
+      // A symlink as the last component of --log, its .judge sibling, or a symlinked state folder must not
+      // lead a write into the config folder or the repository.
+      const home = path("config-home-2");
+      const config = join(home, "opencode");
+      mkdirSync(config, { recursive: true });
+      const userConfig = join(config, "opencode.json");
+      writeFileSync(userConfig, '{"user":"config"}');
+      const viaLog = (log, extra = {}) =>
+        live_(
+          [
+            "--corpus",
+            corpus,
+            "--max-calls",
+            "5",
+            "--out",
+            path("rec.jsonl"),
+            "--log",
+            log,
+          ],
+          { ...env, XDG_CONFIG_HOME: home, STUB_OUT: path("m.json"), ...extra },
+        );
+      const existingLink = path("existing.log");
+      symlinkSync(userConfig, existingLink);
+      const a = viaLog(existingLink);
+      assert.equal(a.status, 2, `existing symlink log\n${output(a)}`);
+      assert.equal(readFileSync(userConfig, "utf8"), '{"user":"config"}');
+
+      const danglingLink = path("dangling.log");
+      symlinkSync(join(config, "new.log"), danglingLink);
+      const b = viaLog(danglingLink);
+      assert.equal(b.status, 2, `dangling symlink log\n${output(b)}`);
+      assert.equal(existsSync(join(config, "new.log")), false);
+
+      const plain = path("plain.log");
+      symlinkSync(join(config, "j.log"), `${plain}.judge`);
+      const c = viaLog(plain);
+      assert.equal(c.status, 2, `symlink at .judge\n${output(c)}`);
+      assert.equal(existsSync(join(config, "j.log")), false);
+
+      const repoLink = path("repo-log-link.log");
+      symlinkSync(join(root, `${unique}-linked.log`), repoLink);
+      const d = viaLog(repoLink);
+      assert.equal(d.status, 2, `symlink log into repository\n${output(d)}`);
+
+      // The mock model writes `${log}.judge` for the normalised path, so a trailing slash or `/.` must not
+      // hide a symlink at that name.
+      const slashDir = path("slash-dir");
+      mkdirSync(slashDir);
+      /** @type {[string, (file: string) => string][]} */
+      const forms = [
+        ["x", (file) => `${file}/`],
+        ["y", (file) => `${file}/.`],
+      ];
+      for (const [name, form] of forms) {
+        const given = join(slashDir, name);
+        symlinkSync(join(config, `leak-${name}.judge`), `${given}.judge`);
+        const r = viaLog(form(given));
+        assert.equal(r.status, 2, `log ${form(given)}\n${output(r)}`);
+        assert.equal(existsSync(join(config, `leak-${name}.judge`)), false);
+      }
+      const repoDir = path("repo-slash");
+      mkdirSync(repoDir);
+      symlinkSync(join(root, `${unique}-linked.log`), join(repoDir, "z.judge"));
+      const f = viaLog(`${join(repoDir, "z")}/`);
+      assert.equal(f.status, 2, `repository target\n${output(f)}`);
+
+      const stateLink = path("state-link");
+      symlinkSync(config, stateLink);
+      const e = live_(["--corpus", corpus, "--max-calls", "5"], {
+        ...env,
+        XDG_CONFIG_HOME: home,
+        XDG_STATE_HOME: stateLink,
+        STUB_OUT: path("m.json"),
+      });
+      assert.equal(
+        e.status,
+        2,
+        `state folder symlinked into config\n${output(e)}`,
+      );
+      assert.equal(existsSync(join(config, "b-agentic")), false);
+
+      const marker = path("marker.json");
+      const fine = live_(
+        [
+          "--corpus",
+          corpus,
+          "--max-calls",
+          "5",
+          "--out",
+          okOut(),
+          "--log",
+          path("requests.log"),
+          "--pass-env",
+          "STUB_OUT",
+        ],
+        { ...env, STUB_OUT: marker },
+      );
+      assert.notEqual(fine.status, 2, output(fine));
+      assert.ok(existsSync(marker), "a log outside both is accepted");
+    } finally {
+      const left = inRepo.filter((file) => existsSync(file));
+      for (const file of left) rmSync(file, { recursive: true, force: true });
+      assert.deepEqual(left, [], "nothing may be created in the repository");
+    }
+  },
+
+  // Run 3, AC-5 (R1-6): the notice does not promise that the cap will stop the run.
+  async notice() {
+    const corpus = corpusFile(small());
+    const result = live_(
+      ["--corpus", corpus, "--out", path("rec.jsonl"), "--max-calls", "1"],
+      { JUDGE_EVAL_LIVE: "1" },
+    );
+    const text = output(result);
+    assert.match(text, /the cap is 1/, text);
+    assert.match(text, /may stop the run early/, text);
+    assert.doesNotMatch(text, /will stop/, text);
   },
 
   // AC-6

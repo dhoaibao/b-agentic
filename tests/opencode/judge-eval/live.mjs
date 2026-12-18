@@ -11,6 +11,7 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -84,17 +85,47 @@ function parse(argv) {
   return { options };
 }
 
+// The real path of the nearest existing ancestor, with the missing tail appended: a symlink above a folder
+// that does not exist yet must still resolve, or a path could reach the repository through it.
 const real = (file) => {
-  try {
-    return realpathSync(file);
-  } catch {
-    return resolve(file);
+  const target = resolve(file);
+  const tail = [];
+  let current = target;
+  for (;;) {
+    try {
+      return join(realpathSync(current), ...tail.reverse());
+    } catch {
+      const parent = dirname(current);
+      if (parent === current) return target;
+      tail.push(basename(current));
+      current = parent;
+    }
   }
 };
 const inside = (file, folder) => {
   const rel = relative(real(folder), file);
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+  const escapes = rel === ".." || rel.startsWith("../") || isAbsolute(rel);
+  return !escapes;
 };
+const exists = (file) => {
+  try {
+    lstatSync(file);
+    return true;
+  } catch {
+    return false;
+  }
+};
+// A symlink, existing or dangling: lstat sees it where realpath of a dangling one cannot.
+const isSymlink = (file) => {
+  try {
+    return lstatSync(file).isSymbolicLink();
+  } catch {
+    return false;
+  }
+};
+// Names that would let a credential variable undo the isolation: configuration, XDG folders, library
+// preloads, proxies and runtime options. Compared in any case.
+const ISOLATION_NAME = /^(OPENCODE_|XDG_|LD_|DYLD_)|(_PROXY|_OPTIONS)$/i;
 
 async function waitFor(file, ms = 10_000) {
   const until = Date.now() + ms;
@@ -121,8 +152,7 @@ async function main(argv) {
     if (!Number.isInteger(maxCalls) || maxCalls <= 0) {
       return refuse("live mode needs --max-calls N, a positive integer");
     }
-    const ci = process.env.CI;
-    if (ci !== undefined && ci !== "" && ci !== "0" && ci !== "false") {
+    if (process.env.CI !== undefined) {
       return refuse("live mode never runs in CI (CI is set)");
     }
   } else if (
@@ -138,6 +168,11 @@ async function main(argv) {
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
       return refuse(`--pass-env names a variable, not ${JSON.stringify(name)}`);
     }
+    if (ISOLATION_NAME.test(name)) {
+      return refuse(
+        `--pass-env cannot pass ${name}: it would undo the isolation`,
+      );
+    }
   }
 
   const stateHome =
@@ -148,7 +183,7 @@ async function main(argv) {
   );
   let out;
   if (options.out === "") {
-    const folder = join(stateHome, "b-agentic", "judge-eval");
+    const folder = real(join(stateHome, "b-agentic", "judge-eval"));
     out = join(
       folder,
       `judge-eval-${new Date().toISOString().replace(/[:.]/g, "-")}.jsonl`,
@@ -162,6 +197,34 @@ async function main(argv) {
   if (inside(out, configFolder)) {
     return refuse(
       "the recording must not be written inside the OpenCode config folder",
+    );
+  }
+  // The mock model appends to the log and to FILE.judge, following a symlink; so both are resolved in full,
+  // a symlink in either place is refused, and the checked path is the one handed over.
+  let log = "";
+  if (options.log !== "") {
+    const given = resolve(options.log);
+    log = real(given);
+    // Every name the mock model can write: for the path as given and for the resolved one it is handed.
+    for (const file of [given, `${given}.judge`, log, `${log}.judge`]) {
+      if (isSymlink(file)) {
+        return refuse(`the request log must not be a symlink: ${file}`);
+      }
+    }
+    for (const file of [log, `${log}.judge`]) {
+      if (inside(real(file), repoRoot)) {
+        return refuse("the request log must be written outside the repository");
+      }
+      if (inside(real(file), configFolder)) {
+        return refuse(
+          "the request log must not be written inside the OpenCode config folder",
+        );
+      }
+    }
+  }
+  if (exists(out)) {
+    return refuse(
+      `${out} already exists; name a new recording so no earlier one is mixed in or lost`,
     );
   }
 
@@ -206,7 +269,7 @@ async function main(argv) {
     ? { jev: "typesafe/jev-latest", judge: "judgeprov/judge" }
     : { jev: DEFAULT_JUDGES.jev.model, judge: DEFAULT_JUDGES.judge.model };
   console.log(
-    `judge eval ${options.mock ? "with mock judges" : "LIVE"}: ${corpus.cases.length} cases, ${judged} reach the judges, at most ${bound} judge calls${options.maxCalls === "" ? "" : `; the cap is ${options.maxCalls}${maxCalls < bound ? " and will stop the run early" : ""}`}.`,
+    `judge eval ${options.mock ? "with mock judges" : "LIVE"}: ${corpus.cases.length} cases, ${judged} reach the judges, at most ${bound} judge calls${options.maxCalls === "" ? "" : `; the cap is ${options.maxCalls}${maxCalls < bound ? " and may stop the run early" : ""}`}.`,
   );
   console.log(
     `Jev model: ${judgeModels.jev}. LLM judge model: ${judgeModels.judge}.`,
@@ -252,8 +315,7 @@ async function main(argv) {
     ];
     writeFileSync(join(work, "steps.json"), JSON.stringify(steps));
     const portFile = join(work, "port");
-    const requests =
-      options.log === "" ? join(work, "requests.jsonl") : resolve(options.log);
+    const requests = log === "" ? join(work, "requests.jsonl") : log;
     const mock = spawn(
       process.execPath,
       [
