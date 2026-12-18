@@ -123,6 +123,58 @@ const isSymlink = (file) => {
     return false;
   }
 };
+class Refusal extends Error {}
+// An empty XDG variable counts as unset, as the installer treats it.
+const xdg = (name, fallback) => process.env[name] || fallback;
+
+/**
+ * The one place a path that live.mjs or a child process writes is decided. It returns the single resolved
+ * string that is both checked and handed over, or throws a Refusal. A path is refused when it, as given or
+ * resolved, is a symlink (existing or dangling, unless `strict` is false), resolves inside a protected folder,
+ * or (with `fresh`) already exists; an existing file with more than one hard link is refused too, because a
+ * hard link looks like any other file outside the folder it leads into.
+ * @param {string} label
+ * @param {string} given
+ * @param {[string, string][]} folders
+ * @param {{ fresh?: boolean, strict?: boolean }} [rules]
+ */
+function target(label, given, folders, { fresh = false, strict = true } = {}) {
+  const asGiven = resolve(given);
+  const file = real(asGiven);
+  for (const [kind, folder] of folders) {
+    if (inside(file, folder) || inside(asGiven, folder)) {
+      throw new Refusal(
+        kind === "repository"
+          ? `the ${label} must be written outside the repository: ${file}`
+          : `the ${label} must not be written inside the OpenCode config folder: ${file}`,
+      );
+    }
+  }
+  if (fresh && exists(file)) {
+    throw new Refusal(
+      `${file} already exists; name a new ${label} so no earlier one is mixed in or lost`,
+    );
+  }
+  if (strict) {
+    for (const name of new Set([asGiven, file])) {
+      if (isSymlink(name)) {
+        throw new Refusal(`the ${label} must not be a symlink: ${name}`);
+      }
+    }
+    try {
+      const stat = lstatSync(file);
+      if (stat.isFile() && stat.nlink > 1) {
+        throw new Refusal(
+          `the ${label} is hard linked (${stat.nlink} links): ${file}`,
+        );
+      }
+    } catch (error) {
+      if (error instanceof Refusal) throw error;
+    }
+  }
+  return file;
+}
+
 // Names that would let a credential variable undo the isolation: configuration, XDG folders, library
 // preloads, proxies and runtime options. Compared in any case.
 const ISOLATION_NAME = /^(OPENCODE_|XDG_|LD_|DYLD_)|(_PROXY|_OPTIONS)$/i;
@@ -175,57 +227,65 @@ async function main(argv) {
     }
   }
 
-  const stateHome =
-    process.env.XDG_STATE_HOME ?? join(homedir(), ".local", "state");
-  const configFolder = join(
-    process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"),
-    "opencode",
-  );
+  // Every path written below comes from `target`, or is a child of the work folder made under its TMPDIR base.
+  const home = homedir();
+  /** @type {[string, string][]} */
+  const folders = [
+    ["repository", repoRoot],
+    ["config", join(xdg("XDG_CONFIG_HOME", join(home, ".config")), "opencode")],
+    ["config", join(home, ".config", "opencode")],
+  ];
   let out;
-  if (options.out === "") {
-    const folder = real(join(stateHome, "b-agentic", "judge-eval"));
-    out = join(
-      folder,
-      `judge-eval-${new Date().toISOString().replace(/[:.]/g, "-")}.jsonl`,
-    );
-  } else {
-    out = join(real(dirname(resolve(options.out))), basename(options.out));
-  }
-  if (inside(out, repoRoot)) {
-    return refuse("the recording must be written outside the repository");
-  }
-  if (inside(out, configFolder)) {
-    return refuse(
-      "the recording must not be written inside the OpenCode config folder",
-    );
-  }
-  // The mock model appends to the log and to FILE.judge, following a symlink; so both are resolved in full,
-  // a symlink in either place is refused, and the checked path is the one handed over.
   let log = "";
-  if (options.log !== "") {
-    const given = resolve(options.log);
-    log = real(given);
-    // Every name the mock model can write: for the path as given and for the resolved one it is handed.
-    for (const file of [given, `${given}.judge`, log, `${log}.judge`]) {
-      if (isSymlink(file)) {
-        return refuse(`the request log must not be a symlink: ${file}`);
+  let corpusFile;
+  let tmpBase;
+  try {
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    out = target(
+      "recording",
+      options.out === ""
+        ? join(
+            xdg("XDG_STATE_HOME", join(home, ".local", "state")),
+            "b-agentic",
+            "judge-eval",
+            `judge-eval-${stamp}.jsonl`,
+          )
+        : options.out,
+      folders,
+      { fresh: true },
+    );
+    let judge = "";
+    if (options.log !== "") {
+      log = target("request log", options.log, folders);
+      // The mock model appends to FILE.judge, named from the string it is handed.
+      judge = target("request log's .judge file", `${log}.judge`, folders);
+      if (judge !== `${log}.judge`) {
+        throw new Refusal(`the request log's .judge file moves: ${judge}`);
       }
     }
-    for (const file of [log, `${log}.judge`]) {
-      if (inside(real(file), repoRoot)) {
-        return refuse("the request log must be written outside the repository");
-      }
-      if (inside(real(file), configFolder)) {
-        return refuse(
-          "the request log must not be written inside the OpenCode config folder",
+    corpusFile = real(options.corpus);
+    const named = new Map();
+    for (const [name, file] of [
+      ["--out", out],
+      ["--log", log],
+      ["the request log's .judge file", judge],
+      ["--corpus", corpusFile],
+    ]) {
+      if (file === "") continue;
+      if (named.has(file)) {
+        throw new Refusal(
+          `${named.get(file)} and ${name} name the same file: ${file}`,
         );
       }
+      named.set(file, name);
     }
-  }
-  if (exists(out)) {
-    return refuse(
-      `${out} already exists; name a new recording so no earlier one is mixed in or lost`,
-    );
+    // The probe environment and the work folder follow TMPDIR.
+    tmpBase = target("temporary folder (TMPDIR)", tmpdir(), folders, {
+      strict: false,
+    });
+  } catch (error) {
+    if (error instanceof Refusal) return refuse(error.message);
+    throw error;
   }
 
   let corpus;
@@ -288,7 +348,7 @@ async function main(argv) {
   }
   console.log(`recording: ${out}`);
 
-  const work = real(mkdtempSync(join(tmpdir(), "judge-eval-live-")));
+  const work = real(mkdtempSync(join(tmpBase, "judge-eval-live-")));
   const children = [];
   const cleanup = () => {
     for (const child of children) child.kill();
@@ -378,7 +438,7 @@ async function main(argv) {
     mkdirSync(dirname(out), { recursive: true });
     const dataHome =
       options.credentials === "user-data"
-        ? (process.env.XDG_DATA_HOME ?? join(homedir(), ".local", "share"))
+        ? real(xdg("XDG_DATA_HOME", join(home, ".local", "share")))
         : join(work, "data");
     const env = {
       PATH: process.env.PATH ?? "",
@@ -388,7 +448,7 @@ async function main(argv) {
       XDG_STATE_HOME: join(work, "state"),
       XDG_CACHE_HOME: join(work, "cache"),
       OPENCODE_DISABLE_AUTOUPDATE: "1",
-      JUDGE_EVAL_CORPUS: resolve(options.corpus),
+      JUDGE_EVAL_CORPUS: corpusFile,
       JUDGE_EVAL_OUT: out,
       JUDGE_EVAL_MAX_CALLS: options.maxCalls,
       JUDGE_EVAL_JUDGES: judgesFile,

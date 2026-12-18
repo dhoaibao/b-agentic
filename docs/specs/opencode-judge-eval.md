@@ -68,7 +68,7 @@ node tests/opencode/judge-eval/run.mjs --offline [--json]
 node tests/opencode/judge-eval/run.mjs --replay FILE [--json]
 node tests/opencode/judge-eval/run.mjs --report FILE [--json]
 node tests/opencode/judge-eval/run-cases.mjs [lint|corpus|offline|flags|replay|sweep|report]
-node tests/opencode/judge-eval/live-cases.mjs [gate|launch|paths|recorder|cap|out-exists|ci-set|pass-env|out-path|notice|e2e|pilot-mock]
+node tests/opencode/judge-eval/live-cases.mjs [gate|launch|paths|recorder|cap|out-exists|ci-set|pass-env|out-path|notice|write-paths|e2e|pilot-mock]
 node tests/opencode/judge-eval/live.mjs --mock-judges [--out FILE] [--corpus FILE] [--log FILE]
 JUDGE_EVAL_LIVE=1 node tests/opencode/judge-eval/live.mjs --max-calls N [--out FILE] [--corpus FILE] \
   [--credentials isolated|user-data] [--pass-env NAME]... [--log FILE]
@@ -158,29 +158,34 @@ The checks are in [`run-cases.mjs`](../../tests/opencode/judge-eval/run-cases.mj
 
 Checked by [`live-cases.mjs`](../../tests/opencode/judge-eval/live-cases.mjs), with no real judge call.
 
-- AC-1: live mode without `JUDGE_EVAL_LIVE=1`, without a positive `--max-calls`, or with `CI` set exits 2 naming the item,
+- P2-AC-1: live mode without `JUDGE_EVAL_LIVE=1`, without a positive `--max-calls`, or with `CI` set exits 2 naming the item,
   and OpenCode never starts (`gate`).
-- AC-2: the notice and estimate print before the start; HOME and the config folder are throwaway, the only plugin is the
+- P2-AC-2: the notice and estimate print before the start; HOME and the config folder are throwaway, the only plugin is the
   eval plugin, the model is the loopback mock, and only named credential variables are passed, by name (`launch`).
-- AC-3: `--out` inside the repository or the OpenCode config folder exits 2, and the default path is outside the
+- P2-AC-3: `--out` inside the repository or the OpenCode config folder exits 2, and the default path is outside the
   repository (`paths`).
-- AC-4: the recorder writes answer, error (tag only) and timeout lines that the replay scores as not stale, and the live
+- P2-AC-4: the recorder writes answer, error (tag only) and timeout lines that the replay scores as not stale, and the live
   files import no network module and call no `fetch` (`recorder`).
-- AC-5: a call that would pass `--max-calls` never reaches `generate`, its case writes no line, and later cases are
+- P2-AC-5: a call that would pass `--max-calls` never reaches `generate`, its case writes no line, and later cases are
   refused (`cap`).
-- AC-6: with mock judges and real OpenCode, a case after a hanging Jev call still gets a Jev answer, every case is scored
+- P2-AC-6: with mock judges and real OpenCode, a case after a hanging Jev call still gets a Jev answer, every case is scored
   with 0 stale, and no b-agentic context line reaches the mock model (`e2e`).
-- AC-7: with mock judges the 60 case corpus gives 60 lines whose fixed layers equal `--offline` (`pilot-mock`).
-- AC-8: an existing `--out` (a file, an empty file or a dangling symlink) exits 2 before any start and is left unchanged
+- P2-AC-7: with mock judges the 60 case corpus gives 60 lines whose fixed layers equal `--offline` (`pilot-mock`).
+- P2-AC-8: an existing `--out` (a file, an empty file or a dangling symlink) exits 2 before any start and is left unchanged
   (`out-exists`).
-- AC-9: `CI` set to any value, even `false`, `0` or empty, refuses live mode (`ci-set`).
-- AC-10: `--pass-env` refuses `OPENCODE_*`, `XDG_*`, `LD_*`, `DYLD_*` and names ending `_PROXY` or `_OPTIONS`, in any case,
+- P2-AC-9: `CI` set to any value, even `false`, `0` or empty, refuses live mode (`ci-set`).
+- P2-AC-10: `--pass-env` refuses `OPENCODE_*`, `XDG_*`, `LD_*`, `DYLD_*` and names ending `_PROXY` or `_OPTIONS`, in any case,
   before any start, while an ordinary name such as `EXAMPLE_API_KEY` still passes by name (`pass-env`).
-- AC-11: `--out` and `--log` resolve through the nearest existing ancestor and are refused inside the repository or the
+- P2-AC-11: `--out` and `--log` resolve through the nearest existing ancestor and are refused inside the repository or the
   OpenCode config folder, including through a symlink to a missing subfolder and a top-level folder named like `..x`;
   nothing is created in the repository; a symlink as `--log` or `FILE.judge`, or a symlinked state folder, is refused
   too (`out-path`).
-- AC-12: the notice says the cap may stop the run early, never that it will (`notice`).
+- P2-AC-12: the notice says the cap may stop the run early, never that it will (`notice`).
+- P2-AC-13: every path the launcher or a child writes (`--out`, the default recording folder, `--log`, `FILE.judge` and the
+  `TMPDIR` base of the temporary folders) comes from one resolver and is refused, with exit 2 before the corpus is read or
+  anything is written, when it is a symlink or sits inside the repository or either OpenCode config folder; `--out`,
+  `--log`, `FILE.judge` and `--corpus` must be four different files; an existing log with more than one hard link is
+  refused; an empty `XDG_*` variable counts as unset (`write-paths`).
 
 ## Decision rule
 
@@ -232,12 +237,16 @@ checked offline; nothing in it has been run against a real judge.
   count, how many cases reach the judges, the most calls they can make, both models, and a notice that each judged command
   or URL goes to TypeSafe and the LLM provider and the case messages go to the LLM provider. A call past the cap is refused
   before it is made: that case writes no line and later cases are not run.
-- **Output.** The recording goes to `$XDG_STATE_HOME/b-agentic/judge-eval/` (default `~/.local/state`) unless `--out` names
-  a path, which must be outside the repository and the OpenCode config folder, and must not exist yet: an existing file is
-  refused with exit 2, so no earlier recording is mixed in or lost. `--log FILE` for the mock model's request log gets the
-  same location checks as `--out`, and so does `FILE.judge` beside it; a symlink at either, even a dangling one, is
-  refused, because the mock model would follow it. Paths, including the default folder under `XDG_STATE_HOME`, resolve
-  through the nearest existing ancestor, so a symlink into the repository or the config folder does not hide it. A recording is never committed.
+- **Output and paths.** The recording goes to `$XDG_STATE_HOME/b-agentic/judge-eval/` (default `~/.local/state`) unless
+  `--out` names a path, and it must not exist yet: an existing file is refused with exit 2, so no earlier recording is
+  mixed in or lost. Every path the launcher or a child writes (`--out`, the default folder, `--log`, `FILE.judge` beside
+  it, and the `TMPDIR` base of the temporary folders) goes through one resolver in `live.mjs`. It resolves the path
+  through the nearest existing ancestor and returns the one string that is checked and then handed over. It refuses a path
+  that, as given or resolved, is a symlink (even a dangling one), that sits inside the repository, `$XDG_CONFIG_HOME/opencode`
+  or `~/.config/opencode`, or that is an existing file with more than one hard link. An empty `XDG_CONFIG_HOME`,
+  `XDG_STATE_HOME` or `XDG_DATA_HOME` counts as unset, as in the installer. `--out`, `--log`, `FILE.judge` and `--corpus`
+  must be four different files. The mock model appends to `FILE.judge`, which is named from the string it is handed.
+  A recording is never committed.
 - **Credentials.** They reach the run only through OpenCode. `--credentials isolated` (the default) uses a throwaway data
   folder and passes the environment variables named by `--pass-env NAME` by name; the launcher never prints a value. It
   refuses names that would undo the isolation: `OPENCODE_*`, `XDG_*`, `LD_*`, `DYLD_*` and names ending `_PROXY` or
@@ -263,6 +272,17 @@ an independent review of the live tooling has passed.
    `--credentials isolated`. Read `jev.outcome`, `judge.outcome` and their `error_tag`, and the status file's `generate`.
 2. Only if step 1 shows an authentication error, and after a separate approval, the same with `--credentials user-data`.
 3. The 60 case pilot, with `--max-calls 80` (38 cases reach the judges, so at most 76 calls), then `--report`.
+
+### Known limits
+
+- The check and the later write are separate steps, so a symlink planted between them, or a second run with the same
+  `--out`, is not caught. The mock model and the eval plugin take paths, so closing the gap needs changes there.
+- `--pass-env` refuses a pattern list, not an allowlist: names such as `GIT_DIR`, `NODE_PATH`, `BASH_ENV` or `TMPDIR` pass
+  by name. No name is known to undo OpenCode's configuration or credential isolation, and the TypeSafe variable names are
+  unverified.
+- On a case-insensitive filesystem (macOS) a path spelled in another case than the repository or config path may pass the
+  containment check. Not tested.
+- The user-data folder that `--credentials user-data` hands to OpenCode is not checked: OpenCode writes there by design.
 
 ### Not verified
 

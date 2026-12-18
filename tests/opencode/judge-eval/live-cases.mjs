@@ -2,15 +2,17 @@
 // real judge: gate, launch and paths use a stub OpenCode binary, recorder and cap use stub judges, and e2e
 // and pilot-mock run the installed OpenCode against loopback mock judges behind a dead proxy.
 // Usage: node live-cases.mjs [GROUP]; no group runs all of: gate, launch, paths, recorder, cap, out-exists, ci-set,
-// pass-env, out-path, notice, e2e, pilot-mock.
+// pass-env, out-path, notice, write-paths, e2e, pilot-mock.
 // e2e and pilot-mock skip without `opencode`, unless OPENCODE_PROBE_REQUIRE=1 turns the skip into a failure.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -18,7 +20,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -56,6 +58,7 @@ fs.writeFileSync(process.env.STUB_OUT, JSON.stringify({
   config: JSON.parse(read(path.join(configDir, "opencode.json")) ?? "null"),
   pluginIndex: read(path.join(configDir, "plugins", "judge-eval", "index.ts")),
   passed: process.env.JUDGE_EVAL_TEST_KEY,
+  paths: Object.fromEntries(["JUDGE_EVAL_OUT", "JUDGE_EVAL_STATUS", "JUDGE_EVAL_CORPUS", "JUDGE_EVAL_JUDGES", "HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"].map((name) => [name, process.env[name] ?? null])),
 }));
 `,
 );
@@ -121,7 +124,7 @@ function needsOpenCode(name) {
 }
 
 const groups = {
-  // AC-1
+  // P2-AC-1
   async gate() {
     const corpus = corpusFile(small());
     const out = join(work, "never.jsonl");
@@ -154,7 +157,7 @@ const groups = {
     assert.notEqual(mock.status, 2, output(mock));
   },
 
-  // AC-2
+  // P2-AC-2
   async launch() {
     const corpus = corpusFile(small());
     const marker = path("launch.json");
@@ -236,7 +239,7 @@ const groups = {
     }
   },
 
-  // AC-3
+  // P2-AC-3
   async paths() {
     const corpus = corpusFile(small());
     const env = { JUDGE_EVAL_LIVE: "1" };
@@ -282,7 +285,7 @@ const groups = {
     assert.ok(!out.startsWith(root), "outside the repository");
   },
 
-  // AC-4
+  // P2-AC-4
   async recorder() {
     const { recordCase, createBudget } = await import("./recorder.mjs");
     const { makeEnv, stable } = await import("./run.mjs");
@@ -409,7 +412,7 @@ const groups = {
     }
   },
 
-  // AC-5
+  // P2-AC-5
   async cap() {
     const corpus = corpusFile(small(), "cap-corpus.json");
     const out = path("cap.jsonl");
@@ -485,7 +488,7 @@ const groups = {
     assert.equal(status.capped, true);
   },
 
-  // Run 3, AC-1 (R1-1): an existing --out is never appended to or counted.
+  // P2-AC-8: an existing --out is never appended to or counted.
   async "out-exists"() {
     const corpus = corpusFile(small());
     const four = `${'{"v":1}\n'.repeat(4)}`;
@@ -518,7 +521,7 @@ const groups = {
     }
   },
 
-  // Run 3, AC-2 (R1-2): CI present in any form refuses live mode.
+  // P2-AC-9: CI present in any form refuses live mode.
   async "ci-set"() {
     const corpus = corpusFile(small());
     for (const value of ["false", "0", ""]) {
@@ -534,7 +537,7 @@ const groups = {
     }
   },
 
-  // Run 3, AC-3 (R1-3): --pass-env cannot undo the isolation.
+  // P2-AC-10: --pass-env cannot undo the isolation.
   async "pass-env"() {
     const corpus = corpusFile(small());
     const base = (name) => [
@@ -588,7 +591,7 @@ const groups = {
     assert.ok(!output(result).includes("value-that-must-not-print-789"));
   },
 
-  // Run 3, AC-4 (R1-4): --out and --log stay out of the repository and the config folder.
+  // P2-AC-11: --out and --log stay out of the repository and the config folder.
   async "out-path"() {
     const corpus = corpusFile(small());
     const unique = `judge-eval-red-${process.pid}`;
@@ -778,7 +781,372 @@ const groups = {
     }
   },
 
-  // Run 3, AC-5 (R1-6): the notice does not promise that the cap will stop the run.
+  // P2-AC-13: every path live.mjs or a child writes is checked as the very string that is handed over.
+  async "write-paths"() {
+    const corpus = corpusFile(small());
+    const unique = `judge-eval-red-${process.pid}`;
+    const repoTmp = join(root, `${unique}-tmp`);
+    const failures = [];
+    const home = path("wp-home");
+    const configHome = join(home, ".config");
+    const cfg = join(configHome, "opencode");
+    mkdirSync(cfg, { recursive: true });
+    const userConfig = join(cfg, "opencode.json");
+    const original = '{"user":"config"}';
+    writeFileSync(userConfig, original);
+    const listing = () =>
+      readdirSync(cfg)
+        .sort((a, b) => a.localeCompare(b))
+        .join(",");
+    const baseline = listing();
+    const common = { HOME: home, XDG_CONFIG_HOME: configHome };
+    const fresh = (name) => path(`wp-${name}`);
+    const out = () => fresh("rec.jsonl");
+    const dangling = (name) => {
+      const link = fresh(name);
+      symlinkSync(join(cfg, `target-of-${name}`), link);
+      return link;
+    };
+    const symlinkTo = (target) => {
+      const link = fresh("link");
+      symlinkSync(target, link);
+      return link;
+    };
+
+    /** A hostile row: exit 2 before OpenCode starts, and nothing written in the config folder or repository. */
+    const hostile = (name, args, env = {}, wanted = undefined) => {
+      const marker = path("marker.json");
+      const result = live_(["--corpus", corpus, "--mock-judges", ...args], {
+        ...common,
+        ...env,
+        STUB_OUT: marker,
+      });
+      const problems = [];
+      if (result.status !== 2) problems.push(`exit ${result.status}`);
+      if (wanted && !wanted.test(output(result))) problems.push(`no ${wanted}`);
+      if (existsSync(marker)) problems.push("OpenCode started");
+      if (listing() !== baseline) problems.push(`config folder: ${listing()}`);
+      if (readFileSync(userConfig, "utf8") !== original) {
+        problems.push("opencode.json changed");
+      }
+      if (existsSync(repoTmp) && readdirSync(repoTmp).length > 0) {
+        problems.push("a folder was made in the repository");
+      }
+      if (problems.length > 0) failures.push(`${name}: ${problems.join("; ")}`);
+    };
+
+    /** An accepted row: OpenCode starts, and `check` returns what is wrong with what it was handed. */
+    const accepted = (name, args, env, check) => {
+      const marker = path("marker.json");
+      const result = live_(
+        [
+          "--corpus",
+          corpus,
+          "--mock-judges",
+          ...args,
+          "--pass-env",
+          "STUB_OUT",
+        ],
+        { ...common, ...env, STUB_OUT: marker },
+      );
+      if (!existsSync(marker)) {
+        failures.push(`${name}: refused: ${output(result).slice(0, 160)}`);
+        return;
+      }
+      const seen = JSON.parse(readFileSync(marker, "utf8"));
+      for (const problem of [...handedOver(seen), ...check(seen, result)]) {
+        failures.push(`${name}: ${problem}`);
+      }
+    };
+    // The real path of the nearest existing ancestor plus the missing tail: live.mjs has removed its work
+    // folder by the time the row is read.
+    const realish = (file) => {
+      const tail = [];
+      let current = file;
+      for (;;) {
+        try {
+          return join(realpathSync(current), ...tail.reverse());
+        } catch {
+          tail.push(basename(current));
+          current = dirname(current);
+        }
+      }
+    };
+    const files = ["JUDGE_EVAL_OUT", "JUDGE_EVAL_STATUS", "JUDGE_EVAL_CORPUS"];
+    const folders = [
+      "HOME",
+      "XDG_CONFIG_HOME",
+      "XDG_DATA_HOME",
+      "XDG_STATE_HOME",
+      "XDG_CACHE_HOME",
+    ];
+    const handedOver = (seen) => {
+      const problems = [];
+      const protectedFolders = [cfg, realpathSync(root)];
+      for (const name of [...files, ...folders]) {
+        const value = seen.paths[name];
+        if (typeof value !== "string") {
+          problems.push(`${name} missing`);
+          continue;
+        }
+        const resolved = realish(value);
+        if (resolved !== value)
+          problems.push(`${name} is not a real path: ${value}`);
+        for (const folder of protectedFolders) {
+          if (value === folder || value.startsWith(`${folder}/`)) {
+            problems.push(`${name} is inside ${folder}`);
+          }
+        }
+      }
+      return problems;
+    };
+
+    try {
+      mkdirSync(repoTmp);
+      // Config folders: an empty XDG variable is unset, and both folders are protected.
+      hostile(
+        "empty XDG_CONFIG_HOME, --log in the config folder",
+        ["--out", out(), "--log", join(cfg, "x.log")],
+        { XDG_CONFIG_HOME: "" },
+        /OpenCode config/,
+      );
+      hostile(
+        "empty XDG_CONFIG_HOME, --out in the config folder",
+        ["--out", join(cfg, "rec.jsonl")],
+        { XDG_CONFIG_HOME: "" },
+        /OpenCode config/,
+      );
+      hostile(
+        "another XDG_CONFIG_HOME, --log in ~/.config/opencode",
+        ["--out", out(), "--log", join(cfg, "y.log")],
+        { XDG_CONFIG_HOME: path("other-config") },
+        /OpenCode config/,
+      );
+      // TMPDIR: the temporary folders must not be made inside the config folder or the repository.
+      for (const [name, value] of [
+        ["the config folder", cfg],
+        ["a symlink to the config folder", symlinkTo(cfg)],
+        ["the config folder with /.", `${cfg}/.`],
+        ["the config folder, relative", relative(root, cfg)],
+        ["the repository", repoTmp],
+      ]) {
+        hostile(
+          `TMPDIR is ${name}`,
+          ["--out", out()],
+          { TMPDIR: value, JUDGE_EVAL_KEEP: "1" },
+          /TMPDIR/,
+        );
+      }
+      // Two paths for one file.
+      const same = fresh("same.jsonl");
+      hostile(
+        "--log equals --out",
+        ["--out", same, "--log", same],
+        {},
+        /same file/,
+      );
+      const same2 = fresh("same2.jsonl");
+      hostile(
+        "--log equals --out, relative",
+        ["--out", same2, "--log", relative(root, same2)],
+        {},
+        /same file/,
+      );
+      const folder = fresh("folder");
+      mkdirSync(folder);
+      hostile(
+        "--log equals --out through a symlinked folder",
+        ["--out", join(folder, "f"), "--log", join(symlinkTo(folder), "f")],
+        {},
+        /same file/,
+      );
+      const base = fresh("base.log");
+      hostile(
+        "--out equals --log's .judge file",
+        ["--out", `${base}.judge`, "--log", base],
+        {},
+        /same file/,
+      );
+      hostile(
+        "--log is the corpus",
+        ["--out", out(), "--log", corpus],
+        {},
+        /same file/,
+      );
+      // Hard links to a file in the config folder.
+      const hardLog = fresh("hard.log");
+      linkSync(userConfig, hardLog);
+      hostile(
+        "--log is hard linked",
+        ["--out", out(), "--log", hardLog],
+        {},
+        /hard link/,
+      );
+      const hardJudge = fresh("hardj.log");
+      linkSync(userConfig, `${hardJudge}.judge`);
+      hostile(
+        "FILE.judge is hard linked",
+        ["--out", out(), "--log", hardJudge],
+        {},
+        /hard link/,
+      );
+      // Last component, ancestor, slash and /. forms for --out, --log and FILE.judge.
+      const existingLink = symlinkTo(userConfig);
+      hostile("--out is a symlink to a config file", ["--out", existingLink]);
+      hostile("--out is a dangling symlink", [
+        "--out",
+        dangling("out-dangling"),
+      ]);
+      hostile("--out below a symlinked ancestor", [
+        "--out",
+        join(symlinkTo(cfg), "sub", "rec.jsonl"),
+      ]);
+      hostile("--log is a symlink to a config file", [
+        "--out",
+        out(),
+        "--log",
+        symlinkTo(userConfig),
+      ]);
+      hostile("--log is a dangling symlink", [
+        "--out",
+        out(),
+        "--log",
+        dangling("log-dangling"),
+      ]);
+      hostile("--log below a symlinked ancestor", [
+        "--out",
+        out(),
+        "--log",
+        join(symlinkTo(cfg), "sub", "x.log"),
+      ]);
+      // Trailing slash, /. and relative spellings of paths in the config folder, for --out and --log, and a
+      // default folder reached through a symlinked state folder.
+      /** @type {[string, (file: string) => string][]} */
+      const spellings = [
+        ["a trailing slash", (file) => `${file}/`],
+        ["a /. suffix", (file) => `${file}/.`],
+        ["a relative path", (file) => relative(root, file)],
+      ];
+      for (const [name, spelling] of spellings) {
+        hostile(`--out in the config folder with ${name}`, [
+          "--out",
+          spelling(join(cfg, "spelled.jsonl")),
+        ]);
+        hostile(`--log in the config folder with ${name}`, [
+          "--out",
+          out(),
+          "--log",
+          spelling(join(cfg, "spelled.log")),
+        ]);
+      }
+      hostile(
+        "the default folder below a state folder symlinked into the config folder",
+        [],
+        {
+          XDG_STATE_HOME: symlinkTo(cfg),
+        },
+      );
+      const judgeOf = fresh("judge-base.log");
+      symlinkSync(join(cfg, "target-of-judge"), `${judgeOf}.judge`);
+      for (const form of [judgeOf, `${judgeOf}/`, `${judgeOf}/.`]) {
+        hostile(
+          `FILE.judge is a dangling symlink, --log ${form.slice(judgeOf.length) || "FILE"}`,
+          ["--out", out(), "--log", form],
+        );
+      }
+      const judgeExisting = fresh("judge-existing.log");
+      symlinkSync(userConfig, `${judgeExisting}.judge`);
+      hostile("FILE.judge is a symlink to a config file", [
+        "--out",
+        out(),
+        "--log",
+        judgeExisting,
+      ]);
+
+      // Accepted rows: what OpenCode is handed is each path's real path, outside both folders.
+      const realFolder = fresh("real-folder");
+      mkdirSync(realFolder);
+      accepted(
+        "--out through a symlinked folder",
+        ["--out", join(symlinkTo(realFolder), "rec.jsonl")],
+        {},
+        (seen) => {
+          const problems = [];
+          const expected = join(realpathSync(realFolder), "rec.jsonl");
+          if (seen.paths.JUDGE_EVAL_OUT !== expected) {
+            problems.push(`JUDGE_EVAL_OUT is ${seen.paths.JUDGE_EVAL_OUT}`);
+          }
+          return problems;
+        },
+      );
+      /** @type {[string, (file: string) => string][]} */
+      const logSpellings = [
+        [
+          "through a symlinked folder",
+          (file) => join(symlinkTo(dirname(file)), basename(file)),
+        ],
+        ["with a relative path", (file) => relative(root, file)],
+        ["with a trailing slash", (file) => `${file}/`],
+      ];
+      for (const [name, spelling] of logSpellings) {
+        const logFolder = fresh("log-folder");
+        mkdirSync(logFolder);
+        accepted(
+          `--log ${name}`,
+          ["--out", out(), "--log", spelling(join(logFolder, "plain.log"))],
+          {},
+          () => [],
+        );
+      }
+      const home2 = path("wp-home2");
+      mkdirSync(home2);
+      accepted(
+        "empty XDG_STATE_HOME with no --out",
+        [],
+        {
+          HOME: home2,
+          XDG_STATE_HOME: "",
+          XDG_CONFIG_HOME: join(home2, ".config"),
+        },
+        (_seen, result) => {
+          const line = output(result)
+            .split("\n")
+            .find((text) => text.startsWith("recording: "));
+          const wanted = join(
+            home2,
+            ".local",
+            "state",
+            "b-agentic",
+            "judge-eval",
+          );
+          return line?.slice("recording: ".length).startsWith(wanted)
+            ? []
+            : [`recording path is ${line}`];
+        },
+      );
+      accepted(
+        "empty XDG_DATA_HOME with user-data",
+        ["--credentials", "user-data", "--out", out()],
+        {
+          HOME: home2,
+          XDG_DATA_HOME: "",
+          XDG_CONFIG_HOME: join(home2, ".config"),
+        },
+        (seen) =>
+          seen.paths.XDG_DATA_HOME === join(home2, ".local", "share")
+            ? []
+            : [`XDG_DATA_HOME is ${JSON.stringify(seen.paths.XDG_DATA_HOME)}`],
+      );
+    } finally {
+      if (existsSync(repoTmp) && readdirSync(repoTmp).length > 0) {
+        failures.push("something was left in the repository folder");
+      }
+      rmSync(repoTmp, { recursive: true, force: true });
+    }
+    assert.deepEqual(failures, [], `\n${failures.join("\n")}`);
+  },
+
+  // P2-AC-12: the notice does not promise that the cap will stop the run.
   async notice() {
     const corpus = corpusFile(small());
     const result = live_(
@@ -791,7 +1159,7 @@ const groups = {
     assert.doesNotMatch(text, /will stop/, text);
   },
 
-  // AC-6
+  // P2-AC-6
   async e2e() {
     if (needsOpenCode("e2e")) return;
     const corpus = corpusFile(
@@ -857,7 +1225,7 @@ const groups = {
     );
   },
 
-  // AC-7
+  // P2-AC-7
   async "pilot-mock"() {
     if (needsOpenCode("pilot-mock")) return;
     const out = path("pilot.jsonl");
