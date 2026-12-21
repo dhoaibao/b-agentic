@@ -690,6 +690,11 @@ def main() -> int:
         "mcp__firecrawl__firecrawl_job_create",
         "mcp__firecrawl__firecrawl_job_run",
         "mcp__firecrawl__firecrawl_job_export",
+        "mcp__firecrawl__firecrawl_job_cancel",
+        "mcp__firecrawl__firecrawl_batch_create",
+        "mcp__firecrawl__firecrawl_batch_run",
+        "mcp__firecrawl__firecrawl_batch_export",
+        "mcp__firecrawl__firecrawl_batch_cancel",
         "mcp__notion__notion-create-meeting-note",
         "mcp__notion__notion-update-sidebar-tabs",
         "mcp__notion__notion-complete-mcp-setup",
@@ -748,6 +753,7 @@ def main() -> int:
         "mcp__notion__notion-calendar-list-calendar-resources",
         "mcp__notion__notion-calendar-list-contacts",
         "mcp__firecrawl__firecrawl_job_status",
+        "mcp__firecrawl__firecrawl_batch_status",
     ):
         if name in allow:
             errors.append(f"{name} is private-read and must not be auto-allowed")

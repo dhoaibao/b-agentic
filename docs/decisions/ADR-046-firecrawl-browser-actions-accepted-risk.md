@@ -62,6 +62,20 @@ backend, or an endpoint set in its place, carries these actions out was not test
   standard search pricing and `highlights` returns query-relevant excerpts, gives `enterprise` the values `default`,
   `anon`, and `zdr`, and does not describe `filter`. None is presented as page interaction or an added charge, so the
   reopen condition is judged not fired (an inference).
+- The 2026-12-21 audit's live probe of firecrawl-mcp 3.46.0 listed six tools the policy did not class. They now ask:
+  `firecrawl_batch_create`, `firecrawl_batch_run`, `firecrawl_batch_export`, `firecrawl_batch_cancel`, and
+  `firecrawl_job_cancel` as `external-mutation`, and `firecrawl_batch_status` as `private-read`. The classes rest on
+  argument names alone (an inference), by analogy with the job tools above: `batch_create` and `batch_run` take
+  `ops[]` (with `tool` and `args`) and top-level `concurrency`, `async`, and `export`, `batch_export` takes `jobId`,
+  `format`, `tag`, `status`, `columns`, and `inline`, `batch_status` takes `includeData`, `offset`, and `limit`, and
+  the two cancel tools take a `jobId`. What any of these tools does upstream was not verified, and no behavior is claimed for them.
+  The same probe no longer listed `firecrawl_job_create` and `firecrawl_search_feedback`, which keep their
+  classification. It listed `parseOptions` (with `rules`), `linksOptions`, `screenshotOptions`, `pdfOptions`, and
+  `networkOptions` (with `urls`) on `firecrawl_scrape`, and `includeDomains`, `excludeDomains`, `sources` (with
+  `type`), and `categories` on `firecrawl_search`; whether they are new since 3.43.1 is unknown. `actions` (with
+  `script`) remains inside the accepted risk above. Judged by argument name only, none of the new arguments reads as
+  page interaction beyond it, and only `b-researcher` holds either tool, so the reopen condition is judged not fired
+  (an inference). What these arguments do upstream was not verified, and no behavior is claimed for them.
 - Rejected: a guard that asks whenever `actions` or `profile` is present (harmless waits and scrolls would prompt too);
   a guard that asks only for interactive action types (a new upstream type would pass); classing both tools to ask
   (every search and scrape would prompt); removing both tools from `b-researcher` (it needs them to find and read
