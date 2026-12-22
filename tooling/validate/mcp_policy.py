@@ -522,6 +522,13 @@ def pi_errors(policy: dict) -> list[str]:
 
 OPENCODE_SECRETS = (".env", "app/.env", "/abs/.env.local", "certs/server.pem", "aws/credentials.json", "x/secrets.yaml")
 OPENCODE_READABLE = (".env.example", "app/.env.example", "src/main.py")
+# OpenCode names a skill that an MCP server serves SERVER:SKILL, or that with @sha256:HASH; other skills have a plain name.
+OPENCODE_SKILLS = {
+    "b-plan": "allow",
+    "team:deploy": "ask",
+    "context7:context7-mcp": "ask",
+    "team:deploy@sha256:0f1e2d": "ask",
+}
 
 
 def opencode_verdict(config: dict, action: str, resource: str) -> str:
@@ -561,6 +568,10 @@ def opencode_permission_errors(config: dict, agent_rules: dict[str, list[dict]],
     for name in ("nowhere_tool", "datagrip_execute_tool", "execute", "webfetch"):
         if opencode_verdict(config, name, "*") != "ask":
             errors.append(f"opencode must ask for a tool nobody classified: {name}")
+    for skill, expected in OPENCODE_SKILLS.items():
+        actual = opencode_verdict(config, "skill", skill)
+        if actual != expected:
+            errors.append(f"opencode skill {skill} resolves to {actual}, expected {expected}")
     for command, decision in SHELL_DECISIONS.items():
         # What Claude Code allows, OpenCode asks, so that auto mode decides it.
         expected = "ask" if decision == "allow" else decision
@@ -615,6 +626,12 @@ def opencode_errors(policy: dict) -> list[str]:
             seeded(permissions=[*permissions, {"action": mcp_name, "resource": "*", "effect": "deny"}]),
         ),
         ("a missing catch-all ask", seeded(permissions=permissions[1:])),
+        (
+            "a missing ask for MCP-served skills",
+            seeded(
+                permissions=[item for item in permissions if (item["action"], item["resource"]) != ("skill", "*:*")]
+            ),
+        ),
         (
             "a shell allow after the asks",
             seeded(permissions=[*permissions, {"action": "shell", "resource": "*", "effect": "allow"}]),

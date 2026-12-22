@@ -2227,11 +2227,11 @@ def validate_pi_regressions(
             lambda o, h: o.update(
                 {
                     "config/permission.json": o["config/permission.json"].replace(
-                        '"subagents_enable": "allow"', '"subagents_enable": "ask"'
+                        '"subagent_wait": "allow"', '"subagent_wait": "ask"'
                     )
                 }
             ),
-            "a permission config that asks for subagents_enable",
+            "a permission config that asks for subagent_wait",
         ),
         (
             lambda o, h: o.update(
@@ -2494,6 +2494,8 @@ def render_opencode_config(policy: dict[str, Any]) -> dict[str, Any]:
     denied = set(deny)
     permissions = [opencode_rule("*", "ask")]
     permissions.extend(opencode_rule(action, "allow") for action in RUNTIMES["opencode"]["native_allow_actions"])
+    # OpenCode loads a connected MCP server's skills as SERVER:SKILL without a prompt; that text is the server's, so ask.
+    permissions.append(opencode_rule("skill", "ask", "*:*"))
     for server, record in policy["servers"].items():
         for tool, class_name in record["tools"].items():
             verdict = policy["classes"][class_name]["native_permission"]
@@ -3275,7 +3277,10 @@ def validate_runtime_regressions() -> list[str]:
             {**pi, "worker_tools": [*pi["worker_tools"], "subagent"]},
             {**pi, "worker_excluded_tools": ["ask_user_question"]},
             {**pi, "allowed_tools": [t for t in pi["allowed_tools"] if t != "subagent_launch"]},
-            {**pi, "allowed_tools": [t for t in pi["allowed_tools"] if t != "subagents_enable"]},
+            {**pi, "allowed_tools": [t for t in pi["allowed_tools"] if t != "subagent_wait"]},
+            {**pi, "allowed_tools": [*pi["allowed_tools"], "subagent_workflow"]},
+            {**pi, "allowed_tools": [*pi["allowed_tools"], "sub*"]},
+            *({**pi, "allowed_tools": [*pi["allowed_tools"], t]} for t in PI_REMOVED_TOOLS),
             {**pi, "agents": {k: v for k, v in pi["agents"].items() if k != "b-reviewer"}},
             {key: value for key, value in pi.items() if key != "theme"},
             {**pi, "theme": "a/b"},
@@ -3328,6 +3333,9 @@ PI_PACKAGE_NAME = re.compile(r"^npm:(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._
 PI_CLASSIFIER_PACKAGE = "npm:pi-permission-classifier"
 PI_CLASSIFIER_LINK = "permission-judge"
 PI_PERMISSION_PACKAGE = "npm:@gotgenes/pi-permission-system"
+# The subagent tools that launch, read or wait. Those that resume, steer, answer or stop a child or run a script keep asking.
+PI_ALLOWED_SUBAGENT_TOOLS = ("subagent", "subagent_launch", "subagent_agents", "subagent_status", "subagent_wait")
+PI_REMOVED_TOOLS = ("subagents_enable", "bg_wait", "subagent_supervisor")  # gone since pi-subagents 0.91.0
 PI_AGENT_MODEL = re.compile(r"^[^\s/]+/\S+$")
 PI_THINKING_LEVELS = {"off", "minimal", "low", "medium", "high", "xhigh", "max"}
 
@@ -3344,9 +3352,16 @@ def validate_pi_runtime(config: dict[str, Any], label: str) -> list[str]:
         "packages",
     ):
         non_empty_string_list(config.get(key), f"{label}.{key}", errors)
-    for required_tool in ("subagent_launch", "subagents_enable"):
-        if required_tool not in (config.get("allowed_tools") or []):
-            errors.append(f"{label}.allowed_tools: must include '{required_tool}'")
+    allowed_tools = config.get("allowed_tools")
+    if isinstance(allowed_tools, list) and all(isinstance(item, str) for item in allowed_tools):
+        for required_tool in PI_ALLOWED_SUBAGENT_TOOLS:
+            if required_tool not in allowed_tools:
+                errors.append(f"{label}.allowed_tools: must include '{required_tool}'")
+        for tool in allowed_tools:
+            if tool in PI_REMOVED_TOOLS:
+                errors.append(f"{label}.allowed_tools: pi-subagents 0.91.0 removed '{tool}'")
+            elif "*" in tool or (tool.startswith("subagent") and tool not in PI_ALLOWED_SUBAGENT_TOOLS):
+                errors.append(f"{label}.allowed_tools: '{tool}' must keep asking")
     exposure = config.get("mcp_exposure")
     if not isinstance(exposure, dict) or exposure.get("default") not in {"direct", "deferred"}:
         errors.append(f"{label}.mcp_exposure: expected {{default: direct or deferred}}")

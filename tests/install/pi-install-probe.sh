@@ -156,8 +156,15 @@ grep -Fq 'unchanged' <<<"$out" || fail "a second install must report unchanged f
 cmp -s "$root/pi/themes/dracula.json" "$agent/themes/dracula.json" || fail "installed themes/dracula.json must match pi/themes/dracula.json byte for byte"
 [ "$(jq -c '.' "$agent/extensions/subagent/config.json")" = '{"inlineToolDisplay":"summary","asyncWidget":false,"fleetView":false}' ] \
   || fail "fresh install must write the subagent config: $(cat "$agent/extensions/subagent/config.json")"
-jq -e '.permission.skill == "allow" and .permission.subagent == "allow" and .permission.subagent_launch == "allow" and .permission.subagents_enable == "allow" and (.permission | has("codemode")) and .permission.bash["git reset --hard"] == "deny" and .permission.bash["sudo"] == "deny" and .permission.path["*.env"] == "deny" and (has("yoloMode") | not)' \
+jq -e '.permission.skill == "allow" and .permission.subagent == "allow" and .permission.subagent_launch == "allow" and (.permission | has("codemode")) and .permission.bash["git reset --hard"] == "deny" and .permission.bash["sudo"] == "deny" and .permission.path["*.env"] == "deny" and (has("yoloMode") | not)' \
   "$agent/extensions/pi-permission-system/config.json" >/dev/null || fail "the permission config lacks a required rule or still sets yoloMode"
+# subagent_tools <permission config>: every subagent and question tool rule, whatever its verdict.
+subagent_tools() {
+  jq -c '.permission | with_entries(select(.key | test("^(subagent|bg_wait|contact_supervisor|ask_user_question)")))' -S "$1"
+}
+# The tools that start, change, answer or stop a child have no rule, so the permission system asks for them.
+[ "$(subagent_tools "$agent/extensions/pi-permission-system/config.json")" = '{"ask_user_question":"allow","subagent":"allow","subagent_agents":"allow","subagent_launch":"allow","subagent_status":"allow","subagent_wait":"allow"}' ] \
+  || fail "the allowed subagent tools must be exactly the launch, read and wait tools: $(subagent_tools "$agent/extensions/pi-permission-system/config.json")"
 jq -e '[.permission[]? | select(.[0] == "@top")] | length == 0' "$agent/b-agentic/install.json" >/dev/null \
   || fail "a fresh install must not record an @top permission entry"
 jq -e '[.mcpServers[].exposure] | all(. == "direct")' "$agent/mcp.json" >/dev/null || fail "every MCP server must carry exposure direct"
@@ -183,6 +190,33 @@ run "$home" -y
 expect_ok "upgrade that removes b-lim"
 [ ! -e "$agent/b-agentic/bin/b-lim" ] || fail "the upgrade left b-agentic/bin/b-lim"
 [ "$(jq -r '.files["b-agentic/bin/b-lim"] == null' "$agent/b-agentic/install.json")" = true ] || fail "the manifest still records b-lim"
+
+# --- an upgrade retires the rules of the tools pi-subagents 0.91.0 removed, but only recorded ones ------
+home=$(fresh_home subagent-tools-retire)
+agent="$home/.pi/agent"
+perm="$agent/extensions/pi-permission-system/config.json"
+run "$home" -y
+expect_ok "install before the subagent tool change"
+jq '.permission += {"subagents_enable": "allow", "bg_wait": "allow"}' "$perm" >"$work/p.json" && mv "$work/p.json" "$perm"
+jq '.permission = ([.permission[] | select(.[0] != "subagents_enable" and .[0] != "bg_wait")] + [["subagents_enable", null, "allow"], ["bg_wait", null, "allow"]])' \
+  "$agent/b-agentic/install.json" >"$work/m.json" && mv "$work/m.json" "$agent/b-agentic/install.json"
+run "$home" -y
+expect_ok "upgrade that retires the removed subagent tools"
+jq -e '.permission | (has("subagents_enable") or has("bg_wait")) | not' "$perm" >/dev/null \
+  || fail "the upgrade must remove the recorded rules of removed tools: $(subagent_tools "$perm")"
+jq -e '[.permission[] | select(.[0] == "subagents_enable" or .[0] == "bg_wait")] | length == 0' "$agent/b-agentic/install.json" >/dev/null \
+  || fail "the manifest still records the rules of removed tools"
+home=$(fresh_home subagent-tools-user)
+perm="$home/.pi/agent/extensions/pi-permission-system/config.json"
+mkdir -p "$(dirname "$perm")"
+printf '%s\n' '{"permission":{"bg_wait":"allow"}}' >"$perm"
+for pass in first second; do
+  run "$home" -y
+  expect_ok "$pass install over a user's bg_wait rule"
+  [ "$(jq -r '.permission.bg_wait' "$perm")" = allow ] || fail "the $pass install removed a bg_wait rule the user wrote"
+done
+jq -e '[.permission[] | select(.[0] == "bg_wait")] | length == 0' "$home/.pi/agent/b-agentic/install.json" >/dev/null \
+  || fail "the manifest must not record a bg_wait rule the user wrote"
 
 # --- the other runtime's helper folder on PATH is enough: both hold the same names ----------------
 home=$(fresh_home path-hint)
