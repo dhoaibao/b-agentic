@@ -15,6 +15,8 @@ MARKER_LINE = ("<!-- runtime:", "<!-- /runtime")
 
 # Each scenario names an observable instruction boundary, independent of tool spelling.
 SCENARIOS = (
+    ("progress notes", "kernel", "On long tasks, say in a line when you find something, change plan, or hit a blocker"),
+    ("direct lookup", "kernel", "a user's external fact one primary source settles -> look it up directly and cite it"),
     ("main authority", "kernel", "The main session owns user-facing discussion, material decisions, worktree changes"),
     ("child authority", "kernel", "They do not edit, commit, question users, delegate, or perform mutations"),
     ("protected reads", "kernel", "never read, expose, or commit likely-secret files"),

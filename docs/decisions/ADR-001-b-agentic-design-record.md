@@ -56,6 +56,10 @@ Anthropic model defaults for the managed OpenCode subagents. These replace the
 two-runtime statements above; the passages below describe the default Claude
 Code runtime unless they name another.
 
+Superseded in part by [ADR-066](ADR-066-direct-single-fact-lookup.md): delegated
+work never running in the main session for quick lookups, for the single external
+fact that one primary source settles.
+
 ## Context
 
 b-agentic's default runtime is Claude Code
@@ -121,7 +125,9 @@ child reads its named skill, has a tool allowlist without `Edit`, `Write`,
 `NotebookEdit`, or nested delegation, and returns the skill's own output
 format. Read-only shell behavior is instructed, not enforced by a child-specific
 permission policy.
-Delegated skills never run in the main session, including for quick lookups:
+Delegated skills never run in the main session, including for quick lookups,
+except that the main session looks up an external fact one primary source settles
+([ADR-066](ADR-066-direct-single-fact-lookup.md)):
 the generator writes a `Delegation boundary` (with the parent-owned evidence
 handoff and `$ARGUMENTS`) into each delegated skill file, and the kernel repeats
 the rule. An unavailable subagent is reported, not replaced by self-execution.

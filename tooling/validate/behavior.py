@@ -73,10 +73,11 @@ CODEGRAPH_FORBIDDEN_PHRASES = (
 # while still passing every structural check.
 OUTPUT_SHAPE_REGRESSION = {
     "observed_failure": "The kernel bounded response length but not response shape, and no clause outranked it for fixed skill output contracts.",
-    "intended_behavior": "The kernel requires answer-first, preamble-free, numbered multi-step output with one concrete next step, and yields to skill output contracts, final-line verdicts, and role markers.",
+    "intended_behavior": "The kernel requires answer-first, preamble-free, numbered multi-step output with one concrete next step and short progress notes on long tasks, and yields to skill output contracts, final-line verdicts, and role markers.",
     "required_clauses": (
         "answer or next action first",
-        "no preamble, narration, or closers",
+        "skip preamble and closing pleasantries",
+        "On long tasks, say in a line when you find something, change plan, or hit a blocker",
         "Number multi-step instructions",
         "end with one concrete next step while work remains",
         "Skill output contracts, final-line verdicts, and role markers outrank this shape",
@@ -168,9 +169,9 @@ SUBAGENT_DELEGATION_REGRESSION = {
         "It coordinates read-only children and a `b-worker` per approved worker step, never two in a tree.",
         "The main session reads the installed `skills/<name>/SKILL.md` (or invokes its `/b-<name>` command) before acting. For a delegated skill, that read only prepares the handoff: each later tool call gathers its parent-owned evidence or is its named `Agent` call.",
         "Delegated skills run only in their named `Agent` subagent type with a bounded task naming the exact skill.",
-        "Never do their work with main-session tools, even for a quick lookup or when a tool description invites it; if the subagent is unavailable, report the gap and ask.",
+        "Never do their work with main-session tools, even when a tool description invites it; if the subagent is unavailable, report the gap and ask.",
         "A missing or editing-capable agent profile, or `general-purpose` fallback, counts as unavailable.",
-        "a user request for external or current facts, however small, -> `b-research`",
+        "a user's external fact one primary source settles -> look it up directly and cite it",
         "- All other skills run in the main session.",
         "Read-only children are prompt-enforced specialists, not sandboxed by the harness.",
         "Tool lists omit edits, questions, and delegation but allow shell inspection under global permissions.",
@@ -1135,6 +1136,10 @@ def validate_subagent_delegation_regression(errors: list[str]) -> None:
     )
 
 
+NO_SELF_LOOKUP = "even for a quick, small, or single-lookup request"
+RESEARCH_DIRECT_LOOKUP = "Unless another skill routed it here, a single fact that one primary source settles is not this skill's work: look it up directly and cite it."
+
+
 def validate_generated_delegation_boundaries(skills: list[dict], errors: list[str]) -> None:
     for skill in skills:
         if not isinstance(skill, dict):
@@ -1150,7 +1155,6 @@ def validate_generated_delegation_boundaries(skills: list[dict], errors: list[st
             continue
         for clause in (
             f"`{name}` runs only in the `{execution.get('agent')}` subagent.",
-            "even for a quick, small, or single-lookup request",
             "never fall back to self-execution",
             "do not delegate again",
             "`general-purpose` fallback",
@@ -1166,6 +1170,14 @@ def validate_generated_delegation_boundaries(skills: list[dict], errors: list[st
         ):
             if clause not in text:
                 errors.append(f"delegation boundary: skills/{name}/SKILL.md missing {clause!r}")
+        # ADR-066: only b-research lets the main session answer a single fact itself.
+        wanted, unwanted = RESEARCH_DIRECT_LOOKUP, NO_SELF_LOOKUP
+        if name != "b-research":
+            wanted, unwanted = unwanted, wanted
+        if wanted not in text:
+            errors.append(f"delegation boundary: skills/{name}/SKILL.md missing {wanted!r}")
+        if unwanted in text:
+            errors.append(f"delegation boundary: skills/{name}/SKILL.md must not carry {unwanted!r}")
         agent = (ROOT / "claude" / "agents" / f"{execution.get('agent')}.md").read_text()
         if "you are the named child, so execute its steps" not in agent:
             errors.append(f"delegation boundary: claude/agents/{execution.get('agent')}.md missing the child clause")
@@ -1249,7 +1261,7 @@ def validate_cross_skill_contracts(errors: list[str]) -> None:
                 "Derive the new name from the first group in the plan",
                 "If the user declines or does not answer, stop without staging",
                 "Add a body only when the subject is not enough",
-                "at most 5 `- ` bullets, wrapped at 72 characters",
+                "a few `- ` bullets, wrapped at 72 characters",
                 "It never holds a file list, process narration, test logs, headings, icons, or anything the diff does not evidence",
                 "For a breaking change only, add a `BREAKING CHANGE: <impact>` footer paragraph",
                 "exactly the attribution trailer lines (such as `Co-Authored-By`) that the runtime or harness instructions ask for",
@@ -1412,8 +1424,10 @@ def validate_cross_skill_contracts(errors: list[str]) -> None:
                 "Exactly these lines, with no summary of the PR copy",
                 "Push only the current non-default branch to `origin` with an explicit destination",
                 "Write the title in the b-commit subject format",
-                "`## Overview`: at most 2 sentences",
+                "`## Overview`: the problem the change resolves, short enough to read at a glance",
                 "`## Key changes`: bullets grouped by area",
+                "Keep one idea per bullet, short enough to scan",
+                "brief bullets on what takes effect on merge",
                 "`## Verification`: a `Check | Result` table",
                 "this session ran the check on the content `HEAD` now has",
                 "Never run a check to fill the table",

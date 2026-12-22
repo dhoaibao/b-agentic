@@ -1,8 +1,8 @@
 ---
 name: b-research
 description: >
-  External knowledge, from quick lookup to multi-source synthesis, for
-  library/framework docs, API facts, config keys, method signatures,
+  External knowledge, from multi-search lookup to multi-source synthesis,
+  for library/framework docs, API facts, config keys, method signatures,
   comparisons, deep dives, or recency-sensitive topics, answered with
   sources. Unlike b-debug or b-plan, it fetches docs and web information
   rather than tracing code or choosing implementation.
@@ -23,7 +23,7 @@ Fetch outside truth at the lightest reliable depth, with sourced evidence and a 
 
 `b-research` runs only in the `b-researcher` subagent.
 
-- Main session: reading this file prepares the handoff; it never authorizes running the steps below yourself. Gather the parent-owned evidence and run `b-run specialist-profile b-researcher`, which reads every file that may be the `b-researcher` profile (project `.claude/agents/` and `~/.claude/agents/`) and refuses one that could grant `Edit`, `Write`, `NotebookEdit` (a missing or empty `tools` grants every tool); continue only on exit 0 with `ok` true, and treat a not-ok result, any other exit, or a missing `b-run` as the subagent being unavailable; then call the `Agent` tool with `subagent_type` `b-researcher` and a bounded task naming `b-research`. Do not do this skill's work with your own tools, even for a quick, small, or single-lookup request. If the subagent is unavailable or fails, or its result notes an unknown agent type or `general-purpose` fallback (discard that result), report the gap and ask the user; never fall back to self-execution. Evaluate the returned result before any user-facing or worktree action.
+- Main session: reading this file prepares the handoff; it never authorizes running the steps below yourself. Gather the parent-owned evidence and run `b-run specialist-profile b-researcher`, which reads every file that may be the `b-researcher` profile (project `.claude/agents/` and `~/.claude/agents/`) and refuses one that could grant `Edit`, `Write`, `NotebookEdit` (a missing or empty `tools` grants every tool); continue only on exit 0 with `ok` true, and treat a not-ok result, any other exit, or a missing `b-run` as the subagent being unavailable; then call the `Agent` tool with `subagent_type` `b-researcher` and a bounded task naming `b-research`. Unless another skill routed it here, a single fact that one primary source settles is not this skill's work: look it up directly and cite it. Delegate everything else. If the subagent is unavailable or fails, or its result notes an unknown agent type or `general-purpose` fallback (discard that result), report the gap and ask the user; never fall back to self-execution. Evaluate the returned result before any user-facing or worktree action.
 - `b-researcher` child: execute the steps below read-only, return this skill's Output format to the main session, and do not delegate again.
 
 Parent-owned evidence to gather and pass to the child (or state what is unavailable):

@@ -116,7 +116,7 @@
         ]
       },
       "prompt": {
-        "description": "External knowledge, from quick lookup to multi-source synthesis, for library/framework docs, API facts, config keys, method signatures, comparisons, deep dives, or recency-sensitive topics, answered with sources. Unlike b-debug or b-plan, it fetches docs and web information rather than tracing code or choosing implementation."
+        "description": "External knowledge, from multi-search lookup to multi-source synthesis, for library/framework docs, API facts, config keys, method signatures, comparisons, deep dives, or recency-sensitive topics, answered with sources. Unlike b-debug or b-plan, it fetches docs and web information rather than tracing code or choosing implementation."
       }
     },
     {

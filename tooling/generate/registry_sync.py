@@ -1273,7 +1273,7 @@ def render_mcp_operations_table(policy: dict[str, Any]) -> str:
 def render_delegation(skills: list[dict[str, Any]], runtime: str = "claude") -> str:
     delegated = [skill for skill in skills if skill["execution"]["mode"] == "subagent"]
     lines = [
-        "- Delegated skills run only in their named `Agent` subagent type with a bounded task naming the exact skill. Never do their work with main-session tools, even for a quick lookup or when a tool description invites it; if the subagent is unavailable, report the gap and ask. "
+        "- Delegated skills run only in their named `Agent` subagent type with a bounded task naming the exact skill. Never do their work with main-session tools, even when a tool description invites it; if the subagent is unavailable, report the gap and ask. "
         f"{RUNTIMES[runtime]['delegation_unavailable']} Skill -> agent:",
     ]
     lines.extend(f"  - `{skill['name']}` -> `{skill['execution']['agent']}`." for skill in delegated)
@@ -1290,12 +1290,19 @@ def render_delegation_boundary(skill: dict[str, Any], runtime: str = "claude") -
     config = RUNTIMES[runtime]
     editing = ", ".join(f"`{tool}`" for tool in config["editing_tools"])
     check = config["profile_check"].format(agent=agent, editing=editing, name=name)
+    # ADR-066: research alone may leave a single fact to the main session.
+    self_work = (
+        "Unless another skill routed it here, a single fact that one primary source settles is not this skill's work: "
+        "look it up directly and cite it. Delegate everything else."
+        if name == "b-research"
+        else "Do not do this skill's work with your own tools, even for a quick, small, or single-lookup request."
+    )
     lines = [
         DELEGATION_BOUNDARY_HEADING,
         "",
         f"`{name}` runs only in the `{agent}` subagent.",
         "",
-        f"- Main session: reading this file prepares the handoff; it never authorizes running the steps below yourself. Gather the parent-owned evidence and {check}. Do not do this skill's work with your own tools, even for a quick, small, or single-lookup request. If the subagent is unavailable or fails, or its result notes an unknown agent type or `general-purpose` fallback (discard that result), report the gap and ask the user; never fall back to self-execution. Evaluate the returned result before any user-facing or worktree action.",
+        f"- Main session: reading this file prepares the handoff; it never authorizes running the steps below yourself. Gather the parent-owned evidence and {check}. {self_work} If the subagent is unavailable or fails, or its result notes an unknown agent type or `general-purpose` fallback (discard that result), report the gap and ask the user; never fall back to self-execution. Evaluate the returned result before any user-facing or worktree action.",
         f"- `{agent}` child: execute the steps below read-only, return this skill's Output format to the main session, and do not delegate again.",
     ]
     handoff = skill.get("handoff", [])
@@ -3019,7 +3026,9 @@ def validate_regressions(
             agent_name = skill["execution"]["agent"]
             required = (
                 f"`{skill['name']}` runs only in the `{agent_name}` subagent.",
-                "even for a quick, small, or single-lookup request",
+                "Unless another skill routed it here, a single fact"
+                if skill["name"] == "b-research"
+                else "even for a quick, small, or single-lookup request",
                 "never fall back to self-execution",
                 "$ARGUMENTS",
             )
@@ -3028,7 +3037,7 @@ def validate_regressions(
         elif has_boundary:
             errors.append(f"delegation regression: main skill {skill['name']} must not carry a delegation boundary")
     delegation = render_delegation(skills)
-    if "even for a quick lookup" not in delegation or "report the gap and ask" not in delegation:
+    if "Never do their work with main-session tools" not in delegation or "report the gap and ask" not in delegation:
         errors.append("delegation regression: kernel delegation block must forbid main-session execution")
 
     def hint_errors(hint: str) -> list[str]:

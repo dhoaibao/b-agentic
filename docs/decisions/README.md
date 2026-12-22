@@ -84,7 +84,9 @@ ADR-001, and
 [ADR-064](ADR-064-notion-page-writes-without-prompt.md) for running Notion page create and update without a prompt,
 refining ADR-001, and
 [ADR-065](ADR-065-enforced-red-evidence-and-request-fit-review.md) for a failing run recorded before a behavior change
-and the user's request in the review packet, refining ADR-009, ADR-010, and ADR-014.
+and the user's request in the review packet, refining ADR-009, ADR-010, and ADR-014, and
+[ADR-066](ADR-066-direct-single-fact-lookup.md) for the main session looking up a single external fact itself,
+superseding ADR-001 in part.
 
 ## Naming
 
