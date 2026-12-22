@@ -17,7 +17,10 @@ The managed subagents require the `anthropic` provider in OpenCode
 The installer adds its own permission rules, policies, and MCP servers to `opencode.json`, its kernel block to
 `AGENTS.md`, and its files beside them; `--uninstall` removes only what `b-agentic/install.json` records. It regroups
 your permission rules so that deny wins over ask and ask over allow, keeps an MCP server of yours that differs from the
-managed one, and stops before writing on a commented `opencode.json` or an `opencode.jsonc`. It refuses before writing
+managed one, and stops before writing on a commented `opencode.json` or an `opencode.jsonc`. It also sets
+`experimental.subagent_depth` to 1, so a subagent cannot start another (OpenCode 2.5.1 has that default, 2.6.7 allows one
+level more). To choose another depth, set your own value: every sync and uninstall keeps it, and a sync warns about any
+value but 1. A project with its own `experimental` object replaces yours, this value included. The installer refuses before writing
 when a file the plugin runs or reads as policy, `b-agentic/auto-mode-rules.json` included, was edited or is not its
 own, unless `--force` replaces it after a backup. The manifest records the OpenCode kit version
 ([REFERENCE.md](../REFERENCE.md)), and the next steps print the helper `PATH` line and any missing tools, as for

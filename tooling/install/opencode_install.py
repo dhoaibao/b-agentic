@@ -3,8 +3,8 @@
 
 The installer owns only what it records in `~/.config/opencode/b-agentic/install.json`: the skills, commands,
 agents, plugin, hooks, helper CLIs, wrappers, and references it copies (by sha256), the kernel block in AGENTS.md
-(by sha256), the permission rules, policies, and MCP servers it adds to opencode.json, and the judge configuration
-when it creates it. Everything else is the user's and is preserved; byte equality is never ownership.
+(by sha256), the permission rules, policies, subagent depth, and MCP servers it adds to opencode.json, and the judge
+configuration when it creates it. Everything else is the user's and is preserved; byte equality is never ownership.
 
 The OpenCode tree is rendered at install time by `registry_sync.py --render opencode` into a fresh folder outside
 the checkout. Every operation plans in memory and refuses on a problem before the first write; it then records its
@@ -43,6 +43,7 @@ MANIFEST_SCHEMA = 2
 FLOOR = "2.5.1"
 CONFIG = "opencode.json"
 AUTO_MODE_CONFIG = "b-agentic/auto-mode.json"
+DEPTH_KEY = "subagent_depth"  # under `experimental` in opencode.json
 # DEFAULT_JUDGES in plugin-auto-mode.mjs: written only when the user has no configuration of their own.
 JUDGE_DEFAULTS = {
     "jev": {"model": "typesafe/jev-latest", "timeout_ms": 5000},
@@ -102,6 +103,11 @@ def safe_relative(relative: Any) -> str:
     if parts[0] == "plugins" and parts[1] != "b-agentic":
         raise InstallError(f"unsafe managed path: {relative!r}")
     return relative
+
+
+def among(value: Any, candidates: list[Any]) -> bool:
+    """Whether the value is one of these, types included: in Python `True == 1`, and a user's `true` is not our 1."""
+    return any(type(value) is type(item) and value == item for item in candidates)
 
 
 def rule_key(rule: Rule) -> str:
@@ -541,6 +547,10 @@ class Installer:
                     raise InstallError(f"{self.manifest_path}: {section} must be a list of objects")
             for relative in holder.get("files", {}):
                 safe_relative(relative)
+        if not isinstance(manifest.get("experimental", {}), dict):
+            raise InstallError(f"{self.manifest_path}: experimental must be an object")
+        if not isinstance(manifest.get("pending", {}).get(DEPTH_KEY, []), list):
+            raise InstallError(f"{self.manifest_path}: pending.{DEPTH_KEY} must be a list")
 
     def read_manifest(self) -> dict[str, Any]:
         manifest = read_json(self.manifest_path)
@@ -577,6 +587,12 @@ class Installer:
             list(manifest.get("pending", {}).get("mcp_servers", {})),
         )
 
+    @staticmethod
+    def depth_owners(manifest: dict[str, Any]) -> list[Any]:
+        committed = manifest.get("experimental", {}).get(DEPTH_KEY)
+        pending = manifest.get("pending", {}).get(DEPTH_KEY, [])
+        return [value for value in [committed, *pending] if value is not None]
+
     # -- opencode.json ------------------------------------------------------------
     def read_config(self, target: Path) -> tuple[dict[str, Any], list[Rule], list[Rule], dict[str, Any]]:
         """The user's configuration with its rules, policies, and MCP servers, each checked for shape."""
@@ -609,9 +625,9 @@ class Installer:
             raise InstallError(f"{target}: mcp and mcp.servers must be objects")
         return config, permissions, policies, servers
 
-    def managed_config(self) -> tuple[list[Rule], list[Rule], dict[str, Any]]:
-        """The rendered rules, policies, and servers for the selected components: a server left out loses its
-        entry and its `allow` rules, and keeps its `ask` rules so a server still configured keeps prompting."""
+    def managed_config(self) -> tuple[list[Rule], list[Rule], dict[str, Any], int]:
+        """The rendered rules, policies, servers, and subagent depth for the selected components: a server left out
+        loses its entry and its `allow` rules, and keeps its `ask` rules so a server still configured keeps prompting."""
         rendered = json.loads(self.render()["config/opencode.json"])
         excluded = optional_components.excluded_servers(self.components, self.selection)
         known = json.loads((self.source / "references" / "mcp_operations.yaml").read_text())["servers"]
@@ -626,7 +642,27 @@ class Installer:
             if rule["effect"] != "allow" or server_of(rule["action"]) not in excluded
         ]
         servers = {name: entry for name, entry in rendered["mcp"]["servers"].items() if name not in excluded}
-        return permissions, rendered["policies"], servers
+        return permissions, rendered["policies"], servers, rendered["experimental"][DEPTH_KEY]
+
+    def plan_depth(self, config: dict[str, Any], manifest: dict[str, Any], wanted: int) -> dict[str, Any]:
+        """Set the subagent depth in `config` unless the user chose one, which even --force keeps."""
+        present = "experimental" in config
+        experimental = config.get("experimental", {})
+        if not isinstance(experimental, dict):
+            raise InstallError(f"{self.dir / CONFIG}: experimental must be an object. Nothing was changed.")
+        current = experimental.get(DEPTH_KEY)
+        ours = among(current, self.depth_owners(manifest))
+        # An object without our value is the user's own, even when an earlier install created one.
+        created = not present or (bool(manifest.get("created", {}).get("experimental", False)) and ours)
+        owned = ours or DEPTH_KEY not in experimental
+        if owned:
+            config["experimental"] = {**experimental, DEPTH_KEY: wanted}
+        elif not among(current, [wanted]):
+            self.warn(
+                f"kept your experimental.{DEPTH_KEY} {json.dumps(current)} instead of b-agentic's {wanted}: a higher "
+                "value lets subagents start others, and 0 stops the main session from starting b-agentic's"
+            )
+        return {"owned": {DEPTH_KEY: wanted} if owned else {}, "created": created and owned}
 
     def plan_config(self, manifest: dict[str, Any]) -> dict[str, Any]:
         other = self.dir / "opencode.jsonc"
@@ -644,7 +680,7 @@ class Installer:
                 f"{path} has a legacy `permission` key; rewrite it as `permissions` rules, then retry. "
                 "Nothing was changed."
             )
-        wanted_permissions, wanted_policies, wanted_servers = self.managed_config()
+        wanted_permissions, wanted_policies, wanted_servers, wanted_depth = self.managed_config()
 
         user = without_owned(permissions, owned_rules(manifest, "permissions"))
         merged = ordered_permissions(wanted_permissions, user)
@@ -679,6 +715,7 @@ class Installer:
 
         config["permissions"] = merged
         config["policies"] = [*user_policies, *wanted_policies]
+        depth = self.plan_depth(config, manifest, wanted_depth)
         config.setdefault("mcp", {})["servers"] = servers
         text = json_text(config)
         return {
@@ -687,6 +724,7 @@ class Installer:
             "permissions": wanted_permissions,
             "policies": wanted_policies,
             "servers": recorded,
+            "depth": depth,
             "existed": existed,
             "created": bool(manifest.get("created", {}).get("config", False)) or not existed,
         }
@@ -722,6 +760,11 @@ class Installer:
                 config[section] = kept
             else:
                 del config[section]
+        experimental = config.get("experimental")
+        if isinstance(experimental, dict) and among(experimental.get(DEPTH_KEY), self.depth_owners(manifest)):
+            del experimental[DEPTH_KEY]
+            if not experimental and manifest.get("created", {}).get("experimental"):
+                del config["experimental"]
         names = [
             name
             for name in self.mcp_names(manifest)
@@ -952,7 +995,8 @@ class Installer:
 
     def apply_install(self, previous: dict[str, Any], plan: dict[str, Any]) -> None:
         config, files, kernel, judges = (plan[key] for key in ("config", "files", "kernel", "judges"))
-        created = {"agents_md": kernel["created"], "config": config["created"]}
+        depth = config["depth"]
+        created = {"agents_md": kernel["created"], "config": config["created"], "experimental": depth["created"]}
         final = {
             "schema": MANIFEST_SCHEMA,
             "target": "opencode",
@@ -962,6 +1006,7 @@ class Installer:
             "files": dict(sorted(files["recorded"].items())),
             "permissions": config["permissions"],
             "policies": config["policies"],
+            "experimental": depth["owned"],
             "mcp": {"servers": config["servers"]},
             "optional_components": dict(self.selection),
         }
@@ -986,6 +1031,7 @@ class Installer:
             "mcp_servers": pending_servers,
             "permissions": union_rules(old.get("permissions", []), config["permissions"]),
             "policies": union_rules(old.get("policies", []), config["policies"]),
+            DEPTH_KEY: merge_unique(old.get(DEPTH_KEY, []), list(depth["owned"].values())),
             "auto_mode": merge_unique(old.get("auto_mode", []), [judges["sha256"]] if judges["sha256"] else []),
         }
         if not self.dry_run and self.has_changes(plan):
@@ -1002,7 +1048,9 @@ class Installer:
         write([entry for entry in files["writes"] if entry[0].startswith("b-agentic/")])
         self.apply_config(judges if judges["text"] is not None else None, f"judge config written to {judges['target']}")
         # The rules go in before the plugin and skills, so neither is ever active without them.
-        self.apply_config(config, f"permissions, policies, and MCP servers merged in {self.dir / CONFIG}")
+        self.apply_config(
+            config, f"permissions, policies, subagent depth, and MCP servers merged in {self.dir / CONFIG}"
+        )
         self.apply_config(kernel, f"kernel block written in {self.dir / 'AGENTS.md'}")
         write([entry for entry in files["writes"] if not entry[0].startswith("b-agentic/")])
         for path in files["removals"]:

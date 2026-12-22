@@ -448,6 +448,16 @@ elif mode == "stop-install":
         original(self, plan, message)
 
     opencode_install.Installer.apply_config = apply_config
+elif mode == "stop-after-config":
+    # Stops the run once opencode.json is written, before the plugin and the final manifest are.
+    original_config = opencode_install.Installer.apply_config
+
+    def stop_after_config(self, plan, message):
+        original_config(self, plan, message)
+        if message.startswith("permissions"):
+            raise OSError("planted stop")
+
+    opencode_install.Installer.apply_config = stop_after_config
 elif mode == "stop-uninstall":
 
     def remove_file(self, path):
@@ -504,6 +514,173 @@ digest = hashlib.sha256(open(sys.argv[2], "rb").read()).hexdigest()
 expect(load(sys.argv[1])["auto_mode_sha256"] == digest, "the retry must own the judge config the stopped run wrote")
 PY
 echo "opencode install probe passed: auto mode rules and interrupted judge config"
+
+# --- the subagent depth: set only when the user has none, recorded, and removed only while it is ours -----------
+# Every case reports its own failure. The groups share nothing, so they run at the same time.
+depth_failed=0
+depth_fail() {
+  echo "opencode install probe failed: subagent depth: $*" >&2
+  depth_failed=1
+}
+# depth_home <name> [experimental JSON]: a home whose opencode.json holds that value, or no file at all.
+depth_home() {
+  home=$(fresh_home "depth-$1")
+  dir="$home/.config/opencode"
+  config="$dir/opencode.json"
+  manifest="$dir/b-agentic/install.json"
+  if [ $# -gt 1 ]; then
+    mkdir -p "$dir"
+    printf '{"model":"a/b","experimental":%s}\n' "$2" >"$config"
+  fi
+}
+# depth_is <expected JSON or null> <case>: the whole experimental value, types included.
+depth_is() {
+  local actual
+  actual=$(jq -cS '.experimental' "$config" 2>/dev/null) || actual="no readable config"
+  [ "$actual" = "$1" ] || depth_fail "$2: expected experimental $1, got $actual"
+}
+# depth_owned <expected JSON> <case>: what the manifest records as b-agentic's.
+depth_owned() {
+  local actual
+  actual=$(jq -c '.experimental' "$manifest" 2>/dev/null) || actual="no readable manifest"
+  [ "$actual" = "$1" ] || depth_fail "$2: expected the manifest to record $1, got $actual"
+}
+depth_run() { # CASE [args...]
+  local label=$1
+  shift
+  run "$home" -y "$@"
+  expect_ok "subagent depth: $label"
+}
+
+depth_installs() {
+  depth_home clean
+  depth_run "a dry run" --dry-run
+  [ -z "$(find "$home" -mindepth 1)" ] || depth_fail "a dry run wrote files"
+  depth_run "a clean install"
+  depth_is '{"subagent_depth":1}' "a clean install"
+  depth_owned '{"subagent_depth":1}' "a clean install"
+  depth_run "a second install"
+  grep -Fq 'no changes' <<<"$out" || depth_fail "a second install must report no changes: $out"
+  depth_run "uninstall after a clean install" --uninstall
+  [ ! -e "$config" ] || depth_fail "uninstall must remove the config it created: $(cat "$config")"
+
+  depth_home upgrade
+  depth_run "the install to upgrade"
+  jq 'del(.experimental)' "$config" >"$work/depth.json" && cp "$work/depth.json" "$config"
+  jq 'del(.experimental, .created.experimental)' "$manifest" >"$work/depth.json" && cp "$work/depth.json" "$manifest"
+  depth_run "an upgrade"
+  depth_is '{"subagent_depth":1}' "an install made before the value existed"
+  depth_owned '{"subagent_depth":1}' "an install made before the value existed"
+
+  depth_home linked
+  mkdir -p "$dir" "$home/dotfiles"
+  printf '{"model":"a/b"}\n' >"$home/dotfiles/opencode.json"
+  ln -s "$home/dotfiles/opencode.json" "$config"
+  depth_run "a symlinked config"
+  [ -L "$config" ] || depth_fail "a symlinked config was replaced"
+  depth_is '{"subagent_depth":1}' "a symlinked config"
+  depth_run "uninstall from a symlinked config" --uninstall
+  depth_is null "uninstall from a symlinked config"
+}
+depth_user_values() {
+  # The user's own value stays through installs, --force, and an uninstall; only another depth warns.
+  for value in 3 0 1 true; do
+    depth_home "user-$value" "{\"subagent_depth\":$value,\"todo\":true}"
+    for flag in "" --force; do
+      # shellcheck disable=SC2086 # an empty value is no argument
+      depth_run "a user value of $value $flag" $flag
+      depth_is "{\"subagent_depth\":$value,\"todo\":true}" "a user value of $value $flag"
+      depth_owned '{}' "a user value of $value $flag"
+      if [ "$value" = 1 ]; then
+        if grep -Fq 'subagent_depth' <<<"$err"; then depth_fail "a user value of 1 must not warn: $err"; fi
+      else
+        grep -Fq "kept your experimental.subagent_depth $value instead of b-agentic's 1" <<<"$err" || depth_fail "a user value of $value must warn: $err"
+      fi
+    done
+    depth_run "uninstall with a user value of $value" --uninstall
+    depth_is "{\"subagent_depth\":$value,\"todo\":true}" "uninstall with a user value of $value"
+  done
+}
+depth_edits() {
+  depth_home others '{"todo":true}'
+  depth_run "other experimental keys"
+  depth_is '{"subagent_depth":1,"todo":true}' "other experimental keys"
+  depth_run "uninstall beside other experimental keys" --uninstall
+  depth_is '{"todo":true}' "uninstall beside other experimental keys"
+  depth_home empty '{}'
+  depth_run "an empty experimental object of the user's"
+  depth_is '{"subagent_depth":1}' "an empty experimental object of the user's"
+  depth_run "uninstall from the user's empty object" --uninstall
+  depth_is '{}' "uninstall from the user's empty object"
+
+  depth_home changed
+  depth_run "the install before a user change"
+  jq '.experimental.subagent_depth = 2' "$config" >"$work/depth.json" && cp "$work/depth.json" "$config"
+  depth_run "uninstall after a user change" --uninstall
+  depth_is '{"subagent_depth":2}' "uninstall after a user change"
+  depth_home changed-sync
+  depth_run "the install before a user change and a sync"
+  jq '.experimental.subagent_depth = 2' "$config" >"$work/depth.json" && cp "$work/depth.json" "$config"
+  depth_run "a sync after a user change"
+  depth_is '{"subagent_depth":2}' "a sync after a user change"
+  depth_owned '{}' "a sync after a user change"
+  jq '.experimental.subagent_depth = 1' "$config" >"$work/depth.json" && cp "$work/depth.json" "$config"
+  depth_run "uninstall after the user took the value over" --uninstall
+  depth_is '{"subagent_depth":1}' "uninstall after the user took the value over"
+  depth_home replaced
+  depth_run "the install before the user replaces the object"
+  jq '.experimental = {}' "$config" >"$work/depth.json" && cp "$work/depth.json" "$config"
+  depth_run "a sync after the user emptied the object"
+  depth_run "uninstall after the user emptied the object" --uninstall
+  depth_is '{}' "uninstall after the user emptied the object"
+}
+depth_interrupted() {
+  # A run that stopped once opencode.json was written: uninstall removes the value, and a retry owns it.
+  depth_home stopped
+  drive "$home" stop-after-config -y
+  [ "$rc" -ne 0 ] || depth_fail "the planted stop must fail the install: $out"
+  depth_is '{"subagent_depth":1}' "an install stopped after opencode.json"
+  depth_run "uninstall after a stopped install" --uninstall
+  [ ! -e "$config" ] || depth_fail "uninstall must remove what the stopped run wrote: $(cat "$config")"
+  drive "$home" stop-after-config -y
+  depth_run "a retry after a stopped install"
+  depth_owned '{"subagent_depth":1}' "a retry after a stopped install"
+  depth_run "uninstall after the retry" --uninstall
+  [ ! -e "$config" ] || depth_fail "uninstall after the retry left the config: $(cat "$config")"
+
+  for value in '[]' 'null' '"x"'; do
+    depth_home refused "$value"
+    snapshot=$(tree "$home")
+    run "$home" -y
+    { [ "$rc" -ne 0 ] && grep -Fq 'experimental must be an object' <<<"$err"; } || depth_fail "an experimental value of $value must be refused: $err"
+    [ "$(tree "$home")" = "$snapshot" ] || depth_fail "a refused experimental value of $value wrote files"
+  done
+  depth_home manifest-shape
+  depth_run "the install before a damaged manifest"
+  jq '.experimental = []' "$manifest" >"$work/depth.json" && cp "$work/depth.json" "$manifest"
+  run "$home" -y
+  { [ "$rc" -ne 0 ] && grep -Fq 'experimental must be an object' <<<"$err"; } || depth_fail "a damaged manifest must be refused: $err"
+}
+# depth_group <name>: one group in its own $work, where run and drive keep their output files.
+depth_group() {
+  local work="$work/depth-$1"
+  mkdir -p "$work"
+  cp "$work/../drive.py" "$work/"
+  "depth_$1"
+  return "$depth_failed"
+}
+depth_groups=(installs user_values edits interrupted)
+depth_pids=()
+for group in "${depth_groups[@]}"; do
+  depth_group "$group" >"$work/depth-$group.log" 2>&1 &
+  depth_pids+=($!)
+done
+for index in "${!depth_pids[@]}"; do
+  wait "${depth_pids[index]}" || depth_failed=1
+  cat "$work/depth-${depth_groups[index]}.log" >&2
+done
+[ "$depth_failed" -eq 0 ] || exit 1
+echo "opencode install probe passed: subagent depth"
 
 offers="$work/offers"
 mkdir -p "$offers"

@@ -2483,8 +2483,13 @@ def opencode_mcp_servers() -> dict[str, dict[str, Any]]:
     return servers
 
 
+# How deep OpenCode subagents may nest: 1 lets main start one and stops that one from starting another. OpenCode 2.6
+# raised its own default to 2, and only b-agentic's own agents deny `subagent`.
+OPENCODE_SUBAGENT_DEPTH = 1
+
+
 def render_opencode_config(policy: dict[str, Any]) -> dict[str, Any]:
-    """The global `permissions`, `policies` and MCP servers the installer merges; a later permission rule wins.
+    """The global `permissions`, `policies`, subagent depth and MCP servers the installer merges; a later rule wins.
 
     The leading catch-all asks for every tool nobody named, `shell` and a user's own MCP server included, so the
     plugin's auto mode decides each command and without the plugin the user is asked. Hard denies are policies,
@@ -2504,7 +2509,12 @@ def render_opencode_config(policy: dict[str, Any]) -> dict[str, Any]:
     resources = [f"shell:{pattern}" for pattern in deny]
     resources.extend(f"{tool}:{name}" for tool in ("read", "edit", "write") for name in opencode_secret_resources())
     policies = [{"action": "tool.use", "resource": resource, "effect": "deny"} for resource in resources]
-    return {"permissions": permissions, "policies": policies, "mcp": {"servers": opencode_mcp_servers()}}
+    return {
+        "permissions": permissions,
+        "policies": policies,
+        "experimental": {"subagent_depth": OPENCODE_SUBAGENT_DEPTH},
+        "mcp": {"servers": opencode_mcp_servers()},
+    }
 
 
 def render_opencode_auto_mode_rules(policy: dict[str, Any]) -> dict[str, list[str]]:
@@ -2629,6 +2639,8 @@ def opencode_config_errors(text: str) -> list[str]:
         errors.append(f"{label}: no rule may allow shell; auto mode decides each command")
     if any(policy["effect"] != "deny" or policy["action"] != "tool.use" for policy in policies):
         errors.append(f"{label}: every policy must deny tool use")
+    if config.get("experimental") != {"subagent_depth": OPENCODE_SUBAGENT_DEPTH}:
+        errors.append(f"{label}: experimental must hold only subagent_depth {OPENCODE_SUBAGENT_DEPTH}")
     return errors
 
 
@@ -2765,6 +2777,10 @@ def validate_opencode_regressions(
                     {**config, "permissions": [*config["permissions"], opencode_rule("shell", "allow")]}
                 )
             },
+        ),
+        (
+            "a config without the subagent depth",
+            {"config/opencode.json": json.dumps({key: config[key] for key in config if key != "experimental"})},
         ),
         (
             "auto mode rules without the ask list",

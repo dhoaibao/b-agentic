@@ -111,6 +111,11 @@ missing-classifier warning and the version floor. The other items follow from AD
 - The installer merges permission rules to Claude Code's precedence (user decision, 2026-12-14). OpenCode applies the
   last matching rule, so each sync writes: the user's catch-all allow or ask, the managed catch-all ask, then every
   allow, ask, and deny, managed before the user's. A user allow never beats a managed ask, and a user deny stays one.
+- Subagents nest one level deep (user decision, 2026-12-23): main starts a subagent, and that one cannot start another.
+  OpenCode 2.5.1 documents `experimental.subagent_depth` with 1 as its default, and 2.6.7 defaults to 2. b-agentic's own
+  agents deny `subagent` anyway, so the value is for OpenCode's built-in agents and the user's own. The installer sets it
+  to 1 only when the user has none, records it, and removes it on uninstall while it is unchanged. A value of the user's
+  stays, `--force` included, with a warning when it is not 1.
 - `--runtime=all` keeps installing Claude Code and Pi until the run that removes Pi, after acceptance (user decision,
   2026-12-14).
 - A project configuration that removes the plugin is an accepted limit. The installer writes nothing outside
@@ -129,6 +134,10 @@ missing-classifier warning and the version floor. The other items follow from AD
 - A repository that ships its own OpenCode configuration has no judges: most of its shell commands ask.
 - A project `providers` setting redirects the plugin's judge calls (observed), and a project `permissions` rule can allow
   a shell command over the global ask (observed). Both are why project configuration pauses the judges.
+- A project whose configuration has its own `experimental` object replaces the global one, so there OpenCode's default
+  depth applies again unless it also sets `subagent_depth` (observed on 2.6.7).
+- The same depth decides whether a subagent may message other sessions: with 1 it may not (read in the 2.6.7 code, not
+  tried). That fits the kernel, where children do not message peers.
 - A plugin that fails to load is logged but not shown. Under `--auto` its asks run, and only `policies` denies hold.
   The same holds for an ask that escalation sends to the user: once escalation is armed, every call a judge would deny
   for the rest of that turn runs.

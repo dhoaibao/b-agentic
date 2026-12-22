@@ -374,3 +374,29 @@ run installed mock-model installed '[
 check installed '{"results": [".git", "spec.md", "input is not JSON", "no packet can be rendered"], "reminders": 0, "line": "active"}'
 judged installed 'entries.length === 0'
 echo "OpenCode plugin probe passed: the installed tree loads with auto mode active, helpers unjudged"
+
+# OpenCode 2.6 lets a subagent start another by default; the installed depth of 1 stops that for every agent.
+run nested mock-model installed '[
+  {"tool": "subagent", "input": {"agent": "general", "description": "outer", "prompt": "OUTER"}},
+  {"text": "done"},
+  {"text": "done"},
+  {"text": "done"}
+]'
+node - "$work/nested/requests.jsonl" <<'JS'
+const { readFileSync } = require("node:fs");
+const requests = readFileSync(process.argv[2], "utf8").trim().split("\n").map((line) => JSON.parse(line));
+const fail = (text) => {
+  console.error(`OpenCode plugin probe failed: subagent depth: ${text}`);
+  process.exit(1);
+};
+// The child runs in the background, so its request is found by its text and not by its place.
+const isChild = (request) => JSON.stringify(request.messages).includes("You are a subagent spawned by another session");
+const offered = requests.filter((request) => request.tools.length > 0);
+const main = offered.find((request) => request.step.tool === "subagent");
+if (!main || isChild(main)) fail("main did not call the subagent tool");
+if (!main.tools.includes("subagent")) fail("main was not offered the subagent tool");
+const children = offered.filter(isChild);
+if (children.length === 0) fail("main's call started no child");
+if (children.some((request) => request.tools.includes("subagent"))) fail("the child was offered the subagent tool");
+JS
+echo "OpenCode plugin probe passed: a subagent cannot start another"
