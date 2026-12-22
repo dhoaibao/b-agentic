@@ -246,6 +246,7 @@ SUBAGENT_PROMPT_BOUNDARY_CONTRACTS = {
         "report the error text, the agent ID, any transcript path in the result, and turns used, without assuming a cause",
         "report its gaps and ask the user before continuing only the missing delta",
         "never resume or rerun on your own",
+        "Keep calls bounded per claim, not per task.",
     ),
     "b-debug": (
         "report the exact additional reproduction or diagnostic artifact the main session must collect",
