@@ -332,10 +332,12 @@ records its risks.
 MCP tools fall into nine classes in `references/mcp_operations.yaml`: `read-only`
 and `conditional-read` (allowed), `trusted-mutation` (allowed by the user's
 decision, main session only), and `local-upload`, `private-read`,
-`external-mutation`, `monitor-lifecycle`, `local-mutation`, and `auth` (ask). ClickUp `createTask` and
-`updateTask` and the Playwright page-driving tools above are the `trusted-mutation`
-tools, run without a prompt by the user's decision (the ClickUp passage that follows is
-history, removed by ADR-006). The ClickUp MCP reads and uploads a local image path or
+`external-mutation`, `monitor-lifecycle`, `local-mutation`, and `auth` (ask). Notion
+`notion-create-pages` and `notion-update-page`
+([ADR-064](ADR-064-notion-page-writes-without-prompt.md)) and the Playwright page-driving tools above are the
+`trusted-mutation` tools, run without a prompt by the user's decision. The rest of this paragraph is
+history, removed by [ADR-006](ADR-006-retire-clickup-integration.md), when ClickUp `createTask` and
+`updateTask` were also in that class. The ClickUp MCP reads and uploads a local image path or
 `data:` URI and downloads and re-uploads an external image URL named in task
 markdown, and no permission rule sees MCP arguments. The `b-clickup-guard`
 PreToolUse hook therefore asks whenever `description` or `append_description`
@@ -500,7 +502,8 @@ canonical source tree with Claude Code as the default install
 ([ADR-060](ADR-060-three-supported-runtimes.md)); Pi main-flow parity is not
 currently claimed. b-agentic does not commit a rendered runtime tree or maintain
 a persistent subagent store. It maintains no custom permission engine or
-argument-aware MCP gate on Claude Code or Pi; OpenCode has no built-in auto
+argument-aware MCP gate on Claude Code or Pi beyond the `alexandria` check on
+`firecrawl_scrape` described above; OpenCode has no built-in auto
 mode, so b-agentic's own plugin decides its asks there
 ([ADR-059](ADR-059-opencode-replaces-pi.md)). On Claude Code, it does
 not ship themes,
