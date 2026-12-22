@@ -356,7 +356,9 @@ delegation and carry only the read-only MCP tools their skill uses, listed per a
 browser actions and a profile with no prompt, an accepted risk in
 [ADR-046](docs/decisions/ADR-046-firecrawl-browser-actions-accepted-risk.md)). Read-only behavior is instructed, not enforced by a
 child-specific permission block: shell access can still mutate state. Delegated
-skills never run in the main session; the generated `Delegation boundary` and
+skills never run in the main session (a single external fact that one primary
+source settles is looked up directly,
+[ADR-066](docs/decisions/ADR-066-direct-single-fact-lookup.md)); the generated `Delegation boundary` and
 the kernel carry this, so a missing subagent is reported instead of bypassed. A
 child result is evidence, not authorization. Claude Code models are Anthropic
 aliases from the registry's `model` field, with an optional `effort` field
