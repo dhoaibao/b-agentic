@@ -48,7 +48,7 @@ prose semantics and never substitutes for changed-code `b-review`.
 
 Parent-owned evidence to gather and pass to the child (or state what is unavailable):
 
-- after approved origin fetch, branch/upstream and HEAD ahead/behind counts (both zero required)
+- `rtk git fetch origin <branch>` run once with no approval question, then the branch and the ahead/behind counts of HEAD against `origin/<branch>` (both zero required); if the fetch fails, there is no comparison, or a count is not zero, tell the user why and stop before the call
 - status and scripts/b-agentic-audit.sh output; installed versions when available
 - after both counts are zero, the output of `python3 tooling/validate/mcp_probe.py --live`: running this audit authorizes that one run with no separate approval question (it only lists tools, giving each server its own environment values); if it cannot run, say why
 - after both counts are zero, the latest released version of each installed tool supplied, with its source and as-of date, from one `b-research` request naming only public tool names; if not gathered, say why
@@ -61,13 +61,12 @@ User arguments for the bounded task: $ARGUMENTS
 Before any other audit step or repository read, require the main session to
 supply its completed origin-freshness evidence:
 
-1. The main session refreshes local remote-tracking metadata and resolves the
-   current branch and its configured `origin/*` upstream without pull, merge,
-   rebase, or working-tree modification.
-2. It supplies the metadata-only comparison of `HEAD` with that upstream and
-   its ahead/behind counts. Proceed only when both counts are zero.
-3. If the evidence is missing, the branch is detached, the `origin` ref is
-   missing, the metadata-only branch comparison fails, or the branch is ahead,
+1. The main session runs `rtk git fetch origin <branch>` once, with no approval question,
+   and never pulls, merges, rebases, or changes the working tree.
+2. It supplies the ahead/behind counts of `HEAD` against `origin/<branch>`.
+   Proceed only when both counts are zero.
+3. If the evidence is missing, the fetch or the comparison fails, HEAD is
+   detached, `origin` or its branch is missing, or the branch is ahead,
    behind, or diverged, report only: `BLOCKED: current branch is not up to date
    with origin; synchronize it and rerun the audit.` Do not read audit sources,
    run audit checks, perform MCP/currentness probes, or issue normal findings or
@@ -185,7 +184,7 @@ Otherwise, the response must end with exactly one standalone final line, with no
   mutating commands, or apply fixes. Route frontend/UI production fixes to **b-frontend**,
   other behavioral fixes to **b-implement**, and named behavior-preserving
   transforms to **b-refactor**.
-- A missing, failed, or non-zero origin-freshness comparison is a blocked audit,
+- A failed origin fetch, or a missing, failed, or non-zero comparison, is a blocked audit,
   not a finding; return the blocking message to the main session and stop without auditing or issuing a verdict.
 - Prefer repository evidence over assumptions and cite repository-relative paths.
 - Do not claim that passing structural or traceability checks proves all prose

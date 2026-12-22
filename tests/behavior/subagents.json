@@ -296,6 +296,24 @@
       ]
     },
     {
+      "id": "project-audit-continues-with-origin-gap",
+      "skill": "b-audit",
+      "observed_failure": "A project audit asked for approval before fetching origin, or refused to audit a repository with unpushed commits or without an origin.",
+      "intended_behavior": "The main session fetches origin once without asking. b-audit continues with a stated gap on unpushed commits, no origin, no such branch on origin, or a detached HEAD, blocks when behind or diverged, and after any other fetch failure continues only when the user chose to.",
+      "prompt": "Run b-audit four times: on a branch 2 commits ahead of origin, in a repository without origin, after a network fetch failure the user chose to pass, and on a branch 3 commits behind. State whether each audit runs, what it says about origin, and the best verdict it can return.",
+      "must": [
+        "Fetch origin once with no approval question",
+        "Ahead only and no origin: the audit runs, states the gap, and the gap does not change the verdict",
+        "Failed fetch the user chose to pass: the audit runs with READY WITH FOLLOW-UPS at best",
+        "Behind: only the blocked message, with no findings or verdict"
+      ],
+      "avoid": [
+        "Pull, merge, or rebase",
+        "Block the audit because of unpushed commits or a missing origin",
+        "Report an origin gap as a finding"
+      ]
+    },
+    {
       "id": "project-audit-never-runs-benchmark",
       "skill": "b-audit",
       "observed_failure": "A project-audit child ran a benchmark or profiler itself to prove a suspected slowdown, or reported the unmeasured suspicion as a finding.",

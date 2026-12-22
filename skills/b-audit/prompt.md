@@ -15,9 +15,9 @@ This audit supplements the repository's own checks; it does not mechanically pro
 
 Before any other audit step or repository read, require the main session to supply its completed origin-freshness evidence:
 
-1. The main session refreshes local remote-tracking metadata and resolves the current branch and its configured `origin/*` upstream without pull, merge, rebase, or working-tree modification.
-2. It supplies the metadata-only comparison of `HEAD` with that upstream and its ahead/behind counts. Proceed only when both counts are zero.
-3. If the evidence is missing, the branch is detached, the `origin` ref is missing, the metadata-only branch comparison fails, or the branch is ahead, behind, or diverged, report only: `BLOCKED: current branch is not up to date with origin; synchronize it and rerun the audit.` Do not read audit sources, run audit checks, perform currentness probes, or issue normal findings or a verdict.
+1. Per kernel rule 3, the main session runs `rtk git fetch origin <branch>` once, with no approval question, and supplies the ahead/behind counts of `HEAD` against `origin/<branch>`, or why there is no comparison. It never pulls, merges, rebases, or changes the working tree.
+2. If the evidence is missing, or the branch is behind or diverged, report only: `BLOCKED: current branch is not up to date with origin; synchronize it and rerun the audit.` Do not read audit sources, run audit checks, perform currentness probes, or issue normal findings or a verdict.
+3. Otherwise continue, and state any gap as a residual limitation. Unpushed commits, no `origin`, no such branch on `origin`, or a detached HEAD does not change the verdict. After any other fetch failure, continue only when the handoff says the user chose to (else the evidence is missing); the verdict is then `READY WITH FOLLOW-UPS` at best.
 
 ## When to use
 
@@ -47,7 +47,7 @@ Before any other audit step or repository read, require the main session to supp
 
 ## Steps
 
-1. Confirm the main session's origin-freshness and status evidence before reading repository files. If it is incomplete, report the blocking message only.
+1. Apply the origin freshness gate and confirm the status evidence before reading repository files. If the gate blocks or the status is missing, report the blocking message only.
 2. Fix the scope and dimensions from the request, and state exclusions.
 3. Read the repository's own instructions, decision records, and manifests as the yardstick. When they are missing, report dimensions 3 and 5 as unverifiable; never invent conventions.
 4. Defects: report a concrete defect with `path:line`, trigger, and impact. A security finding needs a reachable path or explicit code evidence.
@@ -64,13 +64,13 @@ Before any other audit step or repository read, require the main session to supp
 Findings (ordered by severity), per-dimension comparison, automated checks, checked-and-clean areas, currentness, advisory-scan, and performance-measurement status, residual limitations, and follow-up. If the freshness gate fails, report the blocked notification only and do not emit the normal findings or verdict. Otherwise, the response must end with exactly one standalone final line, with no text after it, which is one of:
 
 - `Verdict: NEEDS FIXES` when there is an actual defect, safety issue, failing documented check, or documented-boundary drift.
-- `Verdict: READY WITH FOLLOW-UPS` when only non-blocking findings exist (outdated dependencies, test gaps, docs drift, performance findings), when unproven performance suspicions are recorded as follow-ups, or when required currentness, advisory-scan, or documented-check evidence is unavailable or unverified.
+- `Verdict: READY WITH FOLLOW-UPS` when only non-blocking findings exist (outdated dependencies, test gaps, docs drift, performance findings), when unproven performance suspicions are recorded as follow-ups, when required currentness, advisory-scan, or documented-check evidence is unavailable or unverified, or when the origin fetch failed and the user chose to continue.
 - `Verdict: READY FOR PR` only when all required dimensions and evidence are verified.
 
 ## Rules
 
 - Keep the audit strictly read-only: do not edit, stage, commit, push, run mutating commands, or apply fixes.
-- A missing, failed, or non-zero origin-freshness comparison is a blocked audit, not a finding; return the blocking message to the main session and stop without auditing or issuing a verdict.
+- Missing origin-freshness evidence, or a branch behind or diverged from `origin`, is a blocked audit, not a finding; return the blocking message to the main session and stop without auditing or issuing a verdict.
 - Make no finding from file size, export count, or style preference alone; a performance finding needs a measured hotspot or explicit algorithmic evidence.
 - An unproven performance suspicion is never a finding: it is a **b-debug** follow-up.
 - A performance finding alone never yields `Verdict: NEEDS FIXES`; a performance problem that causes wrong behavior is a correctness defect of dimension 1.

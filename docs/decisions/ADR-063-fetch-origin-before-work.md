@@ -26,6 +26,17 @@ Read-only questions, a standalone `b-commit`, `/b-flow resume`, and individual e
 child such as `b-worker` never fetches. `b-flow` applies the rule before `b-state init`, so later runs of a program
 inherit it.
 
+**Audits (refined 2026-12-22).** `b-audit` and `b-agentic-audit` are read-only but judge the whole branch, so the main
+session fetches once before either, with no approval question. Their handoffs asked for an "approved" fetch
+(`b-agentic-audit` since 765548f4, `b-audit` since 494efe91), with no recorded reason. Behind or diverged blocks both.
+
+- `b-audit` runs on any repository, so it follows the states above: with unpushed commits, no `origin`, no remote branch
+  of that name, or a detached HEAD it continues and states the gap, which does not change the verdict. After any other
+  fetch failure it continues only when the user chooses to, with `READY WITH FOLLOW-UPS` at best, because the branch may
+  be outdated.
+- `b-agentic-audit` audits this repository, which has an `origin`, before a release. It proceeds only when the fetch
+  succeeds and `HEAD` equals `origin/<branch>`.
+
 ## Consequences
 
 - Each run or edit task costs one network round trip, and offline work needs an answer from the user.
@@ -33,7 +44,10 @@ inherit it.
 - `b-pr` keeps its comparison with the cached ref; a push that is not a fast-forward already fails.
 - Rejected: a hook that enforces the fetch (network access in a hook, on three runtimes), and fetching all of `origin`
   (more than the current branch needs).
+- A `b-audit` report can describe commits that are not on `origin`; it says so.
 - An existing install changes only after `./install.sh` is run again.
 
-Evidence: [`references/kernel.template.md`](../../references/kernel.template.md) and `BRANCH_FRESHNESS_REGRESSION` in
+Evidence: [`references/kernel.template.md`](../../references/kernel.template.md),
+[`skills/b-audit/prompt.md`](../../skills/b-audit/prompt.md),
+[`skills/b-agentic-audit/prompt.md`](../../skills/b-agentic-audit/prompt.md), and `BRANCH_FRESHNESS_REGRESSION` in
 [`tooling/validate/behavior.py`](../../tooling/validate/behavior.py).

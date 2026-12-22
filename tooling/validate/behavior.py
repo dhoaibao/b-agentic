@@ -263,6 +263,9 @@ SUBAGENT_PROMPT_BOUNDARY_CONTRACTS = {
         "Take latest released versions only from the main session's supplied `b-research` evidence.",
         "report a tool without that evidence as unverified",
         "is an evidence gap: report it and never rerun the command yourself",
+        "The main session runs `rtk git fetch origin <branch>` once, with no approval question,",
+        "Proceed only when both counts are zero.",
+        "the fetch or the comparison fails",
     ),
     "b-audit": (
         "supply its completed origin-freshness evidence:",
@@ -272,6 +275,12 @@ SUBAGENT_PROMPT_BOUNDARY_CONTRACTS = {
         "BLOCKED: current branch is not up to date with origin; synchronize it and rerun the audit.",
         "Do not transmit repository or private data or credentials for currentness checks",
         "it serves docs, not authoritative latest-release data, so latest released versions come only from approved outdated-check output the main session supplies",
+        "the main session runs `rtk git fetch origin <branch>` once, with no approval question,",
+        "It never pulls, merges, rebases, or changes the working tree.",
+        "If the evidence is missing, or the branch is behind or diverged, report only:",
+        "Unpushed commits, no `origin`, no such branch on `origin`, or a detached HEAD does not change the verdict.",
+        "After any other fetch failure, continue only when the handoff says the user chose to",
+        "the verdict is then `READY WITH FOLLOW-UPS` at best",
     ),
     "b-review": (
         "Verify each blocker against the candidate with `Read` and `Grep` before acting; dispute one only through a fresh round",
@@ -1477,6 +1486,18 @@ def validate_cross_skill_contracts(errors: list[str]) -> None:
                 "is a follow-up whose summary starts `Request gap:`, never a blocker: only the user can change approved acceptance",
                 "A `Request gap:` follow-up is the user's to settle: report it and ask before acting on the verdict",
             ),
+        },
+        # ADR-063: neither audit asks before the fetch; only b-agentic-audit needs both counts at zero.
+        "skills/b-audit/SKILL.md": {
+            "required": ("`rtk git fetch origin <branch>` run once with no approval question",),
+            "forbidden": ("approved origin fetch", "both zero required"),
+        },
+        "skills/b-agentic-audit/SKILL.md": {
+            "required": (
+                "`rtk git fetch origin <branch>` run once with no approval question",
+                "(both zero required)",
+            ),
+            "forbidden": ("approved origin fetch",),
         },
         "skills/b-init/prompt.md": {
             "required": (
