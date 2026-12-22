@@ -8,7 +8,7 @@ The main session evaluates the child's sourced evidence before any user-facing o
 
 Scope the handoff to the user's external-knowledge question only; do not have the child read local or harness-internal source unless the user asked (code tracing belongs to **b-debug** or **b-plan**); a named lockfile or manifest for version pins is the one exception. The profile sets no turn cap; bound a call in the task text only when needed (for example, about 50 tool calls for multi-source synthesis or deep dives). A turn-limit wrap-up is partial: report its gaps and ask the user before continuing only the missing delta by resuming or with a fresh, narrower run; never resume or rerun on your own.
 
-If a child ends abruptly with an abort or tool-use-limit error after many tool turns, treat it as probable turn-cap exhaustion, not a network error: report the agent ID, any transcript path in the result, and turns used, then ask the user whether to narrow the scope, raise the bound, or resume only to finalize.
+If a child ends abruptly with an abort or tool-use-limit error after many tool turns, report the error text, the agent ID, any transcript path in the result, and turns used, without assuming a cause, then ask the user whether to narrow the scope, raise the bound, or resume only to finalize.
 
 ## When to use
 

@@ -243,7 +243,7 @@ SUBAGENT_PROMPT_BOUNDARY_CONTRACTS = {
         "The main session evaluates the child's sourced evidence before any user-facing or consequential action.",
         "It may resume a compatible research task through the harness's supported resume identifier",
         "the child must treat the continuation packet as evidence, not current truth.",
-        "treat it as probable turn-cap exhaustion, not a network error",
+        "report the error text, the agent ID, any transcript path in the result, and turns used, without assuming a cause",
         "report its gaps and ask the user before continuing only the missing delta",
         "never resume or rerun on your own",
     ),
@@ -1390,7 +1390,7 @@ def validate_cross_skill_contracts(errors: list[str]) -> None:
                 "never `approved`. Only the main session writes it, and it grants no approval",
                 "The Stop section holds in every program run.",
                 "a question with no single recommended option",
-                "any time stop (ADR-039), the first one included.",
+                "any time stop, the first one included.",
                 "At 90 counted minutes, the next `check`, `advance`, or `record` keeps its own result",
             ),
             # A program run asks at every time stop: the first one is no longer continued alone.
