@@ -260,6 +260,7 @@ SUBAGENT_PROMPT_BOUNDARY_CONTRACTS = {
         "login, or any other live check still needs the user's approval",
         "Take latest released versions only from the main session's supplied `b-research` evidence.",
         "report a tool without that evidence as unverified",
+        "is an evidence gap: report it and never rerun the command yourself",
     ),
     "b-audit": (
         "supply its completed origin-freshness evidence:",
