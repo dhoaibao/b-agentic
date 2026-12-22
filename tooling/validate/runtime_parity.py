@@ -30,6 +30,7 @@ SCENARIOS = (
     ),
     ("review identity", "kernel", "A changed candidate needs fresh checks and a new review"),
     ("commit identity", "kernel", "Commit only as the existing git config identity"),
+    ("reload after compaction", "b-flow", "After a compaction, invoke `b-flow` again"),
     ("reviewer authority", "b-review", "is prohibited from editing"),
     (
         "audit latest versions",
@@ -324,6 +325,20 @@ ELIGIBILITY = {
 }
 
 
+# Claude Code may keep only the first 5,000 tokens of an invoked skill after compaction
+# (https://code.claude.com/docs/en/skills); 15,000 characters assumes a cautious 3 per token.
+RELOAD_LIMIT = 15_000
+
+
+def reload_errors(runtime: str, texts: dict[str, str], skills: list[dict]) -> list[str]:
+    """A skill longer than the limit must say, inside the limit, to invoke it again."""
+    return [
+        f"{runtime}: {name} is over {RELOAD_LIMIT} characters without a reload line before that point"
+        for name in (skill["name"] for skill in skills)
+        if len(texts[name]) > RELOAD_LIMIT and f"invoke `{name}` again" not in texts[name][:RELOAD_LIMIT]
+    ]
+
+
 def marker_errors(sources: dict[str, str]) -> list[str]:
     """The runtime marker lines of the canonical sources must stay within the budget."""
     count = sum(1 for text in sources.values() for line in text.splitlines() if any(m in line for m in MARKER_LINE))
@@ -360,6 +375,12 @@ def main() -> int:
                 continue
             texts = {name: path.read_text() for name, path in paths.items()}
         errors.extend(validate(runtime, texts, skills))
+        errors.extend(reload_errors(runtime, texts, skills))
+        # A reload line that sits past the limit must be reported.
+        late = {**texts, "b-flow": texts["b-flow"].replace("invoke `b-flow` again", "removed")}
+        late["b-flow"] = late["b-flow"].ljust(RELOAD_LIMIT + 1) + "invoke `b-flow` again"
+        if not reload_errors(runtime, late, skills):
+            errors.append(f"{runtime}: parity regression did not detect a late reload line")
         # Mutating an instruction boundary must fail the matching scenario on the runtime.
         for scenario, surface, clause in SCENARIOS:
             candidate = {**texts, surface: texts[surface].replace(clause, "removed")}

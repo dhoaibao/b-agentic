@@ -17,6 +17,7 @@ Run one change request as a run in the main session: a quick run for a small, cl
 
 ## Rules
 
+- After a compaction, invoke `b-flow` again (its `/b-flow` command or the Skill tool) with no arguments before the next step of a run you are in: the harness may keep only the start of this text. This only reloads the rules; it starts, resumes, and approves nothing.
 - Stay within the approved spec; the approval, not the state file, authorizes work.
 - Recorded commit consent covers only the QA-passed fingerprint of this run. Never push, open a PR, amend, or reset.
 - Do not run phases out of order or skip the helper's guards; do not edit while a review is pending.
