@@ -179,9 +179,10 @@ steps (`bun`, `node`, `git`, and offline setup).
 ## Pi runtime
 
 Claude Code stays the `./install.sh` default. Pi (`--runtime=pi`) is designed for
-parity across every `b-agentic` main flow, but that parity is not currently
-claimed: since 2026-12-13, `pi-subagents` 0.90.0 on Pi 1.10.0 cannot start agents
-that select MCP tools, which every specialist and `b-worker` does. Parity follows
+parity across every `b-agentic` main flow, claimed again since 2026-12-22 with
+`pi-subagents` 0.91.0 on Pi 1.11.0; the versions under test and what was not
+checked are in [ADR-030](docs/decisions/ADR-030-pi-runtime-rendered-at-install.md#acceptance).
+Older `pi-subagents` 0.90.0 on Pi 1.10.0 cannot start the specialists or `b-worker`. Parity follows
 the three-tier feature model ([ADR-030](docs/decisions/ADR-030-pi-runtime-rendered-at-install.md),
 [ADR-032](docs/decisions/ADR-032-equal-runtimes-three-tier-support.md); what ships is
 described in [pi/README.md](pi/README.md)). Features are classified in
@@ -306,10 +307,13 @@ theme, subagent config, classifier, and `/b-*` prompt templates):
   active: after an upgrade, confirm by hand: ask the model to run `sudo true`
   with its `bash` tool and expect a tool result that reports the permission
   denial, not a shell error (a `!` or RPC shell command does not exercise that
-  package). The guard refuses only `subagent` tool launches whose child
-  session cannot be gated; slash and RPC launches are not covered (see ADR-030).
+  package). The guard refuses every tool whose name starts with `subagent` while
+  child sessions cannot be gated; slash and RPC launches are not covered (see ADR-030).
+  Which of those tools run without a prompt, and why the permission system's
+  `--unrestricted` mode is not supported, is in
+  [pi/README.md](pi/README.md#packages-and-subagent-config).
 - The Pi review gate is the read-only `b-reviewer` subagent (`adapted` Tier 2);
-  `b-worker` steps are designed to run via `subagent`, which fails today for the reason above
+  `b-worker` steps run via `subagent`
   ([ADR-031](docs/decisions/ADR-031-pi-worker-steps.md)). Claude-only and
   Pi-only extras (`b-statusline` and `NotebookEdit` on Claude;
   `dracula` theme and classifier config on Pi) stay `exclusive` Tier 3 extras

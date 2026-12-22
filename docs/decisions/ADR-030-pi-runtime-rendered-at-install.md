@@ -147,7 +147,7 @@ under `tests/pi`):
     and committing the manifest leaves that file in place after an uninstall, rather than risk deleting a file someone
     else made. It refuses a chain that is not an array of strings (a null included) and a chain that would pass 1000
     entries, before any write.
-  - Guard: it fails closed for `subagent` tool launches only, and the spike proves no more than that and the installed
+  - Guard: it fails closed only for tools whose name starts with `subagent`, and the spike proves no more than that and the installed
     layout: nothing automated shows that the permission package's shell handler is active. If it is missing, the main session's own
     tools run without its rules, and a project-level MCP override cannot be seen at install time. A slash or RPC launch
     bypasses the tool hook when child registration fails: Pi 1.6.0 runs extension commands before the `input` event
@@ -212,6 +212,16 @@ Results recorded:
   defect; [the upstream wait](../specs/pi-subagents-mcp-wait.md) records what ends it. Pi main-flow parity is not
   claimed until this is fixed. [ADR-059](ADR-059-opencode-replaces-pi.md) decided to replace Pi, and
   [ADR-060](ADR-060-three-supported-runtimes.md) reversed that part.
+- **2026-12-22** (maintenance gate, [ADR-032](ADR-032-equal-runtimes-three-tier-support.md)): passed, so Pi main-flow
+  parity is claimed again. `pi-subagents` 0.91.0 says in its notes that it fixes the defect. `tests/pi/spike.sh` exited 0
+  in two runs against freshly installed, unpatched packages: Pi 1.11.0 with `pi-subagents` 0.91.0,
+  `@gotgenes/pi-permission-system` 57.0.0, `pi-permission-classifier` 0.7.2 and `@juicesharp/rpiv-ask-user-question`
+  2.16.0. It passed again after the permission rules moved to the tool names of 0.91.0. Not shown by these runs:
+  - the opt-in classifier check was not run, and no live `/b-flow` run was repeated on these versions;
+  - the background specialist runner is still not probed;
+  - the MCP agent check runs with every permission allowed, so it does not exercise the shipped rules; the install probe
+    checks those by content only;
+  - a pass cannot prove that the child checked before the server had connected.
 
 Optional (still unverified, not required for acceptance): settle the billing and terms of a Claude Pro or Max login in
 Pi through `b-research` (listed under Consequences above).

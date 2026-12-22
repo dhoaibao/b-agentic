@@ -13,7 +13,7 @@ Changed-code review runs in the read-only `b-reviewer` subagent.
 - [Configuration layout](claude/configs/README.md) for Claude Code — managed paths and ownership boundaries.
 - [Project guidance](AGENTS.md), the [ADR-001 design record](docs/decisions/ADR-001-b-agentic-design-record.md), and [ADR-020 Claude Code only again](docs/decisions/ADR-020-claude-code-only-again.md) (Claude Code is the default runtime).
 - [OpenCode runtime](opencode/README.md) — `./install.sh --runtime=opencode` ([ADR-059](docs/decisions/ADR-059-opencode-replaces-pi.md), [ADR-060](docs/decisions/ADR-060-three-supported-runtimes.md)).
-- [Pi runtime](pi/README.md) — `./install.sh --runtime=pi`; parity not claimed until its subagent extension is fixed upstream ([ADR-030](docs/decisions/ADR-030-pi-runtime-rendered-at-install.md), [ADR-032](docs/decisions/ADR-032-equal-runtimes-three-tier-support.md)).
+- [Pi runtime](pi/README.md) — `./install.sh --runtime=pi`; main-flow parity claimed since 2026-12-22, with limits ([ADR-030](docs/decisions/ADR-030-pi-runtime-rendered-at-install.md#acceptance), [ADR-032](docs/decisions/ADR-032-equal-runtimes-three-tier-support.md)).
 
 ## Install
 

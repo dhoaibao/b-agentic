@@ -21,7 +21,9 @@ wait for the extension's upstream to fix the Pi main flow instead of working aro
 - The three-tier parity model of [ADR-032](ADR-032-equal-runtimes-three-tier-support.md) applies to all three runtimes:
   a main-flow feature is shared or adapted, and an exclusive extra needs no parity.
 - Pi main-flow parity stays not claimed while `pi-subagents` cannot start agents that select MCP tools. b-agentic adds
-  no workaround; the claim returns only after the maintenance gate passes again.
+  no workaround; the claim returns only after the maintenance gate passes again. It passed on 2026-12-22 with
+  `pi-subagents` 0.91.0, so parity is claimed again
+  ([ADR-030](ADR-030-pi-runtime-rendered-at-install.md#acceptance)).
 - `--runtime=all` installs, syncs, or uninstalls Claude Code, Pi, and OpenCode, from a local checkout with the
   `--runtime=pi` flag restrictions. All three are constructed, checked against each other for destinations that are the
   same file, preflighted, and planned before any of them writes or removes anything, and a refusal in one leaves all
@@ -36,7 +38,7 @@ wait for the extension's upstream to fix the Pi main flow instead of working aro
 - A change to the guard, the helpers, the installers, or a shared prompt now has to be made and checked for three
   runtimes.
 - A Pi install still completes and reports no problem of its own, while its specialists and `b-worker` do not start
-  until upstream is fixed.
+  until upstream is fixed (fixed in `pi-subagents` 0.91.0; an install that keeps 0.90.0 still has the problem).
 - An I/O error while applying leaves the runtimes applied so far; rerunning `--runtime=all`, or `--uninstall`, recovers
   through each manifest's `pending` record.
 - The run that would have removed Pi is cancelled.

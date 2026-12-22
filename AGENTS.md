@@ -4,7 +4,7 @@
 
 b-agentic is a slim personal workflow kernel for Claude Code (default
 `./install.sh` runtime), Pi (`./install.sh --runtime=pi`; main-flow parity is
-not currently claimed, see
+claimed since 2026-12-22, with limits in
 [ADR-030](docs/decisions/ADR-030-pi-runtime-rendered-at-install.md#acceptance)),
 and OpenCode (`./install.sh --runtime=opencode`), with `b-reviewer` as the
 independent reviewer on each

@@ -1,11 +1,14 @@
 # Pi: waiting for `pi-subagents` to start agents that select MCP tools
 
-Status: draft
+Status: implemented
 
-`pi-subagents` 0.90.0 on Pi 1.10.0 fails to start agents that select MCP tools. Every specialist and `b-worker` selects
-one, so Pi main-flow parity is not claimed
-([ADR-030, Acceptance](../decisions/ADR-030-pi-runtime-rendered-at-install.md#acceptance)). The user chose to wait for
-an upstream fix, with no workaround.
+The wait ended on 2026-12-22: `pi-subagents` 0.91.0 fixes the defect, the spike passed in two runs on the published
+packages with Pi 1.11.0, and Pi main-flow parity is claimed again
+([ADR-030, Acceptance](../decisions/ADR-030-pi-runtime-rendered-at-install.md#acceptance) has the versions and limits).
+The rest of this spec records the wait as it was.
+
+`pi-subagents` 0.90.0 on Pi 1.10.0 failed to start agents that select MCP tools. Every specialist and `b-worker` selects
+one, so Pi main-flow parity was not claimed. The user chose to wait for an upstream fix, with no workaround.
 
 The maintenance gate found it on 2026-12-13 (commit `666907e4`). In the spike run of 2026-12-14 on the published
 package, the launch failed with:
@@ -37,9 +40,9 @@ Claim Pi main-flow parity again only when a published release starts such an age
 - A locally patched package does not end the wait. Run the spike against the published releases, for example a folder
   freshly filled with `npm install --prefix DIR` and the four package names, passed as `PI_PROBE_NPM_DIR=DIR`.
 - When a newer `pi-subagents` or Pi release appears, or PR 3489 is merged and released, run the whole spike on it.
-- The release after 0.90.0 is expected to replace the single `subagent` tool with several tools
-  ([changelog](https://github.com/nicobailon/pi-subagents/blob/main/CHANGELOG.md), Unreleased on 2026-12-14), so
-  adopting the fix may need its own change to the Pi runtime.
+- The release after 0.90.0 was expected to replace the single `subagent` tool with several tools
+  ([changelog](https://github.com/nicobailon/pi-subagents/blob/main/CHANGELOG.md), Unreleased on 2026-12-14). 0.91.0 did,
+  and the Pi permission rules follow its tool names.
 
 ## Acceptance criteria
 

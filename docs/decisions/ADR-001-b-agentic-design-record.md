@@ -50,8 +50,8 @@ OpenCode was replaced by Codex in [ADR-004](ADR-004-codex-runtime.md), restored 
 
 [ADR-059](ADR-059-opencode-replaces-pi.md) brought OpenCode back as a runtime
 rendered at install time, and [ADR-060](ADR-060-three-supported-runtimes.md)
-keeps Claude Code, Pi, and OpenCode all supported, with Pi main-flow parity not
-currently claimed. [ADR-061](ADR-061-opencode-anthropic-subagent-models.md) sets
+keeps Claude Code, Pi, and OpenCode all supported, with Pi main-flow parity
+claimed again since 2026-12-22 ([ADR-030](ADR-030-pi-runtime-rendered-at-install.md#acceptance)). [ADR-061](ADR-061-opencode-anthropic-subagent-models.md) sets
 Anthropic model defaults for the managed OpenCode subagents. These replace the
 two-runtime statements above; the passages below describe the default Claude
 Code runtime unless they name another.
@@ -70,7 +70,7 @@ b-agentic's default runtime is Claude Code
 ([ADR-060](ADR-060-three-supported-runtimes.md)), each rendered at install time.
 The three-tier parity model of
 [ADR-032](ADR-032-equal-runtimes-three-tier-support.md) applies to all three,
-but Pi main-flow parity is not currently claimed. b-agentic ships an
+and Pi main-flow parity is claimed again since 2026-12-22. b-agentic ships an
 always-loaded kernel, canonical skills, named read-only specialists, managed MCP
 configuration, hooks and small CLIs, and a merge-safe installer. On every
 runtime the read-only `b-reviewer` subagent is the independent changed-code
@@ -213,6 +213,30 @@ direct `/codex:*` call, and sending code to Codex needs the same explicit approv
 external transmission.
 Deny-rule syntax and hook exit-code behavior follow Claude Code's documented contracts but
 were not exercised against a live session; the offline hook probe covers only the scripts.
+
+The deny list is long on purpose (measured 2026-12-22): the settings template holds 746 deny
+rules, 19,058 characters, of which 366 are `rtk` forms. In auto mode Claude Code 2.1.353 or later
+also shows deny rules to the model, up to a cap: one session listed part of them and counted
+383 as not shown. Every rule stays. By
+[Claude Code's documentation](https://code.claude.com/docs/en/permissions), a trailing ` *` also
+matches the bare command only when it is the rule's only wildcard, so 70 of the 154 pairs
+`Bash(X)` and `Bash(X *)` could be merged (1,518 characters, 8%), and the other 84, such as
+`git push * main`, could not. With the cap, a shorter list would probably show other rules
+instead of saving context (inferred, not measured). The `rtk` forms stay because no managed hook checks
+shell commands and RTK's hook rewrites a command to its `rtk` form. Reopen this when the cap
+goes away, when `/context` shows a material cost
+([measure token cost](../runbooks/measure-token-cost.md)), or when the documented matching changes.
+
+A skill that an MCP server serves is that server's text, not b-agentic's (2026-12-22). Kernel
+rule 7 therefore follows loaded non-MCP skills only, on every runtime. OpenCode loads such a
+skill, named `SERVER:SKILL`, without a prompt, so the rendered permissions ask for `*:*`, and its
+auto mode leaves that ask to the user. A saved "Always allow" or a user's own agent rule can
+still allow one, and the rule was checked against the rendered permissions, not a live MCP skill.
+On Claude Code, by [its documentation](https://code.claude.com/docs/en/mcp), loading an MCP
+skill prompts in the Manual and `acceptEdits` modes and is mostly left to the classifier in auto
+mode; an `ask` rule `Skill(mcp__SERVER__*)` for a server makes every load prompt. b-agentic ships no such
+rule there. That its whole-tool `Skill` allow leaves the prompt in place was not tested. Pi's
+MCP documentation does not mention such skills.
 
 The `b-verify-gate` hook is an advisory, one-shot reminder, not a boundary: a
 PostToolUse hook tracks non-prose edits made after the last shell command that is
@@ -505,8 +529,8 @@ non-goals follow.
 
 Claude Code, Pi, and OpenCode are supported runtimes rendered from one
 canonical source tree with Claude Code as the default install
-([ADR-060](ADR-060-three-supported-runtimes.md)); Pi main-flow parity is not
-currently claimed. b-agentic does not commit a rendered runtime tree or maintain
+([ADR-060](ADR-060-three-supported-runtimes.md)); Pi main-flow parity is
+claimed since 2026-12-22. b-agentic does not commit a rendered runtime tree or maintain
 a persistent subagent store. It maintains no custom permission engine or
 argument-aware MCP gate on Claude Code or Pi beyond the `alexandria` check on
 `firecrawl_scrape` described above; OpenCode has no built-in auto

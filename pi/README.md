@@ -2,8 +2,9 @@
 
 b-agentic installs Claude Code by default (`./install.sh`) and supports Pi (`./install.sh --runtime=pi`) and OpenCode
 (`./install.sh --runtime=opencode`, [ADR-060](../docs/decisions/ADR-060-three-supported-runtimes.md)). Pi main-flow
-parity is **not currently claimed**: since 2026-12-13, `pi-subagents` 0.90.0 on Pi 1.10.0 cannot start agents that
-select MCP tools, which every specialist and `b-worker` does. Parity is defined by the three-tier feature model
+parity is claimed again since 2026-12-22, after `pi-subagents` 0.91.0 fixed the start of agents that select MCP tools;
+[ADR-030](../docs/decisions/ADR-030-pi-runtime-rendered-at-install.md#acceptance) lists the versions under test and
+what was not checked. Parity is defined by the three-tier feature model
 ([ADR-030](../docs/decisions/ADR-030-pi-runtime-rendered-at-install.md),
 [ADR-032](../docs/decisions/ADR-032-equal-runtimes-three-tier-support.md)). This folder holds the hand-written parts
 of the Pi runtime: the helper wrappers, one owned extension, and the vendored Dracula theme (a Pi-only Tier 3 extra).
@@ -82,6 +83,16 @@ permission system, so it loads first), `@gotgenes/pi-permission-system` (the per
 (read-only specialists and the `b-reviewer` gate), and `@juicesharp/rpiv-ask-user-question`. The list lives in
 [`references/runtimes.yaml`](../references/runtimes.yaml).
 
+Of the `pi-subagents` tools, those that launch, read or wait run without a prompt: `subagent`, `subagent_launch`,
+`subagent_agents`, `subagent_status` and `subagent_wait`. The others, such as `subagent_resume`, `subagent_steer`,
+`subagent_stop`, `subagent_reply` and `subagent_workflow`, have no managed rule, so the permission system asks. These
+names are those of `pi-subagents` 0.91.0; an older version asks for its own `subagents_enable` and `bg_wait`.
+
+The permission system's unrestricted mode is not supported, as OpenCode's `--auto` is not
+([ADR-059](../docs/decisions/ADR-059-opencode-replaces-pi.md)). The `--unrestricted` flag and
+`/permission-system:unrestricted on` allow every managed deny and ask, `sudo` and `git reset --hard` included, and
+in-process subagents inherit it. Its own documentation limits it to an isolated container or VM.
+
 The classifier enables itself in neither place, so the installer does both: it adds `permission-judge` to the
 `authorizerChain` of the permission config (after your own links) and creates the classifier's `config.json` as `{}` when
 that file is absent. It never replaces an existing one, even with `--force`. With `{}`, by the package's documentation,
@@ -124,8 +135,8 @@ Recording stats also remembers this checkout's path in `~/.pi/agent/b-agentic/ru
 
 Because Pi and its four npm packages stay unpinned, run `tests/pi/spike.sh` by hand after every Pi or package upgrade
 ([ADR-032](../docs/decisions/ADR-032-equal-runtimes-three-tier-support.md)). Any failure blocks claiming Pi main-flow
-parity until fixed; demoting or removing Pi requires a new ADR. On 2026-12-14 the spike fails on the published
-`pi-subagents` 0.90.0: its MCP agent check reports the defect recorded in
-[the upstream wait](../docs/specs/pi-subagents-mcp-wait.md), and a locally patched copy does not count as a fix. Known
+parity until fixed; demoting or removing Pi requires a new ADR. The spike failed on the published `pi-subagents` 0.90.0
+and passes on 0.91.0 since 2026-12-22 ([the upstream wait](../docs/specs/pi-subagents-mcp-wait.md)); a locally patched
+copy does not count as a fix. Known
 limits and accepted Pi safety divergences are recorded in [ADR-030](../docs/decisions/ADR-030-pi-runtime-rendered-at-install.md#consequences) and
 [ADR-032](../docs/decisions/ADR-032-equal-runtimes-three-tier-support.md#consequences).
