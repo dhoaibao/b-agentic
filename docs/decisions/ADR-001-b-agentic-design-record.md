@@ -234,9 +234,14 @@ auto mode leaves that ask to the user. A saved "Always allow" or a user's own ag
 still allow one, and the rule was checked against the rendered permissions, not a live MCP skill.
 On Claude Code, by [its documentation](https://code.claude.com/docs/en/mcp), loading an MCP
 skill prompts in the Manual and `acceptEdits` modes and is mostly left to the classifier in auto
-mode; an `ask` rule `Skill(mcp__SERVER__*)` for a server makes every load prompt. b-agentic ships no such
-rule there. That its whole-tool `Skill` allow leaves the prompt in place was not tested. Pi's
-MCP documentation does not mention such skills.
+mode. b-agentic therefore ships an `ask` rule `Skill(mcp__SERVER__*)` for every server in
+`references/mcp_operations.yaml` (user decision, 2026-12-23), DataGrip included, whose server the IDE adds.
+With it, every load that Claude starts prompts, in auto, plan, and `bypassPermissions` modes too, and
+"Allow this version" no longer skips the prompt. It does not cover a skill the user types, or a server that
+the user, a plugin, or claude.ai adds. The rule form needs Claude Code 2.1.331 or later; how an older
+version reads it is not documented. That the rule wins over the whole-tool `Skill` allow follows from the
+documented order (deny, ask, allow) and was not tried with a live MCP skill. Pi's MCP documentation does
+not mention such skills.
 
 The `b-verify-gate` hook is an advisory, one-shot reminder, not a boundary: a
 PostToolUse hook tracks non-prose edits made after the last shell command that is

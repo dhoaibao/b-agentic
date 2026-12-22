@@ -609,7 +609,9 @@ external/shared actions.
 `claude/configs/mcp.base.json` configures CodeGraph, Context7, Brave Search,
 Firecrawl, Playwright, shadcn, and the optional Playwright extension, Notion, TablePro,
 Excalidraw, and draw.io entries (installed only when selected, see the install options). Tools are addressed as
-`mcp__<server>__<tool>`. Credentials are `${VAR}` references; the installer
+`mcp__<server>__<tool>`. Claude Code asks before Claude loads a skill that one of these servers or
+DataGrip serves (`Skill(mcp__<server>__*)` ask rules, for Claude Code 2.1.331 or later); a skill you type
+yourself, and a server you added, are not covered. Credentials are `${VAR}` references; the installer
 collects none.
 
 | MCP                  | Local prerequisite                                                   |

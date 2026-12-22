@@ -1604,6 +1604,8 @@ def render_permissions(policy: dict[str, Any]) -> dict[str, Any]:
                 ask.append(name)
             else:
                 deny.append(name)
+    # A skill an MCP server serves is that server's text, so each load Claude starts asks, over the whole-tool `Skill` allow.
+    ask.extend(f"Skill({mcp_tool_name(server, '*')})" for server in policy["servers"])
     return {"permissions": {"allow": allow, "ask": ask, "deny": deny}}
 
 

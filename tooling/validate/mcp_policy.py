@@ -652,6 +652,37 @@ def opencode_errors(policy: dict) -> list[str]:
     return errors
 
 
+def skill_rule_errors(permissions: dict, servers: dict) -> list[str]:
+    """Claude Code must ask before it loads a skill that a managed MCP server serves: one rule per server, ask only."""
+    expected = sorted(f"Skill(mcp__{server}__*)" for server in servers)
+    errors: list[str] = []
+    if (actual := sorted(rule for rule in permissions["ask"] if rule.startswith("Skill("))) != expected:
+        errors.append(
+            "ask must hold exactly one Skill rule per MCP server: "
+            f"missing {sorted(set(expected) - set(actual))}, extra {sorted(set(actual) - set(expected))}"
+        )
+    for effect in ("allow", "deny"):
+        if found := [rule for rule in permissions[effect] if rule.startswith("Skill(")]:
+            errors.append(f"{effect} must hold no Skill rule for one skill or server: {found}")
+    return errors
+
+
+def skill_rule_regressions(permissions: dict, servers: dict) -> list[str]:
+    rule = "Skill(mcp__notion__*)"
+    mutations = (
+        ("a missing", {"ask": [item for item in permissions["ask"] if item != rule]}),
+        ("a repeated", {"ask": [*permissions["ask"], rule]}),
+        ("an extra", {"ask": [*permissions["ask"], "Skill(mcp__mine__*)"]}),
+        ("an allowed", {"allow": [*permissions["allow"], rule]}),
+        ("a denied", {"deny": [*permissions["deny"], rule]}),
+    )
+    return [
+        f"skill rule regression: {label} rule was not detected"
+        for label, change in mutations
+        if not skill_rule_errors({**permissions, **change}, servers)
+    ]
+
+
 def main() -> int:
     from tooling.generate.registry_sync import (
         SETTINGS_TEMPLATE_PATH,
@@ -675,6 +706,8 @@ def main() -> int:
         errors.append("Claude Code settings template is missing or out of date")
     permissions = rendered["permissions"]
     allow, ask, deny = set(permissions["allow"]), set(permissions["ask"]), set(permissions["deny"])
+    # The seeded cases prove something only while the shipped rules pass.
+    errors.extend(skill_rule_errors(permissions, servers) or skill_rule_regressions(permissions, servers))
     for server, record in servers.items():
         for tool, classification in record.get("tools", {}).items():
             name = mcp_tool_name(server, tool)

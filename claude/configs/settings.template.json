@@ -704,7 +704,19 @@
       "mcp__tablepro__browse_table",
       "mcp__tablepro__count_rows",
       "mcp__tablepro__export_data",
-      "mcp__tablepro__execute_query"
+      "mcp__tablepro__execute_query",
+      "Skill(mcp__codegraph__*)",
+      "Skill(mcp__context7__*)",
+      "Skill(mcp__brave_search__*)",
+      "Skill(mcp__firecrawl__*)",
+      "Skill(mcp__playwright__*)",
+      "Skill(mcp__playwright_ext__*)",
+      "Skill(mcp__notion__*)",
+      "Skill(mcp__excalidraw__*)",
+      "Skill(mcp__drawio__*)",
+      "Skill(mcp__shadcn__*)",
+      "Skill(mcp__datagrip__*)",
+      "Skill(mcp__tablepro__*)"
     ],
     "deny": [
       "Bash(git pull)",

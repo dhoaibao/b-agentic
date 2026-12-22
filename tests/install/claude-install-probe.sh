@@ -140,6 +140,8 @@ for tool in connect browse_table count_rows export_data execute_query; do
   [ "$(jq -r --arg r "mcp__tablepro__$tool" '.permissions.ask | index($r) != null' "$claude/settings.json")" = true ] || fail "the tablepro $tool ask rule must ship without the component"
 done
 [ "$(jq -r '.permissions.ask | index("mcp__notion__notion-calendar-list-events") != null' "$claude/settings.json")" = true ] || fail "notion ask rules must stay so a configured server still prompts"
+[ "$(jq -c '[.permissions.ask[] | select(startswith("Skill("))] | sort' "$claude/settings.json")" = "$(jq -c '[.servers | keys[] | "Skill(mcp__\(.)__*)"] | sort' "$root/references/mcp_operations.yaml")" ] \
+  || fail "a default install must ask for the skills of every managed MCP server: $(jq -c '[.permissions.ask[] | select(startswith("Skill("))]' "$claude/settings.json")"
 for skill in b-datagrip b-tablepro b-excalidraw b-drawio; do
   [ ! -e "$claude/skills/$skill" ] || fail "optional skill $skill must not be installed by default"
   if grep -Fq "\`$skill\`" "$claude/CLAUDE.md"; then fail "the kernel must not route to the uninstalled $skill"; fi
@@ -313,6 +315,9 @@ cat >"$claude/settings.json" <<'JSON'
     "allow": [
       "Bash(ls *)"
     ],
+    "ask": [
+      "Skill(mcp__notion__*)"
+    ],
     "deny": [
       "Bash(curl *)"
     ]
@@ -350,6 +355,9 @@ expect_ok "install over user content"
 [ "$(jq -r .theme "$claude/settings.json")" = dark ] || fail "user key lost"
 [ "$(jq -r '.permissions.allow | index("Bash(ls *)") != null' "$claude/settings.json")" = true ] || fail "user allow rule lost"
 [ "$(jq -r '.permissions.deny | index("Bash(curl *)") != null' "$claude/settings.json")" = true ] || fail "user deny rule lost"
+# The uninstall below must keep this rule, which the user had first, and remove the other skill rules.
+[ "$(jq -r '[.permissions.ask[] | select(. == "Skill(mcp__notion__*)")] | length' "$claude/settings.json")" = 1 ] || fail "a skill rule the user had must stay single"
+[ "$(jq -r '.permissions.ask | index("Skill(mcp__context7__*)") != null' "$claude/settings.json")" = true ] || fail "the managed skill rules must join the user's"
 [ "$(jq -r '[.hooks.PreToolUse[] | select(.matcher == "Read|Edit|Write|NotebookEdit|Grep|Glob") | .hooks[].command] | index("echo user-hook") != null' "$claude/settings.json")" = true ] || fail "user hook lost"
 [ "$(jq -r '[.hooks.PreToolUse[] | select(.matcher == "Read|Edit|Write|NotebookEdit|Grep|Glob") | .hooks[].command] | length' "$claude/settings.json")" = 2 ] || fail "managed hook not appended to the user's matching group"
 [ "$(jq -r .statusLine.command "$claude/settings.json")" = "echo user-status" ] || fail "a user-owned status line was replaced"
@@ -1585,6 +1593,7 @@ run "$home" -y --without=notion
 expect_ok "deselect notion"
 opt_absent "$home" notion || fail "--without=notion must remove an owned unmodified entry and its allow rules"
 [ "$(jq -r '.permissions.ask | index("mcp__notion__notion-calendar-list-events") != null' "$home/.claude/settings.json")" = true ] || fail "notion ask rules must stay after deselecting"
+[ "$(jq -r '.permissions.ask | index("Skill(mcp__notion__*)") != null' "$home/.claude/settings.json")" = true ] || fail "the notion skill rule must stay after deselecting"
 run "$home" -y --with=notion
 expect_ok "select notion again"
 jq '.mcpServers.notion.mine = true' "$home/.claude.json" >"$work/notion-edited.json"
