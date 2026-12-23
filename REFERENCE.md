@@ -766,12 +766,13 @@ bun run quality
 rtk git diff --check
 ```
 
-`bun run quality` and the pre-commit hook format, lint, and type check JavaScript,
-TypeScript, and the other formatted files with Bun's built-in `bun fmt`, `bun lint`
-(type-aware in `bun run quality` only), and `bun check`, so they need the Bun named
-in `package.json`'s `packageManager` or newer (`scripts/require-bun.sh`); CI
-installs that version. This is a development requirement only: the installer and
-the installed hooks, status line, and helpers do not ask for it.
+`bun run quality` checks formatting with Bun's built-in `bun fmt`, and JavaScript
+and TypeScript with `bun lint` (type-aware) and `bun check`. On staged files of
+those kinds the pre-commit hook checks only format and lint, without the
+type-aware rules and without `bun check`. Both need the Bun named in
+`package.json`'s `packageManager` or newer (`scripts/require-bun.sh`); CI installs
+that version. This is a development requirement only: the installer and the
+installed hooks, status line, and helpers do not ask for it.
 
 Plain `scripts/validate-skills.sh` runs the generator self-test and check, the
 policy and routing checks, the hook probe
