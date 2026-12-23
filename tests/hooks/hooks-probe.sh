@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Exercise the Claude Code hooks with scripted hook JSON and throwaway git
-# repositories. Needs only bun, git, jq, and python3: no credentials, network,
-# or Claude Code.
+# repositories. Needs only bun, node, git, jq, and python3: no credentials,
+# network, or Claude Code.
 # shellcheck disable=SC2016 # Single-quoted shell commands with literal $ are the inputs under test.
 set -euo pipefail
 

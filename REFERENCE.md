@@ -779,8 +779,8 @@ policy and routing checks, the cited-path check for the skill prompts, the kerne
 and `AGENTS.md` (`tooling/validate/prompt_paths.py`), the hook probe
 (`tests/hooks/hooks-probe.sh`), the snapshot CLI probe
 (`tests/snapshot/cli-probe.sh`), the status line probe
-(`tests/statusline/statusline-probe.sh`; the hook and status line probes also run under `bun` when it is installed), and the runtime instruction parity check
-(`tooling/validate/runtime_parity.py`).
+(`tests/statusline/statusline-probe.sh`), and the runtime instruction parity check
+(`tooling/validate/runtime_parity.py`). The suite needs both `bun` and `node` and stops when either is missing.
 The Pi guard cases (`tests/pi/guard-cases.mjs`) run in the same pass, and `tests/pi/guard-probe.sh` drives real Pi when it is installed (it prints a skip line otherwise).
 The OpenCode guard and auto mode cases (`tests/opencode/guard-cases.mjs`, `tests/opencode/auto-mode-cases.mjs`) run there too, and `tests/opencode/plugin-probe.sh` drives real OpenCode against a local scripted model when it is installed (it prints a skip line otherwise).
 `--release` (CI) adds the sandbox installer probes (`tests/install/claude-install-probe.sh`, `tests/install/pi-install-probe.sh`, `tests/install/opencode-install-probe.sh`, and `tests/install/all-install-probe.sh`) and the RTK readiness check.
