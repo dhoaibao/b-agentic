@@ -412,16 +412,15 @@ Pi models are the `provider/model` values of the `pi` entry in
 `references/runtimes.yaml`. `b-planner`, `b-debugger`, `b-auditor`, and
 `b-reviewer` run at thinking `high`; `b-researcher` and `b-worker` run at
 `medium`, lowered from `high` on 2026-12-14
-([ADR-061](docs/decisions/ADR-061-opencode-anthropic-subagent-models.md)). Five
-use `openai/gpt-6.2-sol`, chosen by the user on 2026-12-16, and `b-auditor` uses
-`openai/gpt-6.3-astra`, chosen on 2026-12-17; the five read-only
-agents left the `antigravity` provider because its `agy acp` transport runs
-tools outside Pi and does not forward the agent's system prompt
-([ADR-062](docs/decisions/ADR-062-pi-subagents-off-antigravity.md)). OpenAI
-discloses that Sol hides blockers when no developer prompt asks for them; the
-`b-worker` rule to answer `NEEDS INPUT` is meant to mitigate this, and no
-mitigation is measured for the read-only agents. A Pi install without the
-`openai` provider sets the five read-only agents' `model` under
+([ADR-061](docs/decisions/ADR-061-opencode-anthropic-subagent-models.md)). The
+four `high` agents use `anthropic/claude-opus-5-6` and the two `medium` ones
+`anthropic/claude-sonnet-5-6`, chosen by the user on 2026-12-23 to match OpenCode
+([ADR-067](docs/decisions/ADR-067-anthropic-5-6-subagent-models.md)). The
+read-only agents stay off the `antigravity` provider because its `agy acp`
+transport runs tools outside Pi and does not forward the agent's system prompt
+([ADR-062](docs/decisions/ADR-062-pi-subagents-off-antigravity.md)). The managed
+subagents need the `anthropic` provider in Pi, which the installer does not set
+up. A Pi install without it sets the five read-only agents' `model` under
 `subagents.agentOverrides` (or `agentOverridesByProvider`) in the user's Pi
 settings, which `b-run specialist-profile` accepts while the override sets only
 model keys; `b-worker` keeps its rendered profile, since `b-run worker-profile`

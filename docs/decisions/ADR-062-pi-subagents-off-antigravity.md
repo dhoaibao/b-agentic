@@ -4,6 +4,8 @@
 - Date: 2026-12-16
 - Supersedes: none. Refines [ADR-030](ADR-030-pi-runtime-rendered-at-install.md) (model selection for the managed Pi
   subagents).
+- Superseded in part by [ADR-067](ADR-067-anthropic-5-6-subagent-models.md): the `openai` models of the managed Pi
+  subagents.
 
 ## Context
 

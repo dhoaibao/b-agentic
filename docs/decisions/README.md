@@ -86,7 +86,9 @@ refining ADR-001, and
 [ADR-065](ADR-065-enforced-red-evidence-and-request-fit-review.md) for a failing run recorded before a behavior change
 and the user's request in the review packet, refining ADR-009, ADR-010, and ADR-014, and
 [ADR-066](ADR-066-direct-single-fact-lookup.md) for the main session looking up a single external fact itself,
-superseding ADR-001 in part.
+superseding ADR-001 in part, and
+[ADR-067](ADR-067-anthropic-5-6-subagent-models.md) for the Anthropic 5.6 models on the managed Pi and OpenCode
+subagents, superseding ADR-061 and ADR-062 in part.
 
 ## Naming
 

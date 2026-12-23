@@ -3,6 +3,8 @@
 - Status: Accepted
 - Date: 2026-12-14
 - Supersedes: [ADR-059](ADR-059-opencode-replaces-pi.md) in part (model selection for the managed subagents).
+- Superseded in part by [ADR-067](ADR-067-anthropic-5-6-subagent-models.md): the OpenCode model ids, and Pi keeping its
+  own models.
 
 ## Context
 

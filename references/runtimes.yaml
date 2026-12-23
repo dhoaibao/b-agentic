@@ -29,14 +29,14 @@
       "hook_dir": "$HOME/.pi/agent/b-agentic/hooks",
       "agent_models": [],
       "agents": {
-        "b-planner": {"model": "openai/gpt-6.2-sol", "thinking": "high"},
-        "b-researcher": {"model": "openai/gpt-6.2-sol", "thinking": "medium"},
-        "b-debugger": {"model": "openai/gpt-6.2-sol", "thinking": "high"},
-        "b-auditor": {"model": "openai/gpt-6.3-astra", "thinking": "high"},
-        "b-reviewer": {"model": "openai/gpt-6.2-sol", "thinking": "high"}
+        "b-planner": {"model": "anthropic/claude-opus-5-6", "thinking": "high"},
+        "b-researcher": {"model": "anthropic/claude-sonnet-5-6", "thinking": "medium"},
+        "b-debugger": {"model": "anthropic/claude-opus-5-6", "thinking": "high"},
+        "b-auditor": {"model": "anthropic/claude-opus-5-6", "thinking": "high"},
+        "b-reviewer": {"model": "anthropic/claude-opus-5-6", "thinking": "high"}
       },
       "workers": {
-        "b-worker": {"model": "openai/gpt-6.2-sol", "thinking": "medium"}
+        "b-worker": {"model": "anthropic/claude-sonnet-5-6", "thinking": "medium"}
       },
       "editing_tools": ["edit", "write"],
       "read_only_tools": ["read", "grep", "find", "ls", "bash"],
@@ -118,14 +118,14 @@
       "hook_dir": "$HOME/.config/opencode/b-agentic/hooks",
       "agent_models": [],
       "agents": {
-        "b-planner": {"model": "anthropic/claude-opus-5-5#high"},
-        "b-researcher": {"model": "anthropic/claude-sonnet-5-5#medium"},
-        "b-debugger": {"model": "anthropic/claude-opus-5-5#high"},
-        "b-auditor": {"model": "anthropic/claude-opus-5-5#high"},
-        "b-reviewer": {"model": "anthropic/claude-opus-5-5#high"}
+        "b-planner": {"model": "anthropic/claude-opus-5-6#high"},
+        "b-researcher": {"model": "anthropic/claude-sonnet-5-6#medium"},
+        "b-debugger": {"model": "anthropic/claude-opus-5-6#high"},
+        "b-auditor": {"model": "anthropic/claude-opus-5-6#high"},
+        "b-reviewer": {"model": "anthropic/claude-opus-5-6#high"}
       },
       "workers": {
-        "b-worker": {"model": "anthropic/claude-sonnet-5-5#medium"}
+        "b-worker": {"model": "anthropic/claude-sonnet-5-6#medium"}
       },
       "editing_tools": ["edit", "write", "patch"],
       "native_allow_actions": ["read", "glob", "grep", "edit", "skill", "subagent", "question", "external_directory"],
