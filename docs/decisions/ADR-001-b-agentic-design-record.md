@@ -474,10 +474,12 @@ and `AGENTS.md` cite, and fails on a missing one or on an exception nothing
 needs. A citation of an installed `~/.claude/b-agentic/` copy is checked against
 its source, and a path meant to be absent here is listed with its reason in
 `tooling/validate/prompt_paths.py`. The check skips bare file names, directories,
-wildcards, and placeholder paths, accepts a unique path suffix, and passes a
-user-project path that happens to exist here.
+wildcards, placeholder paths, and paths without a known source suffix, accepts a
+unique path suffix, and passes a user-project path that happens to exist here.
 Both audit skills report a finding with quoted evidence, a confidence, and an
-action; a `low` finding is a flag and cannot yield `NEEDS FIXES`. Working safety
+action; a `low` finding is a flag and cannot yield `NEEDS FIXES`. A stricter
+evidence threshold wins over `low`: a suspicion below it is a `b-debug`
+follow-up, not a finding. Working safety
 rules, tool contracts, and redundancy are not findings, a clean surface is a
 result, and history, pins, and decisions are checked before a removal is
 proposed. The suite pins that wording, which does not show that an auditor

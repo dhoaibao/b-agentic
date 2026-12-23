@@ -83,11 +83,11 @@ These rules apply to every audited dimension. A clean surface is a valid result:
 
 Each finding states:
 
-- `path:line` (or the command) and the exact text or output, quoted. For something missing, name where it belongs and the search that found nothing. Never quote a secret or private URL; cite only its path.
+- `path:line` (or the command) and the exact text or output, quoted. For something missing, name where it belongs and the search that found nothing. Never quote a secret or private URL; cite only its path. For a failing command, quote only the line that shows the failure; the rest is a raw operational error, never quoted.
 - The dimension and a short pattern name, such as "boundary violation" or "dead reference".
 - Why it is a problem here, tied to a cited source, check, or documented decision.
 - Confidence: `high` (a source or check shows it), `medium` (the evidence is direct, the effect is inferred), or `low` (a plausible reading only).
-- Action: `remove`, `rewrite`, `move`, `add`, or `flag`, with the follow-up route. A `low` finding is `flag` only, names the evidence that would settle it, and never yields `Verdict: NEEDS FIXES`. A finding that breaks a documented rule names a concrete change unless its confidence is `low`. An unproven performance suspicion stays a **b-debug** follow-up, not a `low` finding.
+- Action: `remove`, `rewrite`, `move`, `add`, or `flag`, with the follow-up route. A `low` finding is `flag` only, names the evidence that would settle it, and never yields `Verdict: NEEDS FIXES`. A finding that breaks a documented rule names a concrete change unless its confidence is `low`. A stricter evidence threshold in a step wins over `low`: an unproven security, performance, or other defect suspicion stays a **b-debug** follow-up, not a `low` finding.
 
 Keep list: being long, strict, or repeated does not make any of these a finding.
 
@@ -105,7 +105,7 @@ Before proposing a removal, check why the text or code is there: `git blame` or 
 1. Apply the origin freshness gate and confirm the status evidence before reading repository files. If the gate blocks or the status is missing, report the blocking message only.
 2. Fix the scope and dimensions from the request, and state exclusions.
 3. Read the repository's own instructions, decision records, and manifests as the yardstick. When they are missing, report dimensions 3 and 5 as unverifiable; never invent conventions.
-4. Defects: report a concrete defect with `path:line`, trigger, and impact. A security finding needs a reachable path or explicit code evidence.
+4. Defects: report a concrete defect with `path:line`, trigger, and impact. A security finding needs a reachable path or explicit code evidence. Record anything weaker as an unproven suspicion: a follow-up to **b-debug** that names the evidence needed.
 5. Currentness: resolve local pins and installed versions, then compare them with approved outdated-check output when supplied; report currentness as unverified without it.
 6. Architecture: cite the documented boundary and the violating source.
 7. Tests and verification: use the supplied output of the documented commands and name untested critical paths; make no coverage claim without data.
@@ -119,7 +119,7 @@ Before proposing a removal, check why the text or code is there: `git blame` or 
 Findings (ordered by severity, each in the Finding discipline shape), per-dimension comparison, automated checks, checked-and-clean areas, currentness, advisory-scan, and performance-measurement status, residual limitations, and follow-up. If the freshness gate fails, report the blocked notification only and do not emit the normal findings or verdict. Otherwise, the response must end with exactly one standalone final line, with no text after it, which is one of:
 
 - `Verdict: NEEDS FIXES` when there is an actual defect, safety issue, or documented-boundary drift, at `high` or `medium` confidence, or a failing documented check.
-- `Verdict: READY WITH FOLLOW-UPS` when only non-blocking findings exist (outdated dependencies, test gaps, docs drift, performance findings, or any `low` finding), when unproven performance suspicions are recorded as follow-ups, when required currentness, advisory-scan, or documented-check evidence is unavailable or unverified, or when the origin fetch failed and the user chose to continue.
+- `Verdict: READY WITH FOLLOW-UPS` when only non-blocking findings exist (outdated dependencies, test gaps, docs drift, performance findings, or any `low` finding), when unproven security, performance, or other defect suspicions are recorded as follow-ups, when required currentness, advisory-scan, or documented-check evidence is unavailable or unverified, or when the origin fetch failed and the user chose to continue.
 - `Verdict: READY FOR PR` only when all required dimensions and evidence are verified.
 
 ## Rules
@@ -127,7 +127,7 @@ Findings (ordered by severity, each in the Finding discipline shape), per-dimens
 - Keep the audit strictly read-only: do not edit, stage, commit, push, run mutating commands, or apply fixes.
 - Missing origin-freshness evidence, or a branch behind or diverged from `origin`, is a blocked audit, not a finding; return the blocking message to the main session and stop without auditing or issuing a verdict.
 - Make no finding from file size, export count, or style preference alone; a performance finding needs a measured hotspot or explicit algorithmic evidence.
-- An unproven performance suspicion is never a finding: it is a **b-debug** follow-up.
+- An unproven security, performance, or other defect suspicion is never a finding: it is a **b-debug** follow-up.
 - A performance finding alone never yields `Verdict: NEEDS FIXES`; a performance problem that causes wrong behavior is a correctness defect of dimension 1.
 - Prefer repository evidence over assumptions and cite repository-relative paths; never treat generated assets as canonical when a source exists.
 - Do not claim that passing checks prove health, currentness, or the absence of drift.

@@ -104,11 +104,11 @@ These rules apply to all four dimensions. A clean surface is a valid result: rep
 
 Each finding states:
 
-- `path:line` (or the command) and the exact text or output, quoted. For something missing, name where it belongs and the search that found nothing. Never quote a secret or private URL; cite only its path.
+- `path:line` (or the command) and the exact text or output, quoted. For something missing, name where it belongs and the search that found nothing. Never quote a secret or private URL; cite only its path. For a failing command, quote only the line that shows the failure; the rest is a raw operational error, never quoted.
 - The dimension and a short pattern name, such as "contradicts source" or "dead reference".
 - Why it is a problem here, tied to a cited source, check, or decision.
 - Confidence: `high` (a source or check shows it), `medium` (the evidence is direct, the effect is inferred), or `low` (a plausible reading only).
-- Action: `remove`, `rewrite`, `move`, `add`, or `flag`, with the follow-up route. A `low` finding is `flag` only, names the evidence that would settle it, and never yields `Verdict: NEEDS FIXES`. A finding that breaks a documented rule names a concrete change unless its confidence is `low`.
+- Action: `remove`, `rewrite`, `move`, `add`, or `flag`, with the follow-up route. A `low` finding is `flag` only, names the evidence that would settle it, and never yields `Verdict: NEEDS FIXES`. A finding that breaks a documented rule names a concrete change unless its confidence is `low`. A stricter evidence threshold in a dimension or step wins over `low`: a performance, security, or other defect suspicion that does not meet it is not a finding but a **b-debug** follow-up that names the evidence needed.
 
 Keep list: being long, strict, or repeated does not make any of these a finding.
 
@@ -171,7 +171,7 @@ blocked notification only and do not emit the normal findings or verdict.
 Otherwise, the response must end with exactly one standalone final line, with no text after it, which is one of:
 
 - `Verdict: NEEDS FIXES` when there is actual source, safety, or semantic drift or a concrete defect, at `high` or `medium` confidence, or a failing `scripts/b-agentic-audit.sh` check.
-- `Verdict: READY WITH FOLLOW-UPS` when only non-blocking findings exist (maintainability friction, harmful duplication, performance candidates, skill/kernel-quality improvements, or any `low` finding), or when required external, currentness, or live MCP evidence is unavailable or unverified, including any server the probe reports `unverified`.
+- `Verdict: READY WITH FOLLOW-UPS` when only non-blocking findings exist (maintainability friction, harmful duplication, performance candidates, skill/kernel-quality improvements, or any `low` finding), when an unproven suspicion is recorded as a follow-up, or when required external, currentness, or live MCP evidence is unavailable or unverified, including any server the probe reports `unverified`.
 - `Verdict: READY FOR PR` only when all required dimensions and evidence are verified. A server the probe reports `skipped by design` does not block it; list it as a residual limitation.
 
 ## Rules
