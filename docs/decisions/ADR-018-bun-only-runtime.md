@@ -60,11 +60,13 @@ two facts that the fallback design hid:
   allowing the call.
 - The kernel stays inside its size budget by trimming two phrases; Pi's kernel text is
   restored to its earlier wording through glossary entries so Pi output is unchanged.
-- Dev tooling (Prettier, Oxlint with `oxlint-tsgolint`, TypeScript, markdownlint, lint-staged, husky)
-  runs through Bun (`bun node_modules/.bin/<tool>`), so a machine with no Node can run
-  `bun run quality`; the `tsgolint` launcher names `node`, which `bun run` supplies when none is installed.
-  CI keeps Node for the Pi probes and for the Codex plugin's own script (the fake plugin in the hooks probe
-  runs with it).
+- Dev tooling runs through Bun, so a machine with no Node can run `bun run quality`. Formatting,
+  linting (type-aware included), and type checking use Bun's built-in `bun fmt`, `bun lint`, and
+  `bun check`, which read the Prettier, Oxlint, and TypeScript config files; markdownlint, lint-staged,
+  and husky stay packages (`bun node_modules/.bin/<tool>`). `package.json`'s `packageManager` sets the
+  oldest Bun the quality script and the pre-commit hook accept, and CI installs it; this does not
+  raise what the installer or the installed runtime needs. CI keeps Node for the Pi and OpenCode
+  guard cases.
 
 Evidence: [`install.sh`](../../install.sh),
 [`claude/bin/b-state.mjs`](../../claude/bin/b-state.mjs), and

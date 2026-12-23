@@ -9,23 +9,19 @@ fail_missing() {
   exit 1
 }
 
+# First, so an old Bun is the error shown: its built-in formatter, linter and type checker run below.
+sh "$ROOT_DIR/scripts/require-bun.sh"
 command -v python3 >/dev/null 2>&1 || fail_missing python3 "install Python 3.11+ and retry"
 command -v ruff >/dev/null 2>&1 || fail_missing ruff "install Python quality tools with 'python3 -m pip install -r requirements-dev-quality.txt'"
 command -v ty >/dev/null 2>&1 || fail_missing ty "install Python quality tools with 'python3 -m pip install -r requirements-dev-quality.txt'"
 command -v shellcheck >/dev/null 2>&1 || fail_missing shellcheck "install ShellCheck and retry"
 command -v shfmt >/dev/null 2>&1 || fail_missing shfmt "install Python quality tools with 'python3 -m pip install -r requirements-dev-quality.txt'"
-command -v bun >/dev/null 2>&1 || fail_missing bun "install Bun and retry"
-# The tools' shebangs name node, so they run through bun (ADR-018).
-PRETTIER=(bun "$ROOT_DIR/node_modules/.bin/prettier")
+# --no-script keeps a package.json script of the same name from replacing the built-in command.
+FORMAT=(bun fmt --no-script --check)
+LINT=(bun lint --no-script --type-aware --deny-warnings)
+TYPECHECK=(bun check --no-script -p tsconfig.json)
+# The tool's shebang names node, so it runs through bun (ADR-018).
 MARKDOWNLINT=(bun "$ROOT_DIR/node_modules/.bin/markdownlint-cli2")
-OXLINT=(bun "$ROOT_DIR/node_modules/.bin/oxlint")
-# The type-aware pass starts tsgolint, whose launcher names node; bun run supplies one when none is installed.
-command -v node >/dev/null 2>&1 || fail_missing node "run the checks through 'bun run quality', which supplies Bun's node"
-[ -e "$ROOT_DIR/node_modules/.bin/tsgolint" ] || fail_missing tsgolint "install root development tools with 'bun install --frozen-lockfile'"
-TSC=(bun "$ROOT_DIR/node_modules/.bin/tsc")
-[ -e "$ROOT_DIR/node_modules/.bin/tsc" ] || fail_missing tsc "install root development tools with 'bun install --frozen-lockfile'"
-[ -e "$ROOT_DIR/node_modules/.bin/oxlint" ] || fail_missing oxlint "install root development tools with 'bun install --frozen-lockfile'"
-[ -e "$ROOT_DIR/node_modules/.bin/prettier" ] || fail_missing prettier "install root development tools with 'bun install --frozen-lockfile'"
 [ -e "$ROOT_DIR/node_modules/.bin/markdownlint-cli2" ] || fail_missing markdownlint-cli2 "install root development tools with 'bun install --frozen-lockfile'"
 
 is_generated() {
@@ -35,11 +31,11 @@ is_json_compatible_yaml() {
   case "$1" in references/mcp_operations.yaml | references/capabilities.yaml | references/runtimes.yaml | references/artifacts.yaml | skills/registry.yaml) return 0 ;; *) return 1 ;; esac
 }
 
-python_files=() shell_files=() markdown_files=() prettier_files=() js_files=()
+python_files=() shell_files=() markdown_files=() format_files=() js_files=()
 while IFS= read -r -d '' path; do
   [ -f "$path" ] || continue
   if is_generated "$path"; then
-    case "$path" in claude/agents/*.md) prettier_files+=("$path") ;; esac
+    case "$path" in claude/agents/*.md) format_files+=("$path") ;; esac
     continue
   fi
   case "$path" in
@@ -47,14 +43,14 @@ while IFS= read -r -d '' path; do
     *.sh | *.bash) shell_files+=("$path") ;;
     *.md)
       markdown_files+=("$path")
-      prettier_files+=("$path")
+      format_files+=("$path")
       ;;
     *.ts | *.mjs | *.js)
       js_files+=("$path")
-      prettier_files+=("$path")
+      format_files+=("$path")
       ;;
-    *.json | *.jsonc | *.yml) prettier_files+=("$path") ;;
-    *.yaml) is_json_compatible_yaml "$path" || prettier_files+=("$path") ;;
+    *.json | *.jsonc | *.yml) format_files+=("$path") ;;
+    *.yaml) is_json_compatible_yaml "$path" || format_files+=("$path") ;;
     *)
       first_line="$(head -n 1 "$path" 2>/dev/null || true)"
       case "$first_line" in '#!'*/bash | '#!'*/sh | '#!/usr/bin/env bash' | '#!/usr/bin/env sh') shell_files+=("$path") ;; esac
@@ -93,9 +89,9 @@ run_shellcheck() {
   return "$status"
 }
 
-run_if_files 'Prettier' "${#prettier_files[@]}" "${PRETTIER[@]}" --check "${prettier_files[@]}"
-run_if_files 'Oxlint' "${#js_files[@]}" "${OXLINT[@]}" --type-aware --deny-warnings "${js_files[@]}"
-run_if_files 'TypeScript check' "${#js_files[@]}" "${TSC[@]}" -p tsconfig.json
+run_if_files 'Bun format check' "${#format_files[@]}" "${FORMAT[@]}" "${format_files[@]}"
+run_if_files 'Bun lint' "${#js_files[@]}" "${LINT[@]}" "${js_files[@]}"
+run_if_files 'Bun type check' "${#js_files[@]}" "${TYPECHECK[@]}"
 run_if_files 'Ruff lint' "${#python_files[@]}" ruff check "${python_files[@]}"
 run_if_files 'Ruff format check' "${#python_files[@]}" ruff format --check "${python_files[@]}"
 run_if_files 'ty type check' "${#python_files[@]}" ty check "${python_files[@]}"

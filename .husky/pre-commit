@@ -1,9 +1,6 @@
 #!/usr/bin/env sh
 set -eu
 
-command -v bun >/dev/null 2>&1 || {
-  echo "bun is required to run lint-staged; install Bun and retry" >&2
-  exit 1
-}
-# The tools' shebangs name node, so lint-staged and the tasks it starts (see package.json) run through bun.
+sh scripts/require-bun.sh
+# lint-staged's shebang names node, so it and the tasks it starts (see package.json) run through bun.
 bun node_modules/.bin/lint-staged

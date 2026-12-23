@@ -27,7 +27,7 @@ jobs:
         run: python -m pip install --requirement requirements-dev-quality.txt --disable-pip-version-check
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.4.5"
+          bun-version: "1.5.0"
       # Node stays for the Pi guard cases (tests/pi/guard-cases.mjs) and the OpenCode guard and auto mode cases
       # (tests/opencode/*-cases.mjs).
       - uses: actions/setup-node@v7

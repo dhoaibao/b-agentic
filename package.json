@@ -2,6 +2,7 @@
   "name": "@dhoaibao/b-agentic-dev-tools",
   "private": true,
   "type": "module",
+  "packageManager": "bun@1.5.0",
   "scripts": {
     "prepare": "bun node_modules/.bin/husky",
     "quality": "bash scripts/quality-check.sh"
@@ -10,11 +11,7 @@
     "@types/node": "22.20.8",
     "husky": "9.1.7",
     "lint-staged": "17.7.0",
-    "markdownlint-cli2": "0.24.2",
-    "oxlint": "1.97.0",
-    "oxlint-tsgolint": "7.0.2009",
-    "prettier": "3.10.2",
-    "typescript": "7.0.2"
+    "markdownlint-cli2": "0.24.2"
   },
   "lint-staged": {
     "**/*.py": [
@@ -27,15 +24,15 @@
       "shfmt -i 2 -ci -bn -d"
     ],
     "**/*.md": [
-      "bun node_modules/.bin/prettier --check",
+      "bun fmt --no-script --check",
       "bun node_modules/.bin/markdownlint-cli2"
     ],
     "**/*.{js,mjs,ts}": [
-      "bun node_modules/.bin/prettier --check",
-      "bun node_modules/.bin/oxlint --deny-warnings"
+      "bun fmt --no-script --check",
+      "bun lint --no-script --deny-warnings"
     ],
     "**/*.{json,jsonc,yaml,yml}": [
-      "bun node_modules/.bin/prettier --check"
+      "bun fmt --no-script --check"
     ]
   }
 }
