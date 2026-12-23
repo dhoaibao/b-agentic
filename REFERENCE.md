@@ -775,7 +775,8 @@ that version. This is a development requirement only: the installer and the
 installed hooks, status line, and helpers do not ask for it.
 
 Plain `scripts/validate-skills.sh` runs the generator self-test and check, the
-policy and routing checks, the hook probe
+policy and routing checks, the cited-path check for the skill prompts, the kernel,
+and `AGENTS.md` (`tooling/validate/prompt_paths.py`), the hook probe
 (`tests/hooks/hooks-probe.sh`), the snapshot CLI probe
 (`tests/snapshot/cli-probe.sh`), the status line probe
 (`tests/statusline/statusline-probe.sh`; the hook and status line probes also run under `bun` when it is installed), and the runtime instruction parity check
