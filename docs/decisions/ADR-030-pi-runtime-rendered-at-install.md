@@ -222,6 +222,12 @@ Results recorded:
   - the MCP agent check runs with every permission allowed, so it does not exercise the shipped rules; the install probe
     checks those by content only;
   - a pass cannot prove that the child checked before the server had connected.
+- **2026-12-23** (maintenance gate, [ADR-032](ADR-032-equal-runtimes-three-tier-support.md)): passed after
+  `@gotgenes/pi-permission-system` moved to 58.0.0; Pi and the other three packages are the versions of 2026-12-22.
+  `tests/pi/spike.sh` exited 0 in one run against the maintainer's installed packages; the installed `pi-subagents` and
+  `@gotgenes/pi-permission-system` files match the published ones. The limits listed for 2026-12-22 still hold. The
+  breaking changes in the 58.0.0 notes concern skill rules, which the spike does not exercise; the shipped config only
+  sets `skill` to `allow`.
 
 Optional (still unverified, not required for acceptance): settle the billing and terms of a Claude Pro or Max login in
 Pi through `b-research` (listed under Consequences above).
