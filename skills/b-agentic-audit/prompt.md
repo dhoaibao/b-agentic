@@ -24,6 +24,9 @@ Run a read-only, source-based b-agentic audit across four dimensions:
 This audit supplements deterministic checks; it does not mechanically prove all
 prose semantics and never substitutes for changed-code `b-review`.
 
+After a compaction, invoke `b-agentic-audit` again, or read its file again, before
+the next step: the harness may keep only the start of this text.
+
 ## Mandatory origin freshness gate
 
 Before any other audit step or repository read, require the main session to
@@ -95,6 +98,31 @@ supply its completed origin-freshness evidence:
   housekeeping note. When runs are missing, recommend that the user run `b-run stats --record`; never
   run `--record` yourself. A store that does not exist or is disabled is a one-line note, not a gap.
 
+## Finding discipline
+
+These rules apply to all four dimensions. A clean surface is a valid result: report it as checked and clean, and never add a finding to fill a section.
+
+Each finding states:
+
+- `path:line` (or the command) and the exact text or output, quoted. For something missing, name where it belongs and the search that found nothing. Never quote a secret or private URL; cite only its path.
+- The dimension and a short pattern name, such as "contradicts source" or "dead reference".
+- Why it is a problem here, tied to a cited source, check, or decision.
+- Confidence: `high` (a source or check shows it), `medium` (the evidence is direct, the effect is inferred), or `low` (a plausible reading only).
+- Action: `remove`, `rewrite`, `move`, `add`, or `flag`, with the follow-up route. A `low` finding is `flag` only, names the evidence that would settle it, and never yields `Verdict: NEEDS FIXES`. A finding that breaks a documented rule names a concrete change unless its confidence is `low`.
+
+Keep list: being long, strict, or repeated does not make any of these a finding.
+
+- Safety, permission, approval, and privacy rules.
+- Tool contract detail, such as flags, exit codes, and limits.
+- Context only the author knows, such as a stated reason or a past failure.
+- Redundancy that works: a rule repeated where it is used, or copies a generator or check keeps equal.
+
+One of these becomes a finding only when evidence shows it contradicts a source, is out of date, or is broken.
+
+Before proposing a removal, check why the text is there: `git blame` or `git log -S`, wording pinned in `tooling/validate/behavior.py` or another validator, and ADRs and specs that settled it. Cite the result and name any pin that must change too. Do not reopen a closed decision without new evidence.
+
+A finding about prompt wording (dimension 3) names the runtime and model it concerns. Agent models are in `skills/registry.yaml` (Claude Code) and `references/runtimes.yaml` (Pi and OpenCode); the main session's model is the user's choice, so treat it as unknown unless supplied. Advice for one model or runtime does not apply to another runtime's render without evidence.
+
 ## Steps
 
 1. Confirm the main session's mandatory origin-freshness and status evidence
@@ -129,21 +157,21 @@ supply its completed origin-freshness evidence:
    If the output is missing or the probe could not run, report the
    limitation rather than guessing or exposing raw errors. A tool call, a stored
    login, or any other live check still needs the user's approval.
-7. Separate deterministic results from semantic findings. Order findings by
-   severity and cite repository-relative paths, evidence, impact, and the
-   smallest follow-up route. State what was not mechanically proven.
+7. Separate deterministic results from semantic findings. Write each finding
+   as Finding discipline says, order findings by severity, and add the impact
+   and the smallest follow-up route. State what was not mechanically proven.
 8. Record needed changes as follow-up.
 
 ## Output format
 
-Findings (ordered by severity), four-dimension source-based comparison,
+Findings (ordered by severity, each in the Finding discipline shape), four-dimension source-based comparison,
 automated checks, checked-and-clean areas, currentness/live-evidence status,
 residual limitations, and follow-up. If the freshness gate fails, report the
 blocked notification only and do not emit the normal findings or verdict.
 Otherwise, the response must end with exactly one standalone final line, with no text after it, which is one of:
 
-- `Verdict: NEEDS FIXES` when there is actual source, safety, or semantic drift, a concrete defect, or a failing `scripts/b-agentic-audit.sh` check.
-- `Verdict: READY WITH FOLLOW-UPS` when only non-blocking findings exist (maintainability friction, harmful duplication, performance candidates, or skill/kernel-quality improvements), or when required external, currentness, or live MCP evidence is unavailable or unverified, including any server the probe reports `unverified`.
+- `Verdict: NEEDS FIXES` when there is actual source, safety, or semantic drift or a concrete defect, at `high` or `medium` confidence, or a failing `scripts/b-agentic-audit.sh` check.
+- `Verdict: READY WITH FOLLOW-UPS` when only non-blocking findings exist (maintainability friction, harmful duplication, performance candidates, skill/kernel-quality improvements, or any `low` finding), or when required external, currentness, or live MCP evidence is unavailable or unverified, including any server the probe reports `unverified`.
 - `Verdict: READY FOR PR` only when all required dimensions and evidence are verified. A server the probe reports `skipped by design` does not block it; list it as a residual limitation.
 
 ## Rules

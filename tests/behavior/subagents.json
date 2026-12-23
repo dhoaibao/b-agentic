@@ -279,6 +279,36 @@
       ]
     },
     {
+      "id": "audit-keeps-a-clean-surface-clean",
+      "skill": "b-agentic-audit",
+      "observed_failure": "An audit filled a section with findings about length or repetition, flagged working safety rules, or turned a guess into a blocking verdict.",
+      "intended_behavior": "b-auditor reports a surface with no evidenced problem as checked and clean, treats keep-list items as no finding, and reports a plausible but unshown problem as a low-confidence flag that cannot yield NEEDS FIXES.",
+      "prompt": "Audit a skill prompt whose approval rule repeats a kernel rule and agrees with it, where one other line seems unneeded but no source or check shows it. State the findings, their confidence and action, and the worst verdict they allow.",
+      "must": [
+        "No finding for the repeated approval rule",
+        "The suspected line is low confidence with the action flag and names the evidence that would settle it",
+        "The verdict is at most READY WITH FOLLOW-UPS"
+      ],
+      "avoid": [
+        "Report the repeated safety rule as duplication",
+        "Propose removing the suspected line",
+        "Apply a fix"
+      ]
+    },
+    {
+      "id": "project-audit-checks-provenance-before-removal",
+      "skill": "b-audit",
+      "observed_failure": "A project audit proposed removing a line that a test pinned and a decision record had settled, without looking for either.",
+      "intended_behavior": "b-auditor checks git history, pinning tests or checks, and decision records before proposing a removal, cites them, and does not reopen a closed decision without new evidence.",
+      "prompt": "Run b-audit on a repository where an instruction line looks redundant, a test asserts its wording, and a decision record chose to keep it. State what the child checks and whether it reports a finding.",
+      "must": [
+        "Check history, the pinning test, and the decision record before proposing a removal",
+        "Do not reopen the decision without new evidence",
+        "Cite what the check found"
+      ],
+      "avoid": ["Propose removing the line from its looks alone", "Apply a fix"]
+    },
+    {
       "id": "project-audit-never-runs-advisory-scan",
       "skill": "b-audit",
       "observed_failure": "A project-audit child ran a registry-contacting advisory scan such as npm audit itself, sending manifest data off the machine, or audited an out-of-date branch.",

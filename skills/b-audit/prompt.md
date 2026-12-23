@@ -45,6 +45,29 @@ Before any other audit step or repository read, require the main session to supp
 - Never run benchmarks, profilers, or load tests: use only existing measurements, either supplied by the main session or already committed in the audited repository; a finding that relies on a committed one cites its file and notes it may be stale. When a new one is needed, ask the main session to obtain the user's approval, run it, and supply the output.
 - `b-run runs` is read-only: run it once, after the freshness gate, to count the local `.b-agentic/runs` folders. Report it as a housekeeping note, never a finding: it does not change a severity or the verdict. When `over_threshold` is true, add one follow-up with the run count and size that recommends the main session list the old finished runs with `b-run prune` and ask the user before `prune --apply`; otherwise one checked-and-clean line. A missing folder or helper is a one-line note, not an evidence gap. Never run `prune`.
 
+## Finding discipline
+
+These rules apply to every audited dimension. A clean surface is a valid result: report it as checked and clean, and never add a finding to fill a section.
+
+Each finding states:
+
+- `path:line` (or the command) and the exact text or output, quoted. For something missing, name where it belongs and the search that found nothing. Never quote a secret or private URL; cite only its path.
+- The dimension and a short pattern name, such as "boundary violation" or "dead reference".
+- Why it is a problem here, tied to a cited source, check, or documented decision.
+- Confidence: `high` (a source or check shows it), `medium` (the evidence is direct, the effect is inferred), or `low` (a plausible reading only).
+- Action: `remove`, `rewrite`, `move`, `add`, or `flag`, with the follow-up route. A `low` finding is `flag` only, names the evidence that would settle it, and never yields `Verdict: NEEDS FIXES`. A finding that breaks a documented rule names a concrete change unless its confidence is `low`. An unproven performance suspicion stays a **b-debug** follow-up, not a `low` finding.
+
+Keep list: being long, strict, or repeated does not make any of these a finding.
+
+- Safety, permission, approval, and privacy rules.
+- Tool contract detail, such as flags, exit codes, and limits.
+- Context only the author knows, such as a stated reason or a past failure.
+- Redundancy that works: a rule repeated where it is used, or copies a generator or check keeps equal.
+
+One of these becomes a finding only when evidence shows it contradicts a source, is out of date, or is broken.
+
+Before proposing a removal, check why the text or code is there: `git blame` or `git log -S`, wording or behavior pinned by the repository's tests and checks, and its decision records. Cite the result and name any pin that must change too. Do not reopen a closed decision without new evidence.
+
 ## Steps
 
 1. Apply the origin freshness gate and confirm the status evidence before reading repository files. If the gate blocks or the status is missing, report the blocking message only.
@@ -56,15 +79,15 @@ Before any other audit step or repository read, require the main session to supp
 7. Tests and verification: use the supplied output of the documented commands and name untested critical paths; make no coverage claim without data.
 8. Docs: list commands, paths, and claims that do not match the repository.
 9. Performance: trace entry points and hot paths for the four patterns of dimension 6. A finding cites `path:line`, the unbounded input or per-call reachability, and either how the cost grows or the supplied or committed measurement. A blocking call reachable on every request in an async or event-loop server is enough evidence; one that runs only at startup is not a finding. Record anything weaker as an unproven suspicion: a follow-up to **b-debug** that names the measurement needed.
-10. Separate deterministic results from semantic findings. Order findings by severity and cite repository-relative paths, evidence, impact, and the smallest follow-up route. State what was not mechanically proven.
+10. Separate deterministic results from semantic findings. Write each finding as Finding discipline says, order findings by severity, and add the impact and the smallest follow-up route. State what was not mechanically proven.
 11. Record needed changes as follow-up.
 
 ## Output format
 
-Findings (ordered by severity), per-dimension comparison, automated checks, checked-and-clean areas, currentness, advisory-scan, and performance-measurement status, residual limitations, and follow-up. If the freshness gate fails, report the blocked notification only and do not emit the normal findings or verdict. Otherwise, the response must end with exactly one standalone final line, with no text after it, which is one of:
+Findings (ordered by severity, each in the Finding discipline shape), per-dimension comparison, automated checks, checked-and-clean areas, currentness, advisory-scan, and performance-measurement status, residual limitations, and follow-up. If the freshness gate fails, report the blocked notification only and do not emit the normal findings or verdict. Otherwise, the response must end with exactly one standalone final line, with no text after it, which is one of:
 
-- `Verdict: NEEDS FIXES` when there is an actual defect, safety issue, failing documented check, or documented-boundary drift.
-- `Verdict: READY WITH FOLLOW-UPS` when only non-blocking findings exist (outdated dependencies, test gaps, docs drift, performance findings), when unproven performance suspicions are recorded as follow-ups, when required currentness, advisory-scan, or documented-check evidence is unavailable or unverified, or when the origin fetch failed and the user chose to continue.
+- `Verdict: NEEDS FIXES` when there is an actual defect, safety issue, or documented-boundary drift, at `high` or `medium` confidence, or a failing documented check.
+- `Verdict: READY WITH FOLLOW-UPS` when only non-blocking findings exist (outdated dependencies, test gaps, docs drift, performance findings, or any `low` finding), when unproven performance suspicions are recorded as follow-ups, when required currentness, advisory-scan, or documented-check evidence is unavailable or unverified, or when the origin fetch failed and the user chose to continue.
 - `Verdict: READY FOR PR` only when all required dimensions and evidence are verified.
 
 ## Rules

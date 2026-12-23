@@ -469,6 +469,19 @@ the hooks, and the snapshot CLI. Release validation adds the
 sandbox installer probe. None of it needs Claude Code, credentials, or a
 network; live provider behavior and approval prompts are separate
 evidence, not inferred from static checks.
+The suite also resolves the repository paths that the skill prompts, the kernel,
+and `AGENTS.md` cite, and fails on a missing one or on an exception nothing
+needs. A citation of an installed `~/.claude/b-agentic/` copy is checked against
+its source, and a path meant to be absent here is listed with its reason in
+`tooling/validate/prompt_paths.py`. The check skips bare file names, directories,
+wildcards, and placeholder paths, accepts a unique path suffix, and passes a
+user-project path that happens to exist here.
+Both audit skills report a finding with quoted evidence, a confidence, and an
+action; a `low` finding is a flag and cannot yield `NEEDS FIXES`. Working safety
+rules, tool contracts, and redundancy are not findings, a clean surface is a
+result, and history, pins, and decisions are checked before a removal is
+proposed. The suite pins that wording, which does not show that an auditor
+follows it.
 Every candidate gets an inspected diff and applicable checks. Classify the
 final change against the task baseline. Independent review is required by
 request or for security/privacy/authority, data integrity, externally consumed
@@ -525,6 +538,7 @@ repository filter would run a program or the repository is a partial clone. With
 
 Evidence: [`scripts/validate-skills.sh`](../../scripts/validate-skills.sh),
 [`tooling/validate/behavior.py`](../../tooling/validate/behavior.py),
+[`tooling/validate/prompt_paths.py`](../../tooling/validate/prompt_paths.py),
 and [`claude/bin/b-candidate-snapshot.mjs`](../../claude/bin/b-candidate-snapshot.mjs).
 
 ## Consequences
