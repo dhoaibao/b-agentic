@@ -69,6 +69,13 @@
         "fleetView": false
       },
       "glossary": [
+        {"from": "(its `/b-flow` command or the Skill tool)", "to": "(read `~/.pi/agent/skills/b-flow/SKILL.md`)"},
+        {
+          "from": "Invoke each phase skill (its `/b-<name>` command or the Skill tool) before running that phase; a file read is not re-attached after compaction.",
+          "to": "Read each phase skill's installed `~/.pi/agent/skills/<name>/SKILL.md` before running that phase, and read it again after a compaction: the harness does not re-attach it."
+        },
+        {"from": "`/clear`", "to": "`/new`"},
+        {"from": "`Bash`", "to": "`bash`"},
         {
           "from": "start each as its own harness background command (`run_in_background`), edit nothing while one runs, wait for every completion notification, then record them one at a time",
           "to": "issue one `bash` tool call per check, all in one assistant message with no other tool call (Pi runs the tool calls of one message at the same time), edit nothing while they run, then record them one at a time"
@@ -109,7 +116,10 @@
         "NotebookEdit",
         "CLAUDE_CODE_SESSION_ID",
         "run_in_background",
-        "/codex:"
+        "/codex:",
+        "Skill tool",
+        "`/clear`",
+        "`Bash`"
       ]
     }
   }
