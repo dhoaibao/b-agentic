@@ -1,7 +1,0 @@
-#!/bin/sh
-# OpenCode entry point for b_run.py (-I -B keep a repository's Python files from being imported or cached) (ADR-059).
-# B_AGENTIC_HELPER_DIR tells the helpers they run on OpenCode, so the lock owner is OPENCODE_SESSION_ID alone.
-# shellcheck disable=SC2088 # The value is the literal text ~/..., a marker that is never expanded.
-B_AGENTIC_HELPER_DIR='~/.config/opencode/b-agentic/bin'
-export B_AGENTIC_HELPER_DIR
-exec python3 -I -B "${0%/*}/b_run.py" "$@"

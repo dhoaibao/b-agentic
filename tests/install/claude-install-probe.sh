@@ -258,7 +258,7 @@ for startup in .bashrc .zshrc .profile .bash_profile; do
   [ ! -e "$home/$startup" ] || fail "install wrote $startup"
 done
 ln -s "$home/.claude/b-agentic/bin" "$work/linked-helpers"
-for folder in "$home/.claude/b-agentic/bin" "$home/.pi/agent/b-agentic/bin" "$home/.config/opencode/b-agentic/bin" "$work/linked-helpers"; do
+for folder in "$home/.claude/b-agentic/bin" "$home/.pi/agent/b-agentic/bin" "$work/linked-helpers"; do
   runenv "$home" "PATH=$PATH:$folder" -y
   expect_ok "install with $folder on PATH"
   no_path_hint "$folder on PATH"
@@ -2451,7 +2451,7 @@ real_present, real_pi_hook = vendor_tools.pi_rtk_hook_present, vendor_tools._run
 pi_ran = []
 
 
-def run(runtime, answers, rc=0, boom=None, creates=None, hook=True, pi_hook=True, plugin=True):
+def run(runtime, answers, rc=0, boom=None, creates=None, hook=True, pi_hook=True):
     ran = []
     pi_ran.clear()
 
@@ -2472,14 +2472,13 @@ def run(runtime, answers, rc=0, boom=None, creates=None, hook=True, pi_hook=True
 
     vendor_tools.rtk_hook_configured = lambda path: hook
     vendor_tools.pi_rtk_hook_present = lambda: pi_hook
-    vendor_tools.opencode_rtk_plugin_present = lambda: plugin
     vendor_tools._run_pi_hook = fake_pi_hook
     ui = Ui(answers)
     warnings, installed = vendor_tools.offer(runtime, ui)
     return ui, ran, warnings, installed
 
 
-for name in ("claude", "pi", "opencode", "rtk", "codegraph", "curl"):
+for name in ("claude", "pi", "rtk", "codegraph", "curl"):
     stub(name)
 
 # Order and parity: herdr-app is the last tool of every runtime, with the same command.
@@ -2527,23 +2526,16 @@ ui, ran, warnings, installed = run("pi", [False, False], hook=False, pi_hook=Fal
 assert ui.questions == [PI_HOOK_Q, MODS_Q] and pi_ran == [] and installed == set(), (ui.questions, pi_ran, installed)
 ui, ran, warnings, installed = run("pi", [True, False], pi_hook=False)
 assert pi_ran == [str(bin_dir / "rtk")] and installed == {"rtk-pi-hook"} and warnings == [], (pi_ran, installed, warnings)
-PLUGIN_Q = f"Configure RTK OpenCode plugin ({vendor_tools.RTK_OPENCODE_HOOK_CMD})?"
-ui, ran, warnings, installed = run("all", [False, False, False, False], hook=False, pi_hook=False, plugin=False)
-assert ui.questions == [CLAUDE_HOOK_Q, PI_HOOK_Q, PLUGIN_Q, MODS_Q], ui.questions
 ui, ran, warnings, installed = run("all", [False, False, False], hook=False, pi_hook=False)
 assert ui.questions == [CLAUDE_HOOK_Q, PI_HOOK_Q, MODS_Q], ui.questions
-ui, ran, warnings, installed = run("opencode", [False, False], hook=False, pi_hook=False, plugin=False)
-assert ui.questions == [PLUGIN_Q, MODS_Q], ui.questions
 for runtime in ("claude", "pi"):
-    ui, ran, warnings, installed = run(runtime, [False], plugin=False)
+    ui, ran, warnings, installed = run(runtime, [False])
     assert ui.questions == [MODS_Q], (runtime, ui.questions)
 
-# The all-runtimes install offers a missing opencode once, between pi and rtk.
-unstub("opencode")
-OPENCODE_Q = f"Install opencode ({vendor_tools.OPENCODE_INSTALL_CMD})?"
-ui, ran, warnings, installed = run("all", [False, False])
-assert ui.questions == [OPENCODE_Q, MODS_Q] and ran == [], ui.questions
-stub("opencode")
+# OpenCode is no longer a vendor-tool runtime or a hook owner (ADR-068).
+assert "opencode" not in vendor_tools.RUNTIME_TOOLS
+assert not hasattr(vendor_tools, "OPENCODE_INSTALL_CMD")
+assert not hasattr(vendor_tools, "RTK_OPENCODE_HOOK_CMD")
 ui, ran, warnings, installed = run("all", [False, False], pi_hook=False)
 assert ui.questions == [PI_HOOK_Q, MODS_Q], ui.questions
 ui, ran, warnings, installed = run("all", [False, False], hook=False)
@@ -3027,3 +3019,16 @@ else
   done
   echo "install probe passed: kit-version-interrupted"
 fi
+
+# OpenCode runtime removed (ADR-068): --runtime=opencode is refused before any write and names the uninstall route.
+home=$(fresh_home opencode-removed)
+oc_before=$(tree "$home")
+for args in "-y --runtime=opencode" "-y --runtime=opencode --uninstall"; do
+  # shellcheck disable=SC2086 # args is a deliberate word list.
+  run "$home" $args
+  expect_refused "--runtime=opencode ($args)"
+  grep -Fq 'ADR-068' <<<"$err$out" || fail "the opencode refusal must point to ADR-068: $err $out"
+  grep -Fq '0d2aa5a0' <<<"$err$out" || fail "the opencode refusal must name the uninstall commit 0d2aa5a0: $err $out"
+  [ "$oc_before" = "$(tree "$home")" ] || fail "a refused opencode run must write nothing"
+done
+echo "install probe passed: opencode-removed"

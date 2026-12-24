@@ -323,7 +323,6 @@ def validate(runtime: str, texts: dict[str, str], skills: list[dict]) -> list[st
 ELIGIBILITY = {
     "claude": "refuses one that could grant `Edit`, `Write`, `NotebookEdit`",
     "pi": "refuses one that could grant `edit`, `write`",
-    "opencode": "refuses one that could grant the `edit` action",
 }
 
 
@@ -354,7 +353,7 @@ def rendered_texts(runtime: str, skills: list[dict]) -> dict[str, str]:
     sys.path.insert(0, str(ROOT))
     from tooling.generate import registry_sync
 
-    render = {"pi": registry_sync.render_pi_outputs, "opencode": registry_sync.render_opencode_outputs}[runtime]
+    render = {"pi": registry_sync.render_pi_outputs}[runtime]
     outputs, _ = render(registry_sync.load_skills(), registry_sync.load_agents(), registry_sync.load_policy())
     texts = {"kernel": outputs["kernel.md"]}
     texts.update({skill["name"]: outputs[f"skills/{skill['name']}/SKILL.md"] for skill in skills})
@@ -364,7 +363,7 @@ def rendered_texts(runtime: str, skills: list[dict]) -> dict[str, str]:
 def main() -> int:
     skills = json.loads((ROOT / "skills/registry.yaml").read_text())["skills"]
     errors: list[str] = []
-    runtimes = (("claude", "references/kernel.template.md", "skills"), ("pi", "", ""), ("opencode", "", ""))
+    runtimes = (("claude", "references/kernel.template.md", "skills"), ("pi", "", ""))
     for runtime, kernel, directory in runtimes:
         if runtime != "claude":
             texts = rendered_texts(runtime, skills)
@@ -410,7 +409,7 @@ def main() -> int:
     if errors:
         print("\n".join(errors), file=sys.stderr)
         return 1
-    print("Runtime instruction parity checks passed (Claude Code, Pi, and OpenCode; live behavior unverified).")
+    print("Runtime instruction parity checks passed (Claude Code and Pi; live behavior unverified).")
     return 0
 
 

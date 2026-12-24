@@ -5,6 +5,7 @@
 - Supersedes: None (extends [ADR-030](ADR-030-pi-runtime-rendered-at-install.md), [ADR-032](ADR-032-equal-runtimes-three-tier-support.md), and [ADR-033](ADR-033-opt-in-vendor-tool-installs.md))
 - Superseded in part by [ADR-059](ADR-059-opencode-replaces-pi.md): OpenCode was to take Pi's place as the second runtime of `--runtime=all`. The line below keeps Pi.
 - Superseded in part by [ADR-060](ADR-060-three-supported-runtimes.md): `--runtime=all` installs Claude Code, Pi, and OpenCode.
+- Superseded in part by [ADR-068](ADR-068-opencode-runtime-removed.md): `--runtime=all` covers only Claude Code and Pi again.
 
 ## Context
 

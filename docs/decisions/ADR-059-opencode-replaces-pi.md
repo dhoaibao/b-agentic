@@ -1,8 +1,10 @@
 # ADR-059: OpenCode replaces Pi as the second runtime
 
-- Status: Accepted
+- Status: Superseded
 - Date: 2026-12-13
 - Accepted: 2026-12-14, on the [acceptance record](#acceptance-record)
+- Superseded by [ADR-068](ADR-068-opencode-runtime-removed.md): the OpenCode runtime is removed; Claude Code and Pi
+  stay supported.
 - Supersedes: [ADR-030](ADR-030-pi-runtime-rendered-at-install.md),
   [ADR-031](ADR-031-pi-worker-steps.md) and [ADR-056](ADR-056-pi-rtk-hook-prompt.md) (the Pi runtime); in part
   [ADR-020](ADR-020-claude-code-only-again.md) (the OpenCode removal and the refusal of `--runtime=opencode`; the Claude
@@ -28,7 +30,7 @@ tool permissions, a question tool, MCP, ordered `permissions` (the last match wi
 hard-deny `policies` that a project cannot override, and plugin hooks for tool calls, permission evaluation, session
 context and compaction. It has no built-in auto mode and no hook timeout, and `--auto` runs an ask the hook leaves open.
 
-The [spike record](../specs/opencode-auto-mode-spike.md) shows that our own plugin can turn an ask into allow or deny,
+The spike record (deleted with the OpenCode specs; last at commit `0d2aa5a0`) shows that our own plugin can turn an ask into allow or deny,
 also in subagents, and that a TypeSafe Jev decision model and an LLM judge answer through OpenCode's server.
 
 OpenCode was supported and removed before ([ADR-004](ADR-004-codex-runtime.md),
@@ -154,8 +156,8 @@ skips for OpenCode.
 
 ### Open
 
-The order of the remaining work and the items deferred by the runs are in the
-[OpenCode migration spec](../specs/opencode-migration.md).
+The order of the remaining work and the items deferred by the runs are in the OpenCode migration spec (deleted
+with the runtime; last at commit `0d2aa5a0`).
 
 - The project-configuration pause covers `opencode.json(c)` and `.opencode` agent, plugin and tool folders from the working
   folder upwards, outside HOME's own entries, and the `OPENCODE_CONFIG` variables. A project plugin runs code inside
@@ -262,6 +264,6 @@ record review --low-risk` with a short reason among them.
   twice.
 - Removing Pi first: if OpenCode stalls there is no second runtime.
 
-Evidence: the [spike record](../specs/opencode-auto-mode-spike.md), [`install.sh`](../../install.sh),
+Evidence: the spike record (deleted; last at commit `0d2aa5a0`), [`install.sh`](../../install.sh),
 [`references/runtimes.yaml`](../../references/runtimes.yaml), and
 [`tooling/generate/registry_sync.py`](../../tooling/generate/registry_sync.py).

@@ -63,11 +63,12 @@ Ordered by risk.
 - A fix changes every copy of the reader together; the hooks probe fails when the
   copies differ. See [`tests/hooks/hooks-probe.sh`](../../tests/hooks/hooks-probe.sh).
 
-## OpenCode installer follow-ups
+## Deferred installer follow-ups
 
-Deferred on 2026-12-14 by the review of the [OpenCode installer](../../tooling/install/opencode_install.py). None is
-approved for work, and they have no acceptance criteria yet. The Claude Code installer shares both, so they are not a
-gap between the two (user decision to leave them, 2026-12-14).
+Deferred on 2026-12-14 by the review of the removed runtime's installer (that runtime and its installer were
+removed by ADR-068). None is
+approved for work, and they have no acceptance criteria yet. The Claude Code installer shares both, so they remain open
+for it (user decision to leave them, 2026-12-14).
 
 - A hand-damaged manifest field such as `created` or `kernel_sha256` ends in a traceback, not an install error.
 - An interactive install prints its merge warnings only after the confirmation and the writes.

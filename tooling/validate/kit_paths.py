@@ -4,7 +4,7 @@
 The lists in tooling/install/claude_install.py (KIT_PATHS) decide which commits change a runtime's kit
 version. This runs a dry-run install of each runtime, and of both together, with every optional component
 in a throwaway HOME, records each source file Python opens and each source module it imports, and traces
-the Pi and OpenCode renders on their own because those installers start them as subprocesses. It fails when a runtime reads a
+the Pi render on its own because that installer starts it as a subprocess. It fails when a runtime reads a
 file its list does not match, or a list matches a file that runtime's install does not read.
 """
 
@@ -29,7 +29,6 @@ UNTRACED = {"install.sh", "tooling/install/all_install.py"}
 SCRIPTS = {
     "claude": "tooling/install/claude_install.py",
     "pi": "tooling/install/pi_install.py",
-    "opencode": "tooling/install/opencode_install.py",
     "all": "tooling/install/all_install.py",
 }
 TIMEOUT = 300
@@ -146,7 +145,7 @@ def check() -> list[str]:
     errors = self_test()
     components = ",".join(sorted(optional_components.load(ROOT)))
     flags = ["--dry-run", "-y", "--source", str(ROOT), *(["--with", components] if components else [])]
-    listed = {runtime: listed_files(claude_install.kit_pathspecs(runtime)) for runtime in ("claude", "pi", "opencode")}
+    listed = {runtime: listed_files(claude_install.kit_pathspecs(runtime)) for runtime in ("claude", "pi")}
     with tempfile.TemporaryDirectory(prefix="b-agentic-kit-paths-") as folder:
         work = Path(folder).resolve()
         errors += planted_read(work, listed["claude"])
@@ -158,13 +157,12 @@ def check() -> list[str]:
                 "tooling/generate/registry_sync.py",
                 ["--render", runtime, "--out", str(work / f"tree-{runtime}")],
             )
-            for runtime in ("pi", "opencode")
+            for runtime in ("pi",)
         }
     errors += compare("claude", reads["claude"], listed["claude"], UNTRACED)
     errors += compare("pi", reads["pi"] | renders["pi"], listed["pi"], UNTRACED)
-    errors += compare("opencode", reads["opencode"] | renders["opencode"], listed["opencode"], UNTRACED)
-    every_read = reads["all"] | renders["pi"] | renders["opencode"]
-    errors += compare("all", every_read, listed["claude"] | listed["pi"] | listed["opencode"], UNTRACED)
+    every_read = reads["all"] | renders["pi"]
+    errors += compare("all", every_read, listed["claude"] | listed["pi"], UNTRACED)
     return errors
 
 

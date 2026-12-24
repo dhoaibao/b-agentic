@@ -1,6 +1,6 @@
 # b-agentic
 
-**A slim personal workflow kernel for Claude Code (default install), Pi, and OpenCode.**
+**A slim personal workflow kernel for Claude Code (default install) and Pi.**
 
 b-agentic routes coding work to focused skills, preserves evidence and review
 gates, and keeps the main session responsible for worktree changes (an approved
@@ -12,7 +12,6 @@ Changed-code review runs in the read-only `b-reviewer` subagent.
 - [Operational reference](REFERENCE.md) — install, lifecycle, safety, review gate, MCP, and validation.
 - [Configuration layout](claude/configs/README.md) for Claude Code — managed paths and ownership boundaries.
 - [Project guidance](AGENTS.md), the [ADR-001 design record](docs/decisions/ADR-001-b-agentic-design-record.md), and [ADR-020 Claude Code only again](docs/decisions/ADR-020-claude-code-only-again.md) (Claude Code is the default runtime).
-- [OpenCode runtime](opencode/README.md) — `./install.sh --runtime=opencode` ([ADR-059](docs/decisions/ADR-059-opencode-replaces-pi.md), [ADR-060](docs/decisions/ADR-060-three-supported-runtimes.md)).
 - [Pi runtime](pi/README.md) — `./install.sh --runtime=pi`; main-flow parity claimed since 2026-12-22, with limits ([ADR-030](docs/decisions/ADR-030-pi-runtime-rendered-at-install.md#acceptance), [ADR-032](docs/decisions/ADR-032-equal-runtimes-three-tier-support.md)).
 
 ## Install
@@ -25,10 +24,10 @@ Piped installs clone the source to `~/.b-agentic-claude` automatically and updat
 `bash -s --` (for example `| bash -s -- --with=excalidraw,drawio`). Requires [Bun](https://bun.sh) for Claude Code
 (hooks, status line, helper scripts). The installer copies skills, agents, hooks, and CLIs under `~/.claude`, adds the
 kernel to `~/.claude/CLAUDE.md` as a marked block, and merges permissions, hooks, and MCP servers into `settings.json`
-and `~/.claude.json`, preserving everything else. Restart the agent afterwards. For OpenCode (`--runtime=opencode`),
-Pi (`--runtime=pi`), or all three (`--runtime=all`), run `./install.sh` from a local checkout (see [opencode/README.md](opencode/README.md) and [pi/README.md](pi/README.md)).
+and `~/.claude.json`, preserving everything else. Restart the agent afterwards. For Pi (`--runtime=pi`) or both
+(`--runtime=all`), run `./install.sh` from a local checkout (see [pi/README.md](pi/README.md)).
 
-- **Vendor tools.** On an interactive terminal, post-sync `[y/N]` prompts offer missing `claude`/`pi`/`opencode`, `rtk`,
+- **Vendor tools.** On an interactive terminal, post-sync `[y/N]` prompts offer missing `claude`/`pi`, `rtk`,
   `codegraph`, the Herdr desktop app, and `herdr-mods` through their own `curl` installers. Nothing runs without an
   explicit `y`, and never under `-y`, `--dry-run`, `--uninstall`, or `--statusline-only`.
 - **Optional components** (never installed without a choice): DataGrip, TablePro, Excalidraw, draw.io, Notion,
@@ -59,8 +58,7 @@ frozen as a fingerprinted candidate (`b-snapshot`) and reviewed by the read-only
 review is void if the fingerprint changes afterward.
 
 Each finished run leaves one numbers-only line (counts, durations, outcomes; no text, paths, or commands) in a local
-`run-stats.jsonl` under `~/.claude/b-agentic/` (Pi: `~/.pi/agent/b-agentic/`; OpenCode:
-`~/.config/opencode/b-agentic/`). It never leaves your machine, and
+`run-stats.jsonl` under `~/.claude/b-agentic/` (Pi: `~/.pi/agent/b-agentic/`). It never leaves your machine, and
 creating `run-stats.off` beside it turns it off. See [REFERENCE.md](REFERENCE.md) for review records, run-stats
 commands, and what they expose.
 
@@ -99,7 +97,6 @@ Claude Code discovers the installed `SKILL.md` files as `/b-*` commands (`/b-pla
 
 - [Operational reference](REFERENCE.md) — lifecycle, permissions, review gate, MCP, and verification.
 - [Configuration layout](claude/configs/README.md) — Claude Code installed paths and ownership boundaries.
-- [OpenCode runtime](opencode/README.md) — what `--runtime=opencode` installs, auto mode, and checks.
 - [Pi runtime](pi/README.md) — Pi install (`--runtime=pi`), packages, theme, maintenance gate, and checks.
 - [Project guidance](AGENTS.md) — repository architecture, canonical sources, and verification.
 - [ADR-001 design record](docs/decisions/ADR-001-b-agentic-design-record.md) — evidence-backed architecture decisions.

@@ -20,8 +20,8 @@ deleted. A hook the user edited, or one it never recorded, is kept and reported,
 and its script is kept too until that entry is gone. An uninstall removes the
 recorded hooks first and then the scripts, so such a user-owned entry can outlive
 its script.
-Nothing is ever written under ~/.config/opencode (the OpenCode runtime, ADR-059) or ~/.pi (the Pi runtime,
-ADR-030), each of which has its own installer, and only the default ~/.claude directory is supported because the
+Nothing is ever written under ~/.config/opencode (the former OpenCode runtime directory, ADR-068) or ~/.pi
+(the Pi runtime, ADR-030, which has its own installer), and only the default ~/.claude directory is supported because the
 managed hooks, agents, and instructions refer to it.
 """
 
@@ -216,33 +216,6 @@ KIT_PATHS: dict[str, dict[str, tuple[str, ...]]] = {
         # The b-lim launcher, removed by ADR-053.
         "retired": ("claude/bin/b-lim",),
     },
-    "opencode": {
-        "paths": _KIT_SHARED
-        + (
-            ":(glob)skills/*/prompt.md",
-            ":(glob)claude/bin/b-state*.mjs",
-            "claude/bin/b-candidate-snapshot.mjs",
-            "claude/bin/b-protected.mjs",
-            "claude/bin/b_run.py",
-            "claude/bin/b_run_lib.py",
-            "claude/bin/b_codegraph_worker.py",
-            "claude/hooks/b-alexandria-guard.mjs",
-            "claude/hooks/b-codegraph-session.mjs",
-            "claude/hooks/b-path-guard.mjs",
-            "claude/hooks/b-run-context.mjs",
-            "claude/hooks/b-shell-context.mjs",
-            "claude/hooks/b-spec-context.mjs",
-            "claude/hooks/b-verify-gate.mjs",
-            "references/runtimes.yaml",
-            "opencode/bin",
-            "opencode/plugins",
-            # The render validates every runtime's entry, Pi's theme file included.
-            "pi/themes",
-            "tooling/generate/registry_sync.py",
-            "tooling/install/opencode_install.py",
-        ),
-        "retired": (),
-    },
 }
 KIT_EXCLUDE = ":(exclude,glob)**/README.md"
 KIT_GIT_TIMEOUT = 30
@@ -334,9 +307,9 @@ def home_dir() -> Path:
 
 
 def helper_bin_on_path() -> bool:
-    """Whether PATH already holds any runtime's helper folder; all hold the same command names."""
+    """Whether PATH already holds a runtime's helper folder; all hold the same command names."""
     home = home_dir()
-    roots = (".claude", ".pi/agent", ".config/opencode")
+    roots = (".claude", ".pi/agent")
     folders = {os.path.realpath(home / root / "b-agentic" / "bin") for root in roots}
     return any(os.path.realpath(entry) in folders for entry in os.environ.get("PATH", "").split(os.pathsep) if entry)
 
@@ -395,10 +368,10 @@ def resolve_claude_dir() -> Path:
     return default
 
 
-# What this installer never touches: the OpenCode and Pi runtime directories, which only their own
-# `--runtime=opencode` (ADR-059) and `--runtime=pi` (ADR-030) installers write.
+# What this installer never touches: the former OpenCode directory (ADR-068) and the Pi runtime directory,
+# which only its own `--runtime=pi` (ADR-030) installer writes.
 CLAUDE_INSTALL_PROTECTED = (
-    (".config/opencode", "the OpenCode runtime directory (managed only by --runtime=opencode)"),
+    (".config/opencode", "the former OpenCode runtime directory (ADR-068)"),
     (".pi", "the Pi runtime directory (managed only by --runtime=pi)"),
 )
 

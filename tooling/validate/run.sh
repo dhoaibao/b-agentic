@@ -24,7 +24,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-# The probes run with bun; the Pi guard cases and the OpenCode guard and auto mode cases run under node.
+# The probes run with bun; the Pi guard cases run under node.
 for tool in bun node; do
   command -v "$tool" >/dev/null 2>&1 || {
     printf 'error: %s is required to run the validation suite\n' "$tool" >&2
@@ -246,7 +246,6 @@ fi
 start_probe state bash "$ROOT_DIR/tests/state/state-probe.sh"
 if [ "$run_release" -eq 1 ]; then
   start_probe pi-install bash "$ROOT_DIR/tests/install/pi-install-probe.sh"
-  start_probe opencode-install bash "$ROOT_DIR/tests/install/opencode-install-probe.sh"
 fi
 start_probe hooks bash "$ROOT_DIR/tests/hooks/hooks-probe.sh"
 start_probe artifacts bash "$ROOT_DIR/tests/artifacts/artifact-probe.sh"
@@ -254,9 +253,6 @@ start_probe snapshot bash "$ROOT_DIR/tests/snapshot/cli-probe.sh"
 start_probe statusline bash "$ROOT_DIR/tests/statusline/statusline-probe.sh"
 start_probe pi-guard-cases node "$ROOT_DIR/tests/pi/guard-cases.mjs"
 start_probe pi-guard bash "$ROOT_DIR/tests/pi/guard-probe.sh"
-start_probe opencode-guard-cases node "$ROOT_DIR/tests/opencode/guard-cases.mjs"
-start_probe opencode-auto-mode-cases node "$ROOT_DIR/tests/opencode/auto-mode-cases.mjs"
-start_probe opencode-guard bash "$ROOT_DIR/tests/opencode/plugin-probe.sh"
 
 if [ "$run_release" -eq 1 ]; then
   if command -v rtk >/dev/null 2>&1; then

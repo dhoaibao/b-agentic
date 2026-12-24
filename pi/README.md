@@ -1,7 +1,7 @@
 # Pi runtime
 
-b-agentic installs Claude Code by default (`./install.sh`) and supports Pi (`./install.sh --runtime=pi`) and OpenCode
-(`./install.sh --runtime=opencode`, [ADR-060](../docs/decisions/ADR-060-three-supported-runtimes.md)). Pi main-flow
+b-agentic installs Claude Code by default (`./install.sh`) and supports Pi (`./install.sh --runtime=pi`,
+[ADR-032](../docs/decisions/ADR-032-equal-runtimes-three-tier-support.md)). Pi main-flow
 parity is claimed again since 2026-12-22, after `pi-subagents` 0.91.0 fixed the start of agents that select MCP tools;
 [ADR-030](../docs/decisions/ADR-030-pi-runtime-rendered-at-install.md#acceptance) lists the versions under test and
 what was not checked. Parity is defined by the three-tier feature model
@@ -37,7 +37,7 @@ RTK's Pi hook (`rtk init -g --agent pi --hook-only --auto-patch`). That extensio
 ./install.sh --runtime=all --uninstall
 ```
 
-`--runtime=pi` installs only from a local checkout (no `--update`, `--ref` or clone) and writes under `~/.pi/agent`; `--runtime=all` syncs Claude Code, Pi, and OpenCode from a local checkout (preflighting all three before writing any, and deduplicating post-sync vendor prompts; see [ADR-034](../docs/decisions/ADR-034-all-runtimes-install.md) and [ADR-060](../docs/decisions/ADR-060-three-supported-runtimes.md)). On a terminal without `-y`, `--dry-run`, or `--uninstall` it shows the timeline, optional-component checklist, summary, and confirm prompt (declining leaves `~/.pi/agent` untouched, and non-terminal or plain flags keep plain output); a config file there that is a symlink is written through to its target, wherever that is. See the [operational reference](../REFERENCE.md#pi-runtime) for the layout, ownership rules and refusals.
+`--runtime=pi` installs only from a local checkout (no `--update`, `--ref` or clone) and writes under `~/.pi/agent`; `--runtime=all` syncs Claude Code and Pi from a local checkout (preflighting both before writing either, and deduplicating post-sync vendor prompts; see [ADR-032](../docs/decisions/ADR-032-equal-runtimes-three-tier-support.md) and [ADR-034](../docs/decisions/ADR-034-all-runtimes-install.md)). On a terminal without `-y`, `--dry-run`, or `--uninstall` it shows the timeline, optional-component checklist, summary, and confirm prompt (declining leaves `~/.pi/agent` untouched, and non-terminal or plain flags keep plain output); a config file there that is a symlink is written through to its target, wherever that is. See the [operational reference](../REFERENCE.md#pi-runtime) for the layout, ownership rules and refusals.
 
 ## What ships from this folder
 
@@ -88,8 +88,7 @@ Of the `pi-subagents` tools, those that launch, read or wait run without a promp
 `subagent_stop`, `subagent_reply` and `subagent_workflow`, have no managed rule, so the permission system asks. These
 names are those of `pi-subagents` 0.91.0; an older version asks for its own `subagents_enable` and `bg_wait`.
 
-The permission system's unrestricted mode is not supported, as OpenCode's `--auto` is not
-([ADR-059](../docs/decisions/ADR-059-opencode-replaces-pi.md)). The `--unrestricted` flag and
+The permission system's unrestricted mode is not supported. The `--unrestricted` flag and
 `/permission-system:unrestricted on` allow every managed deny and ask, `sudo` and `git reset --hard` included, and
 in-process subagents inherit it. Its own documentation limits it to an isolated container or VM.
 

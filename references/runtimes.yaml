@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "format": "json-subset-of-yaml",
-  "description": "Per-runtime vocabulary used when rendering b-agentic's canonical sources: config and state locations, subagent models, editing tools, MCP tool-name format, and the delegation profile check. The claude entry is the identity render (docs/decisions/ADR-020-claude-code-only-again.md); the pi entry adds the glossary, package names, and overrides that render Pi at install time (docs/decisions/ADR-030-pi-runtime-rendered-at-install.md, docs/decisions/ADR-032-equal-runtimes-three-tier-support.md); the opencode entry renders the OpenCode tree at install time (docs/decisions/ADR-059-opencode-replaces-pi.md). No rendered tree is committed here.",
+  "description": "Per-runtime vocabulary used when rendering b-agentic's canonical sources: config and state locations, subagent models, editing tools, MCP tool-name format, and the delegation profile check. The claude entry is the identity render (docs/decisions/ADR-020-claude-code-only-again.md); the pi entry adds the glossary, package names, and overrides that render Pi at install time (docs/decisions/ADR-030-pi-runtime-rendered-at-install.md, docs/decisions/ADR-032-equal-runtimes-three-tier-support.md). No rendered tree is committed here.",
   "runtimes": {
     "claude": {
       "config_dir": "~/.claude",
@@ -105,99 +105,6 @@
         "Codex",
         "b-codex",
         "`Agent`",
-        "subagent_type",
-        "NotebookEdit",
-        "CLAUDE_CODE_SESSION_ID",
-        "run_in_background",
-        "/codex:"
-      ]
-    },
-    "opencode": {
-      "config_dir": "~/.config/opencode",
-      "state_dir": "~/.config/opencode/b-agentic",
-      "hook_dir": "$HOME/.config/opencode/b-agentic/hooks",
-      "agent_models": [],
-      "agents": {
-        "b-planner": {"model": "anthropic/claude-opus-5-6#high"},
-        "b-researcher": {"model": "anthropic/claude-sonnet-5-6#medium"},
-        "b-debugger": {"model": "anthropic/claude-opus-5-6#high"},
-        "b-auditor": {"model": "anthropic/claude-opus-5-6#high"},
-        "b-reviewer": {"model": "anthropic/claude-opus-5-6#high"}
-      },
-      "workers": {
-        "b-worker": {"model": "anthropic/claude-sonnet-5-6#medium"}
-      },
-      "editing_tools": ["edit", "write", "patch"],
-      "native_allow_actions": ["read", "glob", "grep", "edit", "skill", "subagent", "question", "external_directory"],
-      "denied_agent_actions": [
-        "edit",
-        "subagent",
-        "question",
-        "skill",
-        "execute",
-        "webfetch",
-        "websearch",
-        "automation_*",
-        "opencode_*",
-        "classify",
-        "generate_*"
-      ],
-      "denied_worker_actions": [
-        "subagent",
-        "question",
-        "skill",
-        "execute",
-        "webfetch",
-        "websearch",
-        "automation_*",
-        "opencode_*",
-        "classify",
-        "generate_*"
-      ],
-      "mcp_tool_format": "{server}_{tool}",
-      "arguments_placeholder": "the arguments supplied with the invocation",
-      "delegation_unavailable": "A missing or editing-capable agent profile, or an unknown-agent error, counts as unavailable.",
-      "profile_check": "run `b-run specialist-profile {agent}`, which reads every file that may be the `{agent}` profile (project `.opencode/agents/` and `~/.config/opencode/agents/`) and refuses one that could grant the `edit` action (which covers {editing}), or an `allow` of `shell` or `*` (a missing `permissions` list grants every tool); continue only on exit 0 with `ok` true, and treat a not-ok result, any other exit, or a missing `b-run` as the subagent being unavailable; then call the `subagent` tool for agent `{agent}` with a task naming `{name}`",
-      "glossary": [
-        {
-          "from": "start each as its own harness background command (`run_in_background`), edit nothing while one runs, wait for every completion notification, then record them one at a time",
-          "to": "issue one `shell` tool call per check, all in one assistant message with no other tool call, edit nothing while they run, then record them one at a time"
-        },
-        {"from": "Claude Code asks for approval before it runs", "to": "the permission system asks for approval before it runs"},
-        {"from": "Claude Code entry configured", "to": "OpenCode MCP entry configured"},
-        {"from": "~/.claude/b-agentic/", "to": "~/.config/opencode/b-agentic/"},
-        {"from": "named `Agent` subagent type", "to": "named agent via the `subagent` tool"},
-        {"from": "its named `Agent` call", "to": "its named `subagent` call"},
-        {"from": "unknown agent type or `general-purpose` fallback", "to": "unknown-agent error or fallback to another agent"},
-        {"from": "`AskUserQuestion`", "to": "`question`"},
-        {"from": "`Read`", "to": "`read`"},
-        {"from": "`Edit`", "to": "`edit`"},
-        {"from": "`Write`", "to": "`write`"},
-        {"from": "`Grep`", "to": "`grep`"},
-        {"from": "`Glob`", "to": "`glob`"},
-        {"from": "`Bash`", "to": "`shell`"},
-        {"from": "via Bash", "to": "via the shell"},
-        {"from": "through Bash", "to": "through the shell"},
-        {"from": "or the Skill tool", "to": "or the `skill` tool"},
-        {
-          "from": "Make one `Agent` call with `subagent_type` `b-worker`, passing that packet and the name of the step's phase skill, reply with one status line, and end the turn: the harness starts the worker in the background, and that is the wait the kernel requires, not background work you continue beside.",
-          "to": "Call the `subagent` tool for agent `b-worker`, passing that packet and the name of the step's phase skill, reply with one status line, and end the turn: the harness starts the worker in the background, and that is the wait the kernel requires, not background work you continue beside."
-        },
-        {"from": "CLAUDE_CODE_SESSION_ID", "to": "OPENCODE_SESSION_ID"}
-      ],
-      "kernel_overrides": [
-        {"from": "Claude Code Workflow Kernel", "to": "OpenCode Workflow Kernel"},
-        {"from": "Claude Code exposes MCP tools as `mcp__<server>__<tool>`", "to": "OpenCode exposes MCP tools as `<server>_<tool>`"},
-        {"from": "## Safety and tools\n\n", "to": "## Safety and tools\n\n- The b-agentic plugin adds a `b-agentic auto mode:` line to your context. If it is missing, tell the user at once that the plugin is not loaded.\n"}
-      ],
-      "forbidden_tokens": [
-        "~/.claude",
-        "mcp__",
-        "AskUserQuestion",
-        "Codex",
-        "b-codex",
-        "`Agent`",
-        "`Bash`",
         "subagent_type",
         "NotebookEdit",
         "CLAUDE_CODE_SESSION_ID",

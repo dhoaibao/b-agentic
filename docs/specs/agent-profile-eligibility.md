@@ -40,7 +40,6 @@ documentation or source, not probed:
   than `.md`, or one in another letter case.
 - Pi: agents added by packages or registered at runtime; folders named by
   `PI_SUBAGENT_EXTRA_AGENT_DIRS`; folders above the repository root.
-- OpenCode: agents defined in config files; a relocated config folder.
 
 ## Open follow-ups
 
@@ -49,11 +48,10 @@ documentation or source, not probed:
   running it. It needs the hook's input shape checked, and it touches the settings
   template and the installer merge.
 - **Nested delegation is not refused.** A specialist override that lists `Agent` (Claude
-  Code), or that allows `subagent` (OpenCode), passes, and could start an agent with more
+  Code) or otherwise allows `subagent` passes, and could start an agent with more
   tools. The generated profiles grant neither.
 - **Other ways to change things.** The check names editing tools only: a mutating MCP
-  tool, a server-wide `mcp:` entry on Pi, or an OpenCode `allow` of `execute` passes.
-  The generated profiles grant none of these.
+  tool or a server-wide `mcp:` entry on Pi passes. The generated profiles grant neither.
 - **Pi keys that stay allowed.** A profile's `extensions` and `runner` keys are not
   refused, and it is not checked whether a `model` value can move a Pi child to an
   external agent adapter.

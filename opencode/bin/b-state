@@ -1,9 +1,0 @@
-#!/bin/sh
-# OpenCode entry point for b-state.mjs (ADR-059).
-# B_AGENTIC_HELPER_DIR tells the helpers they run on OpenCode, so the lock owner is OPENCODE_SESSION_ID alone.
-# The installer swaps the bare bun for the absolute path it found; the flags stop a repository's bunfig.toml
-# and .env from loading (ADR-018).
-# shellcheck disable=SC2088 # The value is the literal text ~/..., a marker that is never expanded.
-B_AGENTIC_HELPER_DIR='~/.config/opencode/b-agentic/bin'
-export B_AGENTIC_HELPER_DIR
-exec bun --no-env-file --config=/dev/null "${0%/*}/b-state.mjs" "$@"

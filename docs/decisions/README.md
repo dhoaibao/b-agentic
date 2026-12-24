@@ -88,7 +88,9 @@ and the user's request in the review packet, refining ADR-009, ADR-010, and ADR-
 [ADR-066](ADR-066-direct-single-fact-lookup.md) for the main session looking up a single external fact itself,
 superseding ADR-001 in part, and
 [ADR-067](ADR-067-anthropic-5-6-subagent-models.md) for the Anthropic 5.6 models on the managed Pi and OpenCode
-subagents, superseding ADR-061 and ADR-062 in part.
+subagents, superseding ADR-061 and ADR-062 in part, and
+[ADR-068](ADR-068-opencode-runtime-removed.md) for removing the OpenCode runtime and keeping Claude Code and Pi,
+superseding ADR-059 and ADR-060, ADR-061, and ADR-067 in part.
 
 ## Naming
 

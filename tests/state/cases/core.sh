@@ -18,6 +18,10 @@ ok "$repoRT" s1 show
 [ "$(jq -r .phase <<<"$out")" = clarify ] || fail "a run without runtime must still load: $out"
 [ "$(jq -r '.runtime // "absent"' "$(sfile "$repoRT")")" = absent ] || fail "a legacy run must not be given an invented runtime"
 [ "$(jq -r .schema "$(sfile "$repoRT")")" = 1 ] || fail "the state schema must stay 1"
+# A stored run recorded by the retired OpenCode runtime stays readable (ADR-068).
+jq '.runtime = "opencode"' "$(sfile "$repoRT")" >"$tmp" && cp "$tmp" "$(sfile "$repoRT")"
+ok "$repoRT" s1 show
+[ "$(jq -r .runtime <<<"$out")" = opencode ] || fail "a stored opencode run must stay readable: $out"
 jq '.runtime = "vim"' "$(sfile "$repoRT")" >"$tmp" && cp "$tmp" "$(sfile "$repoRT")"
 invalid "$repoRT" s1 show
 grep -Fq 'invalid state: runtime' "$work/err" || fail "an unknown runtime must be named: $(cat "$work/err")"

@@ -52,7 +52,9 @@ OpenCode was replaced by Codex in [ADR-004](ADR-004-codex-runtime.md), restored 
 rendered at install time, and [ADR-060](ADR-060-three-supported-runtimes.md)
 keeps Claude Code, Pi, and OpenCode all supported, with Pi main-flow parity
 claimed again since 2026-12-22 ([ADR-030](ADR-030-pi-runtime-rendered-at-install.md#acceptance)). [ADR-061](ADR-061-opencode-anthropic-subagent-models.md) sets
-Anthropic model defaults for the managed OpenCode subagents. These replace the
+Anthropic model defaults for the managed OpenCode subagents.
+[ADR-068](ADR-068-opencode-runtime-removed.md) then removed the OpenCode runtime, leaving Claude Code and Pi
+supported; the OpenCode passages below are history. These replace the
 two-runtime statements above; the passages below describe the default Claude
 Code runtime unless they name another.
 
@@ -65,21 +67,20 @@ fact that one primary source settles.
 b-agentic's default runtime is Claude Code
 ([ADR-020](ADR-020-claude-code-only-again.md)). Pi
 ([ADR-030](ADR-030-pi-runtime-rendered-at-install.md),
-[ADR-031](ADR-031-pi-worker-steps.md)) and OpenCode
-([ADR-059](ADR-059-opencode-replaces-pi.md)) are also supported
-([ADR-060](ADR-060-three-supported-runtimes.md)), each rendered at install time.
+[ADR-031](ADR-031-pi-worker-steps.md)) is also supported, rendered at install time
+([ADR-032](ADR-032-equal-runtimes-three-tier-support.md)).
 The three-tier parity model of
-[ADR-032](ADR-032-equal-runtimes-three-tier-support.md) applies to all three,
+[ADR-032](ADR-032-equal-runtimes-three-tier-support.md) applies to both,
 and Pi main-flow parity is claimed again since 2026-12-22. b-agentic ships an
 always-loaded kernel, canonical skills, named read-only specialists, managed MCP
 configuration, hooks and small CLIs, and a merge-safe installer. On every
 runtime the read-only `b-reviewer` subagent is the independent changed-code
 reviewer ([ADR-043](ADR-043-remove-codex-review-gate.md)).
-The earlier Pi and OpenCode trees were removed from this repository (the last Pi
-tree is commit `ba7bc2db`, the last OpenCode tree commit `f80281b7`) and nothing here
-restores those committed trees; Pi and OpenCode return as install-time renders
-from `references/runtimes.yaml`, with their hand-written parts in `pi/` and
-`opencode/`.
+OpenCode was removed by [ADR-068](ADR-068-opencode-runtime-removed.md); its last tree is commit
+`0d2aa5a0`. The earlier Pi tree was removed from this repository (the last Pi
+tree is commit `ba7bc2db`) and nothing here restores that committed tree; Pi
+returns as an install-time render from `references/runtimes.yaml`, with its
+hand-written parts in `pi/`.
 
 Evidence: [`references/kernel.template.md`](../../references/kernel.template.md),
 [`skills/registry.yaml`](../../skills/registry.yaml), and
@@ -228,9 +229,10 @@ goes away, when `/context` shows a material cost
 ([measure token cost](../runbooks/measure-token-cost.md)), or when the documented matching changes.
 
 A skill that an MCP server serves is that server's text, not b-agentic's (2026-12-22). Kernel
-rule 7 therefore follows loaded non-MCP skills only, on every runtime. OpenCode loads such a
-skill, named `SERVER:SKILL`, without a prompt, so the rendered permissions ask for `*:*`, and its
-auto mode leaves that ask to the user. A saved "Always allow" or a user's own agent rule can
+rule 7 therefore follows loaded non-MCP skills only, on every runtime. OpenCode loaded such a
+skill, named `SERVER:SKILL`, without a prompt, so its rendered permissions asked for `*:*` and its
+auto mode left that ask to the user; that runtime and its render were removed by
+[ADR-068](ADR-068-opencode-runtime-removed.md). A saved "Always allow" or a user's own agent rule can
 still allow one, and the rule was checked against the rendered permissions, not a live MCP skill.
 On Claude Code, by [its documentation](https://code.claude.com/docs/en/mcp), loading an MCP
 skill prompts in the Manual and `acceptEdits` modes and is mostly left to the classifier in auto
@@ -548,15 +550,13 @@ and [`claude/bin/b-candidate-snapshot.mjs`](../../claude/bin/b-candidate-snapsho
 Accepted residual risks are recorded with each decision above. The intentional
 non-goals follow.
 
-Claude Code, Pi, and OpenCode are supported runtimes rendered from one
-canonical source tree with Claude Code as the default install
-([ADR-060](ADR-060-three-supported-runtimes.md)); Pi main-flow parity is
-claimed since 2026-12-22. b-agentic does not commit a rendered runtime tree or maintain
+Claude Code and Pi are supported runtimes rendered from one canonical source tree with Claude Code as the default
+install ([ADR-032](ADR-032-equal-runtimes-three-tier-support.md)); Pi main-flow parity is claimed since
+2026-12-22. The OpenCode runtime, its auto-mode plugin, and its judge configuration were removed by
+[ADR-068](ADR-068-opencode-runtime-removed.md). b-agentic does not commit a rendered runtime tree or maintain
 a persistent subagent store. It maintains no custom permission engine or
 argument-aware MCP gate on Claude Code or Pi beyond the `alexandria` check on
-`firecrawl_scrape` described above; OpenCode has no built-in auto
-mode, so b-agentic's own plugin decides its asks there
-([ADR-059](ADR-059-opencode-replaces-pi.md)). On Claude Code, it does
+`firecrawl_scrape` described above. On Claude Code, it does
 not ship themes,
 TUI widgets beyond the read-only `b-statusline` status line (refined 2026-11-07),
 notifications, a self-updating command, or third-party extension

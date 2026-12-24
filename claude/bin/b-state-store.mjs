@@ -658,11 +658,8 @@ export function defaultOwner(args) {
   // Claude Code sets CLAUDE_CODE_SESSION_ID; Pi sets PI_SESSION_ID for its bash tool.
   // An empty session variable counts as unset, so the next one decides; an
   // explicit `--owner ""` stays invalid rather than taking the ambient identity.
-  // OpenCode takes its own id alone: it may have inherited another runtime's.
   const session =
-    runtimeName() === "opencode"
-      ? process.env.OPENCODE_SESSION_ID
-      : process.env.CLAUDE_CODE_SESSION_ID || process.env.PI_SESSION_ID;
+    process.env.CLAUDE_CODE_SESSION_ID || process.env.PI_SESSION_ID;
   const owner = args.owner ?? (session || "");
   if (!OWNER.test(owner)) {
     throw invalid(

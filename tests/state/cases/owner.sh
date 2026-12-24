@@ -75,37 +75,37 @@ from_js=$(env -u B_AGENTIC_HELPER_DIR "${js[@]}" -e "import { helperDir } from '
 from_py=$(env -u B_AGENTIC_HELPER_DIR python3 -I -B -c "import sys; sys.path.insert(0, '$root/claude/bin'); import b_run_lib as b_run;print(b_run.helper_dir())")
 [ "$from_js" = "~/.claude/b-agentic/bin" ] && [ "$from_py" = "$from_js" ] || fail "an unset override must give the Claude Code folder in both: '$from_js' vs '$from_py'"
 
-# --- OpenCode takes its own session id alone, whatever it inherited ----------
+# --- the former OpenCode helper folder is just another non-default override: Pi, and OPENCODE_SESSION_ID is ignored ---
 oc_dir='~/.config/opencode/b-agentic/bin'
 oc_lock() { (cd "$repoP" && env B_AGENTIC_HELPER_DIR="$oc_dir" CLAUDE_CODE_SESSION_ID=claude-session-7 PI_SESSION_ID=pi-session-7 "$@" 2>"$work/err"); }
-oc_lock OPENCODE_SESSION_ID=oc-session-7 "${js[@]}" "$cli" lock --takeover >/dev/null || fail "lock --takeover on OpenCode: $(cat "$work/err")"
-[ "$(lock_owner)" = "oc-session-7" ] || fail "OpenCode must take OPENCODE_SESSION_ID over an inherited Claude Code or Pi id"
-oc_lock OPENCODE_SESSION_ID=oc-session-7 "${js[@]}" "$cli" lock --takeover --owner explicit-7 >/dev/null || fail "--owner on OpenCode: $(cat "$work/err")"
-[ "$(lock_owner)" = "explicit-7" ] || fail "--owner must win on OpenCode"
-for unset_id in OPENCODE_SESSION_ID= UNRELATED=1; do
+oc_lock OPENCODE_SESSION_ID=oc-session-7 "${js[@]}" "$cli" lock --takeover >/dev/null || fail "lock --takeover under the former OpenCode folder: $(cat "$work/err")"
+[ "$(lock_owner)" = "claude-session-7" ] || fail "OPENCODE_SESSION_ID must be ignored; CLAUDE_CODE_SESSION_ID wins over PI_SESSION_ID"
+oc_lock OPENCODE_SESSION_ID=oc-session-7 "${js[@]}" "$cli" lock --takeover --owner explicit-7 >/dev/null || fail "--owner under the former OpenCode folder: $(cat "$work/err")"
+[ "$(lock_owner)" = "explicit-7" ] || fail "--owner must win under the former OpenCode folder"
+for unset_id in OPENCODE_SESSION_ID=oc-session-9 UNRELATED=1; do
   rc=0
-  oc_lock "$unset_id" "${js[@]}" "$cli" lock --takeover >/dev/null || rc=$?
-  [ "$rc" -eq 2 ] || fail "OpenCode without its session id must be invalid input ($unset_id): rc=$rc"
-  grep -Fq 'or set OPENCODE_SESSION_ID' "$work/err" || fail "the OpenCode message must name its variable: $(cat "$work/err")"
-  ! grep -Eq 'CLAUDE_CODE_SESSION_ID|PI_SESSION_ID' "$work/err" || fail "the OpenCode message must name no other variable: $(cat "$work/err")"
+  (cd "$repoP" && env -u CLAUDE_CODE_SESSION_ID -u PI_SESSION_ID B_AGENTIC_HELPER_DIR="$oc_dir" "$unset_id" "${js[@]}" "$cli" lock --takeover >/dev/null 2>"$work/err") || rc=$?
+  [ "$rc" -eq 2 ] || fail "a non-default override without a Claude Code or Pi id must be invalid input ($unset_id): rc=$rc"
+  grep -Fq 'or set PI_SESSION_ID' "$work/err" || fail "the override message must name PI_SESSION_ID: $(cat "$work/err")"
+  ! grep -Eq 'CLAUDE_CODE_SESSION_ID|OPENCODE_SESSION_ID' "$work/err" || fail "the override message must name no other variable: $(cat "$work/err")"
 done
-[ "$(lock_owner)" = "explicit-7" ] || fail "a refused OpenCode lock must leave the lock unchanged"
-[ "$(py_owner B_AGENTIC_HELPER_DIR="$oc_dir" CLAUDE_CODE_SESSION_ID=claude-session-7 OPENCODE_SESSION_ID=oc-session-7)" = "oc-session-7" ] \
-  || fail "b_run must take OPENCODE_SESSION_ID on OpenCode"
+[ "$(lock_owner)" = "explicit-7" ] || fail "a refused non-default lock must leave the lock unchanged"
+[ "$(py_owner B_AGENTIC_HELPER_DIR="$oc_dir" CLAUDE_CODE_SESSION_ID=claude-session-7 PI_SESSION_ID=pi-session-7 OPENCODE_SESSION_ID=oc-session-7)" = "claude-session-7" ] \
+  || fail "b_run must ignore OPENCODE_SESSION_ID and keep CLAUDE_CODE_SESSION_ID first"
 rc=0
-py_owner B_AGENTIC_HELPER_DIR="$oc_dir" CLAUDE_CODE_SESSION_ID=claude-session-7 PI_SESSION_ID=pi-session-7 OPENCODE_SESSION_ID= >/dev/null 2>"$work/err" || rc=$?
-[ "$rc" -ne 0 ] || fail "b_run must refuse on OpenCode without its id"
-grep -Fq 'set OPENCODE_SESSION_ID' "$work/err" || fail "b_run must name the OpenCode variable: $(cat "$work/err")"
+py_owner B_AGENTIC_HELPER_DIR="$oc_dir" CLAUDE_CODE_SESSION_ID= PI_SESSION_ID= OPENCODE_SESSION_ID=oc-session-7 >/dev/null 2>"$work/err" || rc=$?
+[ "$rc" -ne 0 ] || fail "b_run must refuse a non-default override without a Claude Code or Pi id"
+grep -Fq 'set PI_SESSION_ID' "$work/err" || fail "b_run must name PI_SESSION_ID under a non-default override: $(cat "$work/err")"
 (cd "$repoP" && env -u B_AGENTIC_HELPER_DIR CLAUDE_CODE_SESSION_ID=claude-session-8 OPENCODE_SESSION_ID=oc-session-8 "${js[@]}" "$cli" lock --takeover >/dev/null 2>"$work/err") \
   || fail "lock --takeover on Claude Code beside an OpenCode id: $(cat "$work/err")"
-[ "$(lock_owner)" = "claude-session-8" ] || fail "Claude Code must not take an inherited OpenCode id"
+[ "$(lock_owner)" = "claude-session-8" ] || fail "Claude Code must not take OPENCODE_SESSION_ID"
 for value in "$oc_dir" "$oc_dir//" "$pi_dir" '/opt/b-agentic/bin' "$HOME/.config/opencode/b-agentic/bin" ''; do
   from_js=$(B_AGENTIC_HELPER_DIR="$value" "${js[@]}" -e "import { runtimeName } from '$root/claude/bin/b-state-core.mjs'; console.log(runtimeName());")
   from_py=$(B_AGENTIC_HELPER_DIR="$value" python3 -I -B -c "import sys; sys.path.insert(0, '$root/claude/bin'); import b_run_lib as b_run;print(b_run.runtime_name())")
   [ "$from_js" = "$from_py" ] || fail "runtimeName and runtime_name disagree for '$value': '$from_js' vs '$from_py'"
 done
-[ "$(B_AGENTIC_HELPER_DIR="$oc_dir" "${js[@]}" -e "import { runtimeName } from '$root/claude/bin/b-state-core.mjs'; console.log(runtimeName());")" = opencode ] \
-  || fail "the OpenCode folder must select opencode"
+[ "$(B_AGENTIC_HELPER_DIR="$oc_dir" "${js[@]}" -e "import { runtimeName } from '$root/claude/bin/b-state-core.mjs'; console.log(runtimeName());")" = pi ] \
+  || fail "the former OpenCode folder must select pi"
 
 # --- no command outside a git worktree ---------------------------------------
 mkdir -p "$work/plain"

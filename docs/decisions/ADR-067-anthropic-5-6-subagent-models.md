@@ -5,6 +5,8 @@
 - Supersedes: in part [ADR-061](ADR-061-opencode-anthropic-subagent-models.md) (the OpenCode model ids, and Pi keeping
   its own models) and [ADR-062](ADR-062-pi-subagents-off-antigravity.md) (the `openai` models of the managed Pi
   subagents).
+- Superseded in part by [ADR-068](ADR-068-opencode-runtime-removed.md): the OpenCode subagent model defaults are removed
+  with the runtime; the Pi defaults stay.
 
 ## Context
 
@@ -36,7 +38,7 @@ Pi keeps the level in its `thinking` key and OpenCode in the `#variant` suffix. 
   different model from the reviewer, from the same vendor.
 - The rest of ADR-062 stands: the managed Pi subagents stay off the Antigravity provider.
 - An older Pi or OpenCode version may not know the 5.6 ids.
-- An existing install changes only after `./install.sh --runtime=pi` or `./install.sh --runtime=opencode` is run again.
+- An existing install changes only after `./install.sh --runtime=pi` is run again.
 
 Evidence: [`references/runtimes.yaml`](../../references/runtimes.yaml) and
 [`tooling/generate/registry_sync.py`](../../tooling/generate/registry_sync.py).

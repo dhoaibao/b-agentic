@@ -121,7 +121,7 @@ One of these becomes a finding only when evidence shows it contradicts a source,
 
 Before proposing a removal, check why the text is there: `git blame` or `git log -S`, wording pinned in `tooling/validate/behavior.py` or another validator, and ADRs and specs that settled it. Cite the result and name any pin that must change too. Do not reopen a closed decision without new evidence.
 
-A finding about prompt wording (dimension 3) names the runtime and model it concerns. Agent models are in `skills/registry.yaml` (Claude Code) and `references/runtimes.yaml` (Pi and OpenCode); the main session's model is the user's choice, so treat it as unknown unless supplied. Advice for one model or runtime does not apply to another runtime's render without evidence.
+A finding about prompt wording (dimension 3) names the runtime and model it concerns. Agent models are in `skills/registry.yaml` (Claude Code) and `references/runtimes.yaml` (Pi); the main session's model is the user's choice, so treat it as unknown unless supplied. Advice for one model or runtime does not apply to another runtime's render without evidence.
 
 ## Steps
 

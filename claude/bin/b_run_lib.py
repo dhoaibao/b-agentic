@@ -92,8 +92,6 @@ RUN_ID = re.compile(r"^\d{8}-[a-z0-9][a-z0-9-]{0,40}$")
 OWNER = re.compile(r"^[A-Za-z0-9._:-]{1,80}$")
 # Mirrors helperDir() in b-state-core.mjs: the Claude Code helper folder, compared to tell the runtime.
 DEFAULT_HELPER_DIR = "~/.claude/b-agentic/bin"
-# The OpenCode wrappers set exactly this folder.
-OPENCODE_HELPER_DIR = "~/.config/opencode/b-agentic/bin"
 SAFE_HELPER_DIR = re.compile(r"(?:~/|/)[A-Za-z0-9._~/-]*")
 
 
@@ -108,10 +106,7 @@ def helper_dir() -> str:
 
 def runtime_name() -> str:
     # Mirrors runtimeName() in b-state-core.mjs.
-    folder = helper_dir()
-    if folder == DEFAULT_HELPER_DIR:
-        return "claude"
-    return "opencode" if folder == OPENCODE_HELPER_DIR else "pi"
+    return "claude" if helper_dir() == DEFAULT_HELPER_DIR else "pi"
 
 
 def on_pi() -> bool:
@@ -120,7 +115,7 @@ def on_pi() -> bool:
 
 
 # The session variable each runtime's write owner comes from.
-OWNER_VARS = {"claude": "CLAUDE_CODE_SESSION_ID", "pi": "PI_SESSION_ID", "opencode": "OPENCODE_SESSION_ID"}
+OWNER_VARS = {"claude": "CLAUDE_CODE_SESSION_ID", "pi": "PI_SESSION_ID"}
 
 
 MAX_FILE = 1 << 20
@@ -939,15 +934,11 @@ def require_lock(directory: Path, owner: str) -> None:
 def default_owner(args: dict) -> str:
     # The same order as b-state.mjs, which takes the lock this owner must hold.
     # An explicit --owner, even an empty one, is never replaced by a session variable.
-    # OpenCode takes its own id alone: it may have inherited another runtime's.
     owner = args.get("owner")
-    runtime = runtime_name()
-    if owner is None and runtime == "opencode":
-        owner = os.environ.get(OWNER_VARS[runtime], "")
-    elif owner is None:
+    if owner is None:
         owner = os.environ.get("CLAUDE_CODE_SESSION_ID", "") or os.environ.get("PI_SESSION_ID", "")
     if not OWNER.fullmatch(owner):
-        raise Invalid(f"pass --owner NAME or set {OWNER_VARS[runtime]}")
+        raise Invalid(f"pass --owner NAME or set {OWNER_VARS[runtime_name()]}")
     return owner
 
 
@@ -1723,22 +1714,6 @@ PI_WORKER_FRONTMATTER = frozenset(
     }
 )
 PI_WORKER_EXCLUDED = ("subagent", "ask_user_question")
-OPENCODE_WORKER_FRONTMATTER = frozenset({"name", "description", "mode", "model"})
-# Mirrors runtimes.opencode.denied_worker_actions; each managed server's `<server>_*` is required too.
-OPENCODE_WORKER_DENIED = (
-    "subagent",
-    "question",
-    "skill",
-    "execute",
-    "webfetch",
-    "websearch",
-    "automation_*",
-    "opencode_*",
-    "classify",
-    "generate_*",
-)
-# OpenCode still reads the older singular and `mode` folders, so a worker file there counts too.
-OPENCODE_AGENT_FOLDERS = ("agents", "agent", "modes", "mode")
 MAX_AGENT_FILES = 2000
 # The read-only agents the kernel delegates to; mirrors `agents` in skills/registry.yaml.
 SPECIALISTS = ("b-auditor", "b-debugger", "b-planner", "b-researcher", "b-reviewer")
@@ -1750,7 +1725,6 @@ PI_OVERRIDE_MODEL_KEYS = frozenset({"model", "thinking", "fallbackModels", "fast
 # A whole value YAML reads as something other than text; a null `tools` grants every tool.
 YAML_NON_TEXT = frozenset({"null", "true", "false", "yes", "no", "on", "off", "y", "n"})
 _CLAUDE_TOOL_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
-_OPENCODE_ACTION = re.compile(r"[A-Za-z0-9_-]+")
 _PI_TOOL_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]*|mcp:[A-Za-z0-9_-]+(/[A-Za-z0-9_.-]+)?")
 # What can define an agent without a file the profile commands read; every report names these.
 UNCHECKED_SOURCES = {
@@ -1767,11 +1741,9 @@ UNCHECKED_SOURCES = {
         "PI_SUBAGENT_EXTRA_AGENT_DIRS folders",
         "agent folders above the repository root",
     ),
-    "opencode": ("agents defined in OpenCode config files", "a relocated OpenCode config folder"),
 }
 _NAME_LINE = re.compile(r"^(\s*)(\?\s*)?([\"']?)name\3\s*:(.*)$", re.IGNORECASE)
 _PLAIN_LINE = re.compile(r"([A-Za-z][A-Za-z0-9_-]*):(?:[ \t]+(.*))?")
-_OPENCODE_MODEL_VARIANT = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_./:@-]+#[A-Za-z0-9_.-]+")
 
 
 def _scalar(raw: str) -> str | None:
@@ -1788,7 +1760,7 @@ def _scalar(raw: str) -> str | None:
 
 
 def _profile(
-    stem: str, text: str, pi_mode: bool = False, agent: str = WORKER_NAME, *, opencode: bool = False
+    stem: str, text: str, pi_mode: bool = False, agent: str = WORKER_NAME
 ) -> tuple[bool, dict[str, str], list[str]]:
     """Whether a file may be `agent`'s profile, with its fields and the problems of reading it.
 
@@ -1857,11 +1829,7 @@ def _profile(
         elif value is None:
             problems.append(f"the value of {key!r} cannot be read safely")
         elif pi_mode and "#" in raw:
-            if opencode and key == "model" and _OPENCODE_MODEL_VARIANT.fullmatch(value):
-                fields[key] = value
-            else:
-                detail = "outside a simple model variant" if opencode else "which Pi keeps as part of it"
-                problems.append(f"the value of {key!r} holds '#', {detail}")
+            problems.append(f"the value of {key!r} holds '#', which Pi keeps as part of it")
         elif raw.strip()[:1] not in ('"', "'") and (": " in value or value.endswith(":") or value.startswith("- ")):
             problems.append(f"YAML cannot read the value of {key!r} unquoted")
         else:
@@ -1873,93 +1841,6 @@ def _profile(
             "the frontmatter can be read two ways: --- before the closing line, a '...' line, or an unprintable character"
         )
     return True, fields, problems
-
-
-def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    keys = [key for key, _ in pairs]
-    if len(keys) != len(set(keys)):
-        raise ValueError("a key appears twice")
-    return dict(pairs)
-
-
-def _opencode_rule(line: str) -> dict[str, str] | None:
-    """One permission rule written as a JSON object on its own list line, or None for anything else."""
-    if not line.startswith("  - {"):
-        return None
-    try:
-        rule = json.loads(line[4:], object_pairs_hook=_unique_object)
-    except ValueError:
-        return None
-    if set(rule) != {"action", "resource", "effect"} or not all(isinstance(value, str) for value in rule.values()):
-        return None
-    return rule
-
-
-def _opencode_profile(
-    stem: str, text: str, agent: str = WORKER_NAME
-) -> tuple[bool, dict[str, str], list[str], list[dict[str, str]]]:
-    """_profile for a file whose `permissions:` list holds one JSON rule per line; other lists are refused.
-
-    OpenCode needs `---` as the first characters, a BOM aside, so nothing else is trimmed here: a file behind a
-    blank line has no frontmatter for it, and so none of these rules.
-    """
-    lines = text.removeprefix("\ufeff").replace("\r\n", "\n").split("\n")
-    if not lines[0].startswith("---"):
-        candidate = stem.casefold() == agent
-        unread = ["OpenCode reads no frontmatter: the first line must open it"] if candidate else []
-        return candidate, {}, unread, []
-    end = next((i for i in range(1, len(lines)) if lines[i].rstrip(" \t") == "---"), len(lines))
-    # What the two could read differently: a lone CR or an unprintable character, and a `---` that only
-    # trimming would take as the end.
-    unclear = any(
-        any(not char.isprintable() and char != "\t" for char in line) or (index and line.strip() == "---")
-        for index, line in enumerate(lines[:end])
-    )
-    rules: list[dict[str, str]] = []
-    kept: list[str] = []
-    in_frontmatter = True
-    in_rules = False
-    for index, line in enumerate(lines):
-        if index and line.strip() == "---":
-            in_frontmatter = False
-        if in_frontmatter and in_rules:
-            rule = _opencode_rule(line)
-            if rule is not None:
-                rules.append(rule)
-                continue
-        in_rules = in_frontmatter and line == "permissions:"
-        # A stand-in value, so the key is read, and counted twice if repeated, like any other.
-        kept.append("permissions: listed" if in_rules else line)
-    # Keep the conservative Pi checks except for OpenCode's native model variant suffix.
-    candidate, fields, problems = _profile(stem, "\n".join(kept), pi_mode=True, agent=agent, opencode=True)
-    if unclear and candidate:
-        problems.append("the frontmatter cannot be read as OpenCode reads it: an unprintable character or indented ---")
-    return candidate, fields, problems, rules
-
-
-def _opencode_worker_problems(
-    fields: dict[str, str], rules: list[dict[str, str]], read_only: set[str], servers: list[str]
-) -> list[str]:
-    problems: list[str] = []
-    for key in sorted(set(fields) - OPENCODE_WORKER_FRONTMATTER - {"permissions"}):
-        problems.append(f"frontmatter key {key!r} is not one the OpenCode worker profile carries")
-    if fields.get("mode") != "subagent":
-        problems.append("mode must be 'subagent'")
-    if not rules:
-        problems.append("the permissions list is missing or empty: without it the worker has every tool")
-    for rule in rules:
-        action, effect = rule["action"], rule["effect"]
-        if rule["resource"] != "*":
-            problems.append(f"the rule for {action!r} must cover every resource")
-        if effect == "allow" and action not in read_only:
-            problems.append(f"allow of {action!r}: only a read-only MCP tool may be allowed")
-        elif effect not in ("allow", "deny"):
-            problems.append(f"rule effect {effect!r} for {action!r} must be allow or deny")
-    denied = {rule["action"] for rule in rules if rule["effect"] == "deny" and rule["resource"] == "*"}
-    for required in (*OPENCODE_WORKER_DENIED, *(f"{server}_*" for server in servers)):
-        if required not in denied:
-            problems.append(f"permissions must deny {required!r}")
-    return problems
 
 
 def _worker_problems(fields: dict[str, str], read_only: set[str]) -> list[str]:
@@ -2066,16 +1947,6 @@ def _agent_scopes(runtime: str, here: Path, root: Path | None) -> tuple[list[tup
             if folder == home_resolved:
                 break
             folders.append(folder)
-    if runtime == "opencode":
-        # OpenCode reads project folders from the launch folder up to the filesystem root.
-        scopes = [
-            ("project", folder / ".opencode" / name)
-            for folder in (here, *here.parents)
-            for name in OPENCODE_AGENT_FOLDERS
-        ]
-        user_home = Path.home() / ".config" / "opencode"
-        scopes.extend(("user", user_home / name) for name in OPENCODE_AGENT_FOLDERS)
-        return scopes, []
     if runtime == "pi":
         pi_home = Path(os.environ.get("PI_CODING_AGENT_DIR") or (Path.home() / ".pi" / "agent")).expanduser()
         scopes = [
@@ -2096,7 +1967,7 @@ def _scan_profiles(
     agent: str,
     runtime: str,
     scopes: list[tuple[str, Path]],
-    check: Callable[[dict[str, str], list[dict[str, str]]], list[str]],
+    check: Callable[[dict[str, str]], list[str]],
 ) -> tuple[list[str], list[str]]:
     """The scope of every file that may be `agent`'s profile, and what is wrong with any of them."""
     problems: list[str] = []
@@ -2107,7 +1978,7 @@ def _scan_profiles(
             continue
         files, issues = _agent_files(folder)
         problems += [f"{scope}: {issue}" for issue in issues]
-        named: list[tuple[str, dict[str, str], list[dict[str, str]]]] = []
+        named: list[tuple[str, dict[str, str]]] = []
         for path in files:
             label = f"{scope} profile {path.relative_to(folder)}"
             try:
@@ -2115,23 +1986,17 @@ def _scan_profiles(
             except (OSError, Refused, UnicodeDecodeError):
                 problems.append(f"{label} is not a readable regular text file")
                 continue
-            rules: list[dict[str, str]] = []
-            if runtime == "opencode":
-                # The folder name tells `agents` from the older `agent` and `mode` folders.
-                label = f"{scope} profile {path.relative_to(folder.parent)}"
-                candidate, fields, issues, rules = _opencode_profile(path.stem, text, agent=agent)
-            else:
-                candidate, fields, issues = _profile(path.stem, text, pi_mode=runtime == "pi", agent=agent)
+            candidate, fields, issues = _profile(path.stem, text, pi_mode=runtime == "pi", agent=agent)
             if candidate:
-                named.append((label, fields, rules))
+                named.append((label, fields))
                 problems += [f"{label}: {issue}" for issue in issues]
         if scope == "user":
-            user_named.extend(label for label, _, _ in named)
+            user_named.extend(label for label, _ in named)
         elif len(named) > 1:
-            labels = ", ".join(label for label, _, _ in named)
+            labels = ", ".join(label for label, _ in named)
             problems.append(f"{scope}: more than one profile may be {agent}: {labels}")
-        for label, fields, rules in named:
-            problems += [f"{label}: {issue}" for issue in check(fields, rules)]
+        for label, fields in named:
+            problems += [f"{label}: {issue}" for issue in check(fields)]
         found += [scope] * len(named)
     if len(user_named) > 1:
         problems.append(f"user: more than one profile may be {agent}: " + ", ".join(user_named))
@@ -2156,13 +2021,10 @@ def cmd_worker_profile(args: dict) -> dict:
     policy = read_json(mcp_policy_path(), "mcp_operations.yaml")
     runtime = runtime_name()
     pi_mode = runtime == "pi"
-    servers = list(policy.get("servers") or {})
 
     def tool_name(server: str, tool: str) -> str:
         if pi_mode:
             return f"mcp:{server}/{tool}"
-        if runtime == "opencode":
-            return f"{server}_{re.sub(r'[^A-Za-z0-9_-]', '_', tool)}"
         return f"mcp__{server}__{tool}"
 
     read_only = {
@@ -2181,9 +2043,7 @@ def cmd_worker_profile(args: dict) -> dict:
         read_state(directory)
     scopes, settings_scopes = _agent_scopes(runtime, here, root)
 
-    def check(fields: dict[str, str], rules: list[dict[str, str]]) -> list[str]:
-        if runtime == "opencode":
-            return _opencode_worker_problems(fields, rules, read_only, servers)
+    def check(fields: dict[str, str]) -> list[str]:
         return (_pi_worker_problems if pi_mode else _worker_problems)(fields, read_only)
 
     found, problems = _scan_profiles(WORKER_NAME, runtime, scopes, check)
@@ -2217,29 +2077,6 @@ def _pi_specialist_problems(fields: dict[str, str]) -> list[str]:
     return problems
 
 
-def _opencode_specialist_problems(rules: list[dict[str, str]]) -> list[str]:
-    if not rules:
-        return ["the permissions list is missing or empty: without it the agent has every tool"]
-    problems: list[str] = []
-    denies_edit = False
-    for rule in rules:
-        action, effect = rule["action"], rule["effect"]
-        if effect == "deny":
-            denies_edit = denies_edit or (action == "edit" and rule["resource"] == "*")
-            continue
-        # OpenCode matches an action as a pattern, and a later rule wins. Rather than match as it does, a rule
-        # that opens anything has to name one action literally.
-        if effect not in ("allow", "ask"):
-            problems.append(f"rule effect {effect!r} for {action!r} must be allow, ask or deny")
-        elif not _OPENCODE_ACTION.fullmatch(action):
-            problems.append(f"{effect} of {action!r}: only a deny rule may use a pattern")
-        elif action.casefold() == "edit" or (effect == "allow" and action.casefold() == "shell"):
-            problems.append(f"{effect} of {action!r} lets the agent change files")
-    if not denies_edit:
-        problems.append("permissions must deny 'edit' for every resource")
-    return problems
-
-
 def cmd_specialist_profile(name: str) -> dict:
     """Check that no file the runtime may load as this specialist grants an editing tool (read-only)."""
     if name not in SPECIALISTS:
@@ -2252,13 +2089,10 @@ def cmd_specialist_profile(name: str) -> dict:
     except Refused:
         # A delegation outside a repository (research, say) is still checked.
         root = None
-        if runtime != "opencode":
-            unchecked.append("not inside a git worktree: project agent folders were read up to HOME only")
+        unchecked.append("not inside a git worktree: project agent folders were read up to HOME only")
     scopes, settings_scopes = _agent_scopes(runtime, here, root)
 
-    def check(fields: dict[str, str], rules: list[dict[str, str]]) -> list[str]:
-        if runtime == "opencode":
-            return _opencode_specialist_problems(rules)
+    def check(fields: dict[str, str]) -> list[str]:
         if runtime == "pi":
             return _pi_specialist_problems(fields)
         return _tool_problems(fields, _CLAUDE_TOOL_NAME, CLAUDE_EDITING_TOOLS)
@@ -2592,6 +2426,7 @@ STATS_SALT = "b-agentic-run-stats:v1:"
 # The reason b-state-core.mjs BUDGET_REASON gives the run time budget's block (ADR-039).
 BUDGET_REASON = "run time budget reached"
 # The install home of each runtime, below the user's home: the store lives beside the installed helpers.
+# "opencode" stays so old run-stats stores remain readable after the runtime was removed (ADR-068).
 STATS_HOMES = {
     "claude": (".claude", "b-agentic"),
     "pi": (".pi", "agent", "b-agentic"),

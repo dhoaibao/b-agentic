@@ -85,5 +85,5 @@ Evidence: [`references/mcp_operations.yaml`](../../references/mcp_operations.yam
 [`skills/registry.yaml`](../../skills/registry.yaml),
 [`skills/b-research/prompt.md`](../../skills/b-research/prompt.md),
 [`claude/hooks/b-alexandria-guard.mjs`](../../claude/hooks/b-alexandria-guard.mjs),
-[`pi/extensions/b-agentic/guard.mjs`](../../pi/extensions/b-agentic/guard.mjs), and
-[`opencode/plugins/b-agentic/plugin-guard.mjs`](../../opencode/plugins/b-agentic/plugin-guard.mjs).
+[`pi/extensions/b-agentic/guard.mjs`](../../pi/extensions/b-agentic/guard.mjs). The OpenCode guard plugin was
+removed with the runtime by [ADR-068](ADR-068-opencode-runtime-removed.md).

@@ -572,7 +572,7 @@ rc=0
 out=$(env HOME="$home" bash "$root/install.sh" --runtime=nonsense 2>"$work/stderr") || rc=$?
 err=$(cat "$work/stderr")
 expect_refused "--runtime=nonsense"
-grep -Fq 'only claude, pi, opencode, and all' <<<"$err" || fail "the refusal must name the supported runtimes: $err"
+grep -Fq 'only claude, pi, and all' <<<"$err" || fail "the refusal must name the supported runtimes: $err"
 [ -z "$(find "$home" -mindepth 1 -not -path "$home/.pi" -not -path "$home/.pi/agent")" ] || fail "a refused run left files: $(find "$home" -mindepth 1 | head)"
 
 # --- optional components follow --with and --without --------------------------------------------------------

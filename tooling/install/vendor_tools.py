@@ -16,7 +16,6 @@ if TYPE_CHECKING:
     from claude_install_ui import Ui
 
 CLAUDE_INSTALL_CMD = "curl -fsSL https://claude.ai/install.sh | bash"
-OPENCODE_INSTALL_CMD = "curl -fsSL https://opencode.ai/v2/install | bash"
 PI_INSTALL_CMD = "curl -fsSL https://pi.dev/install.sh | sh"
 RTK_INSTALL_CMD = "curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh"
 CODEGRAPH_INSTALL_CMD = "curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh"
@@ -24,8 +23,6 @@ HERDR_APP_INSTALL_CMD = "curl -fsSL https://releases.herdr.dev/app/install.sh | 
 HERDR_MODS_INSTALL_CMD = "curl -fsSL https://raw.githubusercontent.com/dhoaibao/herdr-mods/main/install.sh | sh"
 RTK_HOOK_CMD = "rtk init -g --hook-only --auto-patch"
 RTK_PI_HOOK_CMD = "rtk init -g --agent pi --hook-only --auto-patch"
-# --no-patch: without it rtk also writes under ~/.claude, which this runtime's install never touches.
-RTK_OPENCODE_HOOK_CMD = "rtk init -g --opencode --hook-only --no-patch"
 
 RUNTIME_TOOLS: dict[str, tuple[tuple[str, str], ...]] = {
     "claude": (
@@ -40,16 +37,9 @@ RUNTIME_TOOLS: dict[str, tuple[tuple[str, str], ...]] = {
         ("codegraph", CODEGRAPH_INSTALL_CMD),
         ("herdr-app", HERDR_APP_INSTALL_CMD),
     ),
-    "opencode": (
-        ("opencode", OPENCODE_INSTALL_CMD),
-        ("rtk", RTK_INSTALL_CMD),
-        ("codegraph", CODEGRAPH_INSTALL_CMD),
-        ("herdr-app", HERDR_APP_INSTALL_CMD),
-    ),
     "all": (
         ("claude", CLAUDE_INSTALL_CMD),
         ("pi", PI_INSTALL_CMD),
-        ("opencode", OPENCODE_INSTALL_CMD),
         ("rtk", RTK_INSTALL_CMD),
         ("codegraph", CODEGRAPH_INSTALL_CMD),
         ("herdr-app", HERDR_APP_INSTALL_CMD),
@@ -59,11 +49,6 @@ RUNTIME_TOOLS: dict[str, tuple[tuple[str, str], ...]] = {
 
 def local_bin_dir() -> Path:
     return Path.home() / ".local" / "bin"
-
-
-def opencode_bin_dir() -> Path:
-    """Where OpenCode's own install script puts `opencode`."""
-    return Path.home() / ".opencode" / "bin"
 
 
 def herdr_config_home() -> Path:
@@ -77,7 +62,7 @@ def find_tool(name: str) -> str | None:
     found = shutil.which(name)
     if found is not None:
         return found
-    candidate = (opencode_bin_dir() if name == "opencode" else local_bin_dir()) / name
+    candidate = local_bin_dir() / name
     try:
         if candidate.is_file() and os.access(candidate, os.X_OK):
             return str(candidate)
@@ -125,18 +110,6 @@ def pi_rtk_hook_present() -> bool:
     return path.is_symlink() or path.exists()
 
 
-def opencode_rtk_plugin_path() -> Path:
-    """The plugin `rtk init -g --opencode` writes. rtk ignores XDG_CONFIG_HOME, which the OpenCode installer
-    refuses when it names another folder."""
-    return Path.home() / ".config" / "opencode" / "plugins" / "rtk.ts"
-
-
-def opencode_rtk_plugin_present() -> bool:
-    """Whether anything sits at the plugin path, a dangling link included."""
-    path = opencode_rtk_plugin_path()
-    return path.is_symlink() or path.exists()
-
-
 def _run_shell(command: str) -> int:
     result = subprocess.run(
         ["bash", "-o", "pipefail", "-c", command],
@@ -163,15 +136,6 @@ def _run_pi_hook(rtk_path: str) -> int:
         [rtk_path, *RTK_PI_HOOK_CMD.split()[1:]],
         stdin=subprocess.DEVNULL,
         env=env,
-        check=False,
-    )
-    return result.returncode
-
-
-def _run_opencode_hook(rtk_path: str) -> int:
-    result = subprocess.run(
-        [rtk_path, *RTK_OPENCODE_HOOK_CMD.split()[1:]],
-        stdin=subprocess.DEVNULL,
         check=False,
     )
     return result.returncode
@@ -271,24 +235,6 @@ def offer(runtime: str, ui: Ui) -> tuple[list[str], set[str]]:
                 warnings.append("rtk Pi hook init cancelled")
             except OSError as exc:
                 warnings.append(f"could not set up the rtk Pi hook: {exc}")
-
-    if runtime in ("opencode", "all"):
-        rtk_path = find_tool("rtk")
-        if rtk_path is not None:
-            try:
-                if not opencode_rtk_plugin_present() and ui.confirm(
-                    f"Configure RTK OpenCode plugin ({RTK_OPENCODE_HOOK_CMD})?", default=False
-                ):
-                    ui.step("Configuring RTK OpenCode plugin", RTK_OPENCODE_HOOK_CMD)
-                    rc = _run_opencode_hook(rtk_path)
-                    if rc != 0:
-                        warnings.append(f"rtk OpenCode plugin init exited with status {rc}")
-                    else:
-                        installed.add("rtk-opencode-plugin")
-            except KeyboardInterrupt:
-                warnings.append("rtk OpenCode plugin init cancelled")
-            except OSError as exc:
-                warnings.append(f"could not set up the rtk OpenCode plugin: {exc}")
 
     if find_tool("herdr-app") is not None:
         config_home = herdr_config_home()

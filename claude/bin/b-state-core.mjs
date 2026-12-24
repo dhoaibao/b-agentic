@@ -6,12 +6,11 @@ export const STATE_SCHEMA = 1;
 
 // The runtime whose wrapper ran init, recorded in state.json (see runtimeName). A run started
 // before the field existed carries none, so it is optional and never filled in later.
+// "opencode" stays so older runs remain readable after the runtime was removed (ADR-068), as REVIEW_GATES keeps "codex".
 export const RUNTIMES = ["claude", "pi", "opencode"];
 
 // The Claude Code helper folder. Printed commands name the helpers alone (ADR-045).
 export const DEFAULT_HELPER_DIR = "~/.claude/b-agentic/bin";
-// The OpenCode wrappers set exactly this folder.
-export const OPENCODE_HELPER_DIR = "~/.config/opencode/b-agentic/bin";
 const SAFE_HELPER_DIR = /^(?:~\/|\/)[A-Za-z0-9._~/-]*$/;
 
 // A runtime that installs the wrappers elsewhere sets B_AGENTIC_HELPER_DIR. It only
@@ -25,12 +24,10 @@ export function helperDir(env = process.env) {
   return value.replace(/\/+$/, "") || DEFAULT_HELPER_DIR;
 }
 
-// Which runtime runs the helpers: the OpenCode folder is OpenCode, any other override is Pi,
-// and none is Claude Code. b_run_lib.py mirrors it as runtime_name().
+// Which runtime runs the helpers: none or the default folder is Claude Code, any other override is Pi.
+// b_run_lib.py mirrors it as runtime_name().
 export function runtimeName(env = process.env) {
-  const dir = helperDir(env);
-  if (dir === DEFAULT_HELPER_DIR) return "claude";
-  return dir === OPENCODE_HELPER_DIR ? "opencode" : "pi";
+  return helperDir(env) === DEFAULT_HELPER_DIR ? "claude" : "pi";
 }
 
 // Mirrored by on_pi() in b_run_lib.py.
@@ -42,7 +39,6 @@ export function onPi(env = process.env) {
 const OWNER_VARS = {
   claude: "CLAUDE_CODE_SESSION_ID",
   pi: "PI_SESSION_ID",
-  opencode: "OPENCODE_SESSION_ID",
 };
 
 export function ownerVar(env = process.env) {

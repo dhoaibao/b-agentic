@@ -5,6 +5,7 @@
 - Note: [ADR-030](ADR-030-pi-runtime-rendered-at-install.md) supersedes the no-second-runtime decision below by adding Pi as an opt-in second runtime; the OpenCode removal recorded here still stands.
 - Supersedes: ADR-019 (OpenCode as the second runtime)
 - Superseded in part by [ADR-059](ADR-059-opencode-replaces-pi.md): OpenCode returns, installed by `--runtime=opencode` under `~/.config/opencode`; the Claude Code installer still never writes there.
+- Superseded in part by [ADR-068](ADR-068-opencode-runtime-removed.md): OpenCode is removed again; Claude Code and Pi stay supported, and this removal decision applies again.
 
 ## Context
 

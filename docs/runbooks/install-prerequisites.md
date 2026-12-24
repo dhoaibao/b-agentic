@@ -3,16 +3,15 @@
 Install the tools b-agentic expects outside this repository, on Debian/Ubuntu
 Linux. Commands were checked against each project's official docs on 2026-11-09
 (and native `curl` installers for Pi, CodeGraph, Claude Code, and RTK were
-re-checked on 2026-11-23; OpenCode's on 2026-12-14). Re-check versions before pinning. On interactive
-terminal installs (`./install.sh`, `--runtime=pi`, or `--runtime=opencode` without `-y`,
+re-checked on 2026-11-23). Re-check versions before pinning. On interactive
+terminal installs (`./install.sh` or `--runtime=pi` without `-y`,
 `--dry-run`, `--uninstall`, or `--statusline-only`), the installer offers
 post-sync `[y/N]` prompts to run the native `curl` installers for missing
-`claude`/`pi`/`opencode`, `rtk`, `codegraph`, and the Herdr desktop app, and — on every
+`claude`/`pi`, `rtk`, `codegraph`, and the Herdr desktop app, and — on every
 interactive run, once the app and its config home (`~/.config/herdr-app`, or a
 non-empty `HERDR_APP_HOME`) exist — `herdr-mods` (plus
 `rtk init -g --hook-only --auto-patch` on Claude Code and
-`rtk init -g --agent pi --hook-only --auto-patch` on Pi, and
-`rtk init -g --opencode --hook-only --no-patch` on OpenCode, each only when that hook or plugin is
+`rtk init -g --agent pi --hook-only --auto-patch` on Pi, each only when that hook is
 missing); a missing Herdr config
 home only warns to open Herdr once and re-run; `bun`, `node`, `git`, and `curl`
 remain manual steps.
@@ -110,13 +109,6 @@ Which tool each MCP needs is listed in [REFERENCE.md](../../REFERENCE.md).
    cd <project> && codegraph init
    ```
 
-   For OpenCode (`--runtime=opencode`), install OpenCode itself with its native script when not using the
-   installer's interactive prompt. It installs into `~/.opencode/bin` and adds that folder to your shell file:
-
-   ```bash
-   curl -fsSL https://opencode.ai/v2/install | bash
-   ```
-
    For Pi (`--runtime=pi`), install Pi itself with its native script when not
    using the installer's interactive prompt:
 
@@ -185,9 +177,6 @@ not start servers or read secret values.
   their `rtk` form. It is user-owned: the installer offers it when the file is
   absent and leaves it alone on sync and uninstall. Remove it with
   `rtk init -g --agent pi --uninstall`.
-- **Optional rtk plugin on OpenCode:** `rtk init -g --opencode --hook-only --no-patch` writes only
-  `~/.config/opencode/plugins/rtk.ts`; without `--no-patch` it also writes under `~/.claude`. It is user-owned: the
-  installer offers it when the file is absent and leaves it alone on sync and uninstall. Delete the file to remove it.
 - **RTK edition:** the default build is Apache-2.0 plus BUSL-1.1. An
   Apache-2.0-only build is available with `RTK_EDITION=oss` on the install
   script. Install one edition only.

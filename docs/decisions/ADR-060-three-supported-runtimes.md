@@ -5,6 +5,8 @@
 - Supersedes: in part [ADR-059](ADR-059-opencode-replaces-pi.md) (OpenCode replacing Pi, the removal of Pi and of
   `--runtime=pi`, and `--runtime=all` pairing Claude Code with OpenCode once Pi is gone) and
   [ADR-034](ADR-034-all-runtimes-install.md) (`--runtime=all` covering two runtimes). The rest of both stays in effect.
+- Superseded in part by [ADR-068](ADR-068-opencode-runtime-removed.md): OpenCode is removed, `--runtime=all` covers only
+  Claude Code and Pi, and the OpenCode-only decisions below no longer apply.
 
 ## Context
 
@@ -48,6 +50,6 @@ wait for the extension's upstream to fix the Pi main flow instead of working aro
 - Removing Pi as ADR-059 planned: the user wants all three.
 - A b-agentic subagent extension or another workaround for the Pi main flow: the user chose to wait for upstream.
 
-Evidence: [`tooling/install/all_install.py`](../../tooling/install/all_install.py),
-[`tooling/install/opencode_install.py`](../../tooling/install/opencode_install.py), and
-[`tests/install/all-install-probe.sh`](../../tests/install/all-install-probe.sh).
+Evidence: [`tooling/install/all_install.py`](../../tooling/install/all_install.py) and
+[`tests/install/all-install-probe.sh`](../../tests/install/all-install-probe.sh). The OpenCode installer was deleted
+with the runtime by [ADR-068](ADR-068-opencode-runtime-removed.md).
