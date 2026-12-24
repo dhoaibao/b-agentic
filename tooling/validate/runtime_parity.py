@@ -39,6 +39,7 @@ SCENARIOS = (
         "b-agentic-audit",
         "Take latest released versions only from the main session's supplied `b-research` evidence.",
     ),
+    ("audit stats advice", "b-agentic-audit", "run `b-run stats --record` in the runtime that made them"),
     (
         "project audit latest versions",
         "b-audit",

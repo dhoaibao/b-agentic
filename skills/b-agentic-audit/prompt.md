@@ -95,8 +95,10 @@ supply its completed origin-freshness evidence:
   missing folder or helper is a one-line note, not an evidence gap. Never run `prune`.
 - `b-run stats` is read-only too (ADR-035): run it once beside `runs` and add
   its counts (store lines, repositories, this repository's finished runs not yet stored) to the same
-  housekeeping note. When runs are missing, recommend that the user run `b-run stats --record`; never
-  run `--record` yourself. A store that does not exist or is disabled is a one-line note, not a gap.
+  housekeeping note. When runs are missing, recommend that the user
+  run `b-run stats --record` in the runtime that made them (`runtime` in each run's `state.json`):
+  it skips other runtimes' runs. Never run `--record` yourself. A store that does not exist or is
+  disabled is a one-line note, not a gap.
 
 ## Finding discipline
 
