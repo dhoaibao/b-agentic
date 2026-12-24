@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-16
 - Supersedes: none. Refines [ADR-001](ADR-001-b-agentic-design-record.md) (MCP operation classes).
+- Superseded in part by [ADR-068](ADR-068-opencode-runtime-removed.md): the OpenCode runtime is removed; the decision stands on Claude Code and Pi.
 
 ## Context
 

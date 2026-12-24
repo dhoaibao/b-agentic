@@ -5,6 +5,7 @@
 - Note: [ADR-032](ADR-032-equal-runtimes-three-tier-support.md) supersedes the opt-in secondary-runtime framing and the four-weeks-unused kill criterion below; Pi and Claude Code are equal main-flow runtimes under the three-tier model, while Claude Code stays the default install and Pi stays rendered at install time. [ADR-033](ADR-033-opt-in-vendor-tool-installs.md) supersedes the "installer never installs Pi" rule below for explicit `[y/N]` prompts on an interactive terminal after sync.
 - Supersedes: [ADR-020](ADR-020-claude-code-only-again.md) and [ADR-027](ADR-027-antigravity-runtime-removed.md) (no-second-runtime decision), and the no-second-runtime lines of [ADR-001](ADR-001-b-agentic-design-record.md). Claude Code stays the default runtime and `install.sh --runtime=pi` installs the opt-in Pi runtime under `~/.pi/agent`.
 - Superseded by [ADR-059](ADR-059-opencode-replaces-pi.md): OpenCode replaces Pi as the second runtime. [ADR-060](ADR-060-three-supported-runtimes.md) reversed that in part: Pi stays supported beside OpenCode, so this record applies to Pi.
+- Note: [ADR-068](ADR-068-opencode-runtime-removed.md) removed the OpenCode runtime; Pi stays supported beside Claude Code, so this record still applies to Pi.
 
 ## Context
 

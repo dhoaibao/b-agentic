@@ -65,7 +65,7 @@ two facts that the fallback design hid:
   `bun check`, which read the Prettier, Oxlint, and TypeScript config files; markdownlint, lint-staged,
   and husky stay packages (`bun node_modules/.bin/<tool>`). `package.json`'s `packageManager` sets the
   oldest Bun the quality script and the pre-commit hook accept, and CI installs it; this does not
-  raise what the installer or the installed runtime needs. CI keeps Node for the Pi and OpenCode
+  raise what the installer or the installed runtime needs. CI keeps Node for the Pi
   guard cases.
 
 Evidence: [`install.sh`](../../install.sh),

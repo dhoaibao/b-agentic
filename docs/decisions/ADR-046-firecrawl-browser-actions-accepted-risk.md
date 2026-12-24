@@ -4,6 +4,7 @@
 - Date: 2026-11-30
 - Supersedes: none; refines [ADR-001](ADR-001-b-agentic-design-record.md) (which Firecrawl tools run without a prompt)
   and [ADR-023](ADR-023-per-agent-mcp-tool-scope.md) (which of them a specialist receives)
+- Note: [ADR-068](ADR-068-opencode-runtime-removed.md) removed the OpenCode runtime and its guard plugin; the accepted risk now concerns Claude Code and Pi.
 
 ## Context
 

@@ -4,10 +4,10 @@
 
 ADRs: why a choice was made over its alternatives. See
 [ADR-001](ADR-001-b-agentic-design-record.md) for the design baseline and
-[ADR-002](ADR-002-dual-runtime-support.md) for dual-runtime support,
+[ADR-002](ADR-002-dual-runtime-support.md) for the superseded dual-runtime support,
 [ADR-003](ADR-003-subagent-review-gate.md) for the subagent review gate,
 [ADR-004](ADR-004-codex-runtime.md) for the superseded Codex runtime, and
-[ADR-005](ADR-005-opencode-restored.md) for restoring OpenCode and removing Codex,
+[ADR-005](ADR-005-opencode-restored.md) for the superseded restore of OpenCode and removal of Codex,
 [ADR-006](ADR-006-retire-clickup-integration.md) for retiring ClickUp support, and
 [ADR-007](ADR-007-codex-first-review-gate.md) for the Codex-first review gate with the subagent fallback, and
 [ADR-008](ADR-008-claude-code-only.md) for removing OpenCode and TablePro, and
@@ -21,7 +21,7 @@ ADRs: why a choice was made over its alternatives. See
 [ADR-016](ADR-016-parallel-worker-steps.md) for the superseded parallel worker steps, each in its own worktree, and
 [ADR-017](ADR-017-bun-hook-runtime.md) for the managed hooks and status line running under Bun with Node as the fallback, and
 [ADR-018](ADR-018-bun-only-runtime.md) for Bun as the only runtime for Claude Code, superseding ADR-017, and
-[ADR-019](ADR-019-opencode-second-runtime.md) for OpenCode as the second runtime in place of Pi, superseding ADR-011, and
+[ADR-019](ADR-019-opencode-second-runtime.md) for the superseded OpenCode second runtime in place of Pi, superseding ADR-011, and
 [ADR-020](ADR-020-claude-code-only-again.md) for Claude Code only again, superseding ADR-019, and
 [ADR-021](ADR-021-codex-gate-without-repo-approval.md) for the Codex review gate without a per-repository approval, superseding parts of ADR-007, and
 [ADR-022](ADR-022-discussion-first-entry.md) for the discussion-first entry gate and the split of oversized requests, refining ADR-012, and
@@ -71,12 +71,12 @@ evidence in `b-browser`, refining ADR-001, and
 [ADR-056](ADR-056-pi-rtk-hook-prompt.md) for an opt-in RTK hook prompt on Pi, superseding ADR-033 in part and refining
 ADR-034, and
 [ADR-057](ADR-057-staging-and-amend-ask-rules.md) for ask prompts on stage-all and amend, superseding ADR-050 in part, and
-[ADR-059](ADR-059-opencode-replaces-pi.md) for OpenCode replacing Pi as the second runtime, with an owned
+[ADR-059](ADR-059-opencode-replaces-pi.md) for the superseded replacement of Pi with OpenCode, with an owned
 auto-mode plugin, and
 [ADR-060](ADR-060-three-supported-runtimes.md) for supporting Claude Code, Pi, and OpenCode, superseding ADR-059 and
-ADR-034 in part, and
+ADR-034 in part, itself superseded in part by ADR-068, and
 [ADR-061](ADR-061-opencode-anthropic-subagent-models.md) for explicit Anthropic defaults for the managed OpenCode
-subagents, superseding ADR-059 in part, and
+subagents, superseding ADR-059 in part, itself superseded in part by ADR-067 and ADR-068, and
 [ADR-062](ADR-062-pi-subagents-off-antigravity.md) for moving the managed Pi subagents off the Antigravity provider,
 refining ADR-030, and
 [ADR-063](ADR-063-fetch-origin-before-work.md) for fetching the current branch before a run or an edit task, refining
@@ -88,7 +88,7 @@ and the user's request in the review packet, refining ADR-009, ADR-010, and ADR-
 [ADR-066](ADR-066-direct-single-fact-lookup.md) for the main session looking up a single external fact itself,
 superseding ADR-001 in part, and
 [ADR-067](ADR-067-anthropic-5-6-subagent-models.md) for the Anthropic 5.6 models on the managed Pi and OpenCode
-subagents, superseding ADR-061 and ADR-062 in part, and
+subagents, superseding ADR-061 and ADR-062 in part, itself superseded in part by ADR-068, and
 [ADR-068](ADR-068-opencode-runtime-removed.md) for removing the OpenCode runtime and keeping Claude Code and Pi,
 superseding ADR-059 and ADR-060, ADR-061, and ADR-067 in part.
 

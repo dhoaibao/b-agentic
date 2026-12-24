@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-16
 - Supersedes: none. Refines [ADR-001](ADR-001-b-agentic-design-record.md) (kernel rule 3, branch freshness).
+- Note: [ADR-068](ADR-068-opencode-runtime-removed.md) removed the OpenCode runtime; "three runtimes" below now means Claude Code and Pi.
 
 ## Context
 
