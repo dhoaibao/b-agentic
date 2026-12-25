@@ -52,9 +52,10 @@ installers write their own binaries (outside `~/.claude`), and `rtk init -g
 - The kernel's "Peer agent messaging" section applies only when the user asks agents to talk to each other and adds no other rules: `herdr` skill under `HERDR_ENV=1`, otherwise `hc --skill` if `hc` is on `PATH`.
 - Optional components (`optional_components` in `skills/registry.yaml`: `notion` and
   `playwright-ext`) are installed only after a choice. Each is an MCP server entry and its
-  `mcp__<server>__*` `allow` rules; every skill is always installed. A terminal shows a checkbox list before the summary: nothing is checked on a fresh
-  install, and an existing install's recorded choice is pre-checked, so Enter keeps it. `--with=ID[,ID]` and
-  `--without=ID[,ID]` (additive, repeatable) answer non-interactively and skip the list. With `-y`,
+  `mcp__<server>__*` `allow` rules; every skill is always installed. A terminal shows a checkbox list
+  before the summary: nothing is checked on a fresh install, and an existing install's recorded choice is
+  pre-checked, so Enter keeps it. `--with=ID[,ID]` and `--without=ID[,ID]` (additive, repeatable) answer
+  non-interactively and skip the list. With `-y`,
   `--dry-run`, or no terminal, the choice recorded in the manifest is reused and a fresh install selects
   none. A component with no recorded choice, whether the manifest predates the feature or the component
   was added later (as `notion` was), is treated as selected when the manifest already owns it, so an
@@ -72,8 +73,9 @@ installers write their own binaries (outside `~/.claude`), and `rtk init -g
   falls back to its `mcp` `ask` catch-all, which an active classifier may resolve. Remove the entry if you no longer
   use the server, or, after the sync, add your own rule to `permissions.ask` in `~/.claude/settings.json`, such as
   `mcp__datagrip__*` or `mcp__drawio__*`, which prompts for every tool of that server. A removed skill you edited,
-  such as `b-drawio`, stays with a warning, and `scripts/skill-doctor.sh` lists it as `extra` and exits 1 until you
-  delete its folder under `~/.claude/skills/`.
+  such as `b-drawio`, stays, and every sync repeats the warning until you delete it: `~/.claude/skills/b-drawio/` on
+  Claude Code, where `scripts/skill-doctor.sh` also lists it as `extra` and exits 1, and
+  `~/.pi/agent/skills/b-drawio/` and `~/.pi/agent/prompts/b-drawio.md` on Pi, which has no such doctor.
 - `--statusline-only` installs `b-agentic/bin/b-statusline.mjs` and the `statusLine`
   entry in `settings.json` and nothing else: no skills, agents, hooks, kernel block, permissions, MCP
   servers, or optional components. An existing `statusLine` is kept with a warning, as in a full install.

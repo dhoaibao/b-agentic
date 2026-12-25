@@ -42,8 +42,9 @@ parameters through only because the installed file list depended on the selectio
   run a call without asking, and `bypassPermissions` skips the prompt. On Pi they fall back to the `mcp` `ask`
   catch-all, which an active permission classifier may resolve. Such a user can remove the entry or, after the sync,
   add an `ask` rule of their own, such as `mcp__drawio__*`.
-- A user who kept an edited `b-drawio` skill deletes its folder to make `skill-doctor` pass again. The skill has no
-  managed server behind it any more.
+- Every sync repeats the warning for an edited `b-drawio` file until the user deletes it: the skill folder under
+  `~/.claude/skills/` on Claude Code, which also makes `skill-doctor` pass again, and the skill folder and
+  the `b-drawio` prompt file under `~/.pi/agent/` on Pi. The skill has no managed server behind it any more.
 - A diagram request has no routing line. Writing a Mermaid block is an ordinary documentation change.
 - `b-init` changes the architecture README text of another repository at its next refresh. Existing `.drawio` files
   are neither converted nor removed.
