@@ -21,7 +21,6 @@ SERVERS = (
     "playwright",
     "playwright_ext",
     "notion",
-    "drawio",
     "shadcn",
 )
 

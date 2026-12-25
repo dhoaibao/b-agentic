@@ -1061,47 +1061,30 @@ def render_phase_contracts(skills: list[dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
-def validate_optional_components(skills: list[dict[str, Any]], policy: dict[str, Any]) -> list[str]:
-    """Optional components name real main-session skills and policy servers, never overlap, and can be
-    filtered out of both kernels (exactly one routing line per skill)."""
+def validate_optional_components(components: Any, policy: dict[str, Any]) -> list[str]:
+    """Optional components name policy servers and never overlap."""
     sys.path.insert(0, str(ROOT / "tooling" / "install"))
     try:
         import optional_components
     finally:
         sys.path.pop(0)
     try:
-        components = optional_components.load(ROOT)
+        components = optional_components.checked(components)
     except ValueError as exc:
         return [str(exc)]
     errors: list[str] = []
-    by_name = {skill.get("name"): skill for skill in skills if isinstance(skill, dict)}
     servers = policy.get("servers", {})
-    seen_skills: dict[str, str] = {}
     seen_servers: dict[str, str] = {}
     for key, component in components.items():
         label = f"optional_components.{key}"
-        if not component.get("skills") and not component.get("mcp_servers"):
-            errors.append(f"{label}: expected at least one skill or MCP server")
-        for name in component.get("skills", []):
-            skill = by_name.get(name)
-            if skill is None:
-                errors.append(f"{label}: unknown skill {name!r}")
-            elif skill.get("execution", {}).get("mode") != "main":
-                errors.append(f"{label}: {name} must run in the main session (a delegated skill needs its agent)")
-            if name in seen_skills:
-                errors.append(f"{label}: skill {name} is also in optional_components.{seen_skills[name]}")
-            seen_skills[name] = key
+        if not component.get("mcp_servers"):
+            errors.append(f"{label}: expected at least one MCP server")
         for name in component.get("mcp_servers", []):
             if name not in servers:
                 errors.append(f"{label}: MCP server {name!r} is not in the MCP operations policy")
             if name in seen_servers:
                 errors.append(f"{label}: server {name} is also in optional_components.{seen_servers[name]}")
             seen_servers[name] = key
-    for key, component in components.items():
-        try:
-            optional_components.filter_kernel(KERNEL_TEMPLATE_PATH.read_text(), set(component.get("skills", [])))
-        except (OSError, ValueError) as exc:
-            errors.append(f"optional_components.{key}: {KERNEL_TEMPLATE_PATH.relative_to(ROOT)}: {exc}")
     return errors
 
 
@@ -1239,18 +1222,8 @@ def validate_capabilities(contract: dict[str, Any], policy: dict[str, Any]) -> l
 
 
 def render_readme_skills_table(skills: list[dict[str, Any]]) -> str:
-    optional = {
-        name: component_id
-        for component_id, component in load_registry().get("optional_components", {}).items()
-        for name in component.get("skills", [])
-    }
-
-    def use(skill: dict[str, Any]) -> str:
-        component_id = optional.get(skill["name"])
-        return skill["use"] if component_id is None else f"{skill['use']} (optional: `--with={component_id}`)"
-
     rows = ["| Skill | Phase | Use |", "|---|---|---|"]
-    rows.extend(f"| `{skill['name']}` | {skill['phase']} | {use(skill)} |" for skill in skills)
+    rows.extend(f"| `{skill['name']}` | {skill['phase']} | {skill['use']} |" for skill in skills)
     return "\n".join(rows)
 
 
@@ -2599,6 +2572,16 @@ def validate_regressions(
     for good in ("<required>", "[optional]", "<a> [b]", bracketed(ARGUMENT_HINT_MAX)):
         if hint_errors(good):
             errors.append(f"skill regression: valid argument_hint {good!r} must pass")
+    component = {"label": "Sample", "mcp_servers": ["notion"]}
+    if validate_optional_components({"sample": component}, policy):
+        errors.append("optional component regression: an MCP-only component must pass")
+    for bad_component in (
+        {**component, "skills": ["b-plan"]},
+        {"label": "Sample"},
+        {**component, "mcp_servers": ["nope"]},
+    ):
+        if not validate_optional_components({"sample": bad_component}, policy):
+            errors.append(f"optional component regression: {bad_component!r} must fail")
     invalid_agents = json.loads(json.dumps(agents))
     invalid_agents["b-planner"].pop("model")
     if not validate_skills(skills, invalid_agents):
@@ -3035,7 +3018,7 @@ def canonical_errors(
         *validate_contracts(skills),
         *validate_policy(policy),
         *validate_agent_tools(agents, policy),
-        *validate_optional_components(skills, policy),
+        *validate_optional_components(load_registry().get("optional_components", {}), policy),
         *validate_capabilities(capabilities, policy),
         *validate_snapshot_cli(),
         *validate_artifacts_schema(),

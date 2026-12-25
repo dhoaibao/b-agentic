@@ -52,6 +52,9 @@ Superseded in part by [ADR-069](ADR-069-datagrip-tablepro-excalidraw-removed.md)
 Excalidraw components, their MCP servers, and the skill lines installed only with a sibling skill were removed, and
 this record now describes what is left.
 
+Superseded in part by [ADR-070](ADR-070-drawio-removed.md): the draw.io component and optional skills were removed;
+this record is updated in place.
+
 [ADR-059](ADR-059-opencode-replaces-pi.md) brought OpenCode back as a runtime
 rendered at install time, and [ADR-060](ADR-060-three-supported-runtimes.md)
 keeps Claude Code, Pi, and OpenCode all supported, with Pi main-flow parity
@@ -324,8 +327,8 @@ the ClickUp guard (removed by [ADR-006](ADR-006-retire-clickup-integration.md)),
 The ClickUp integration and related safety-hook decision in this section were
 superseded by [ADR-006](ADR-006-retire-clickup-integration.md).
 
-Nine base servers are configured in Claude Code's standard `mcpServers` shape:
-six are always installed, and the optional draw.io, Notion, and
+Eight base servers are configured in Claude Code's standard `mcpServers` shape:
+six are always installed, and the optional Notion and
 `playwright_ext` servers are added only after install opt-in.
 `references/mcp_operations.yaml` classifies every known tool, and each class maps to an allow or ask rule on
 `mcp__<server>__<tool>`; unclassified tools keep Claude Code's approval prompt.
@@ -388,9 +391,9 @@ unusual spelling can escape it, and it fails open on malformed input. That a hoo
 `ask` overrides the `allow` rule was not exercised live, and the `b-clickup`
 prompt rule against unapproved image references remains the second layer.
 
-Optional components: `b-drawio` and the
-skill-less `notion` and `playwright-ext` MCP servers, with their MCP servers, routing lines, and `allow`
-permission rules, are declared under `optional_components` in `skills/registry.yaml`. Generated assets stay complete;
+Optional components: the `notion` and `playwright-ext` MCP servers, with their `allow`
+permission rules, are declared under `optional_components` in `skills/registry.yaml`. Skills are never optional
+([ADR-070](ADR-070-drawio-removed.md)). Generated assets stay complete;
 the installers filter them after an explicit choice (checkbox, `--with`/`--without`),
 record the choice in the manifest, and remove a deselected component's recorded,
 unmodified assets on the next sync. `ask` and `deny` rules always ship, so a server

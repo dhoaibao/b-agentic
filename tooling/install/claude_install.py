@@ -704,9 +704,6 @@ class Installer:
             )
             self.selection = {key: key in picked for key in self.components}
 
-    def excluded_skills(self) -> set[str]:
-        return optional_components.excluded_skills(self.components, self.selection)
-
     def excluded_servers(self) -> set[str]:
         return optional_components.excluded_servers(self.components, self.selection)
 
@@ -887,7 +884,6 @@ class Installer:
             ).read_bytes()
             return files
         registry = json.loads((self.source / "skills" / "registry.yaml").read_text())
-        excluded = self.excluded_skills()
         # Skills call the agents, helpers, and wrappers below, so they are written last: an interrupted upgrade
         # then never publishes a skill that points at a command that was not installed yet.
         skills: dict[str, bytes] = {}
@@ -895,8 +891,6 @@ class Installer:
             name = skill["name"]
             if not isinstance(name, str) or not SKILL_NAME.fullmatch(name):
                 raise InstallError(f"registry skill name is not a safe b-* name: {name!r}")
-            if name in excluded:
-                continue
             skills[f"skills/{name}/SKILL.md"] = (self.source / "skills" / name / "SKILL.md").read_bytes()
         for path in sorted((self.source / "claude" / "agents").glob("b-*.md")):
             files[f"agents/{path.name}"] = path.read_bytes()
@@ -914,10 +908,6 @@ class Installer:
 
     def kernel_block(self) -> str:
         kernel = (self.source / "references" / "kernel.template.md").read_text().strip("\n")
-        try:
-            kernel = optional_components.filter_kernel(kernel, self.excluded_skills())
-        except ValueError as exc:
-            raise InstallError(str(exc)) from exc
         return f"{KERNEL_BLOCK_START}\n{kernel}\n{KERNEL_BLOCK_END}"
 
     # -- manifest -------------------------------------------------------------
@@ -1279,11 +1269,10 @@ class Installer:
 
     # -- operations -----------------------------------------------------------
     def payload_relatives(self) -> list[str]:
-        """Relative payload paths for the current selection without reading skill or agent bodies."""
+        """Relative payload paths without reading skill or agent bodies."""
         if self.statusline_only:
             return [f"b-agentic/bin/{STATUSLINE_SCRIPT}"]
         registry = json.loads((self.source / "skills" / "registry.yaml").read_text())
-        excluded = self.excluded_skills()
         files: list[str] = []
         for path in sorted((self.source / "claude" / "agents").glob("b-*.md")):
             files.append(f"agents/{path.name}")
@@ -1300,16 +1289,11 @@ class Installer:
             name = skill["name"]
             if not isinstance(name, str) or not SKILL_NAME.fullmatch(name):
                 raise InstallError(f"registry skill name is not a safe b-* name: {name!r}")
-            if name not in excluded:
-                files.append(f"skills/{name}/SKILL.md")
+            files.append(f"skills/{name}/SKILL.md")
         return files
 
     def cross_runtime_destinations(
-        self,
-        *,
-        for_uninstall: bool,
-        use_current_selection: bool = False,
-        include_unforced_optional: bool = True,
+        self, *, for_uninstall: bool
     ) -> tuple[list[tuple[str, Path]], InstallError | None, dict[str, Any]]:
         """Collect (label, resolved_target) pairs for cross-runtime comparison without local guards."""
 
@@ -1345,23 +1329,7 @@ class Installer:
                     raw_manifest, safe_relative, self.validate_manifest
                 )
         if not for_uninstall:
-            if use_current_selection or self.statusline_only:
-                payload_relatives = self.payload_relatives()
-            else:
-                saved = self.selection
-                try:
-                    manifest_for_selection = manifest if include_unforced_optional else {}
-                    self.selection = optional_components.resolve(
-                        self.components, manifest_for_selection, self.with_ids, self.without_ids
-                    )
-                    payload_relatives = self.payload_relatives()
-                except ValueError as exc:
-                    payload_relatives = []
-                    if manifest_error is None:
-                        manifest_error = InstallError(str(exc))
-                finally:
-                    self.selection = saved
-            relatives = merge_unique(relatives, payload_relatives)
+            relatives = merge_unique(relatives, self.payload_relatives())
         for relative in relatives:
             path = self.claude_dir / safe_relative(relative)
             try:

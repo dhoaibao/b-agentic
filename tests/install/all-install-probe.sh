@@ -143,20 +143,16 @@ grep -Fq 'for Pi' <<<"$out" || fail "--dry-run must report Pi plan: $out"
 if grep -Fq 'OpenCode' <<<"$out"; then fail "--dry-run must not mention OpenCode: $out"; fi
 
 home=$(fresh_home optional)
-run "$home" -y --with=drawio
-expect_ok "--with=drawio"
-[ -f "$home/.claude/skills/b-drawio/SKILL.md" ] || fail "--with=drawio missing in Claude"
-[ "$(jq -r '.mcpServers | has("drawio")' "$home/.claude.json")" = true ] || fail "drawio MCP missing in Claude"
-[ -f "$home/.pi/agent/skills/b-drawio/SKILL.md" ] || fail "--with=drawio missing in Pi"
-[ "$(jq -r '.mcpServers | has("drawio")' "$home/.pi/agent/mcp.json")" = true ] || fail "drawio MCP missing in Pi"
-[ ! -e "$home/.config/opencode" ] || fail "--with=drawio must not create ~/.config/opencode"
-run "$home" -y --without=drawio
-expect_ok "--without=drawio"
-[ ! -e "$home/.claude/skills/b-drawio" ] && [ "$(jq -r '.mcpServers | has("drawio")' "$home/.claude.json")" = false ] \
-  || fail "--without=drawio must remove drawio from Claude"
-[ ! -e "$home/.pi/agent/skills/b-drawio" ] && [ "$(jq -r '.mcpServers | has("drawio")' "$home/.pi/agent/mcp.json")" = false ] \
-  || fail "--without=drawio must remove drawio from Pi"
-[ ! -e "$home/.config/opencode" ] || fail "--without=drawio must not create ~/.config/opencode"
+run "$home" -y --with=notion
+expect_ok "--with=notion"
+[ "$(jq -r '.mcpServers | has("notion")' "$home/.claude.json")" = true ] || fail "notion MCP missing in Claude"
+[ "$(jq -r '.mcpServers | has("notion")' "$home/.pi/agent/mcp.json")" = true ] || fail "notion MCP missing in Pi"
+[ ! -e "$home/.config/opencode" ] || fail "--with=notion must not create ~/.config/opencode"
+run "$home" -y --without=notion
+expect_ok "--without=notion"
+[ "$(jq -r '.mcpServers | has("notion")' "$home/.claude.json")" = false ] || fail "--without=notion must remove notion from Claude"
+[ "$(jq -r '.mcpServers | has("notion")' "$home/.pi/agent/mcp.json")" = false ] || fail "--without=notion must remove notion from Pi"
+[ ! -e "$home/.config/opencode" ] || fail "--without=notion must not create ~/.config/opencode"
 echo "install probe passed: fresh-dryrun-optional"
 
 # --- AC-2: a preflight or planning refusal in any runtime writes nothing to any root -----------
@@ -821,7 +817,8 @@ grep -Fq 'Pi AGENTS.md' <<<"$tui_out" || fail "dup+cross replan must name Pi AGE
 [ "$(cat "$work/dup-replan.tree")" = "$(tree "$home")" ] || fail "dup+cross replan refusal modified HOME tree"
 [ "$shared_before" = "$(sha256sum "$shared" | cut -d" " -f1)" ] || fail "dup+cross replan modified shared target"
 
-# (j) manifest-free uninstall and --without exclusions ignore unowned hard-linked user files (R3-2).
+# (j) manifest-free uninstall, and an install beside skills no release ships any more (b-drawio, ADR-070), ignore
+# unowned hard-linked user files (R3-2).
 home=$(fresh_home unowned-uninstall)
 mkdir -p "$home/.claude/skills/b-plan" "$home/.claude/skills/b-review" \
   "$home/.pi/agent/skills/b-plan" "$home/.pi/agent/skills/b-review"
@@ -834,18 +831,19 @@ run "$home" --uninstall
 expect_ok "manifest-free uninstall with hard-linked user skills"
 [ "$before" = "$(tree "$home")" ] || fail "manifest-free uninstall modified user files"
 
-home=$(fresh_home excluded-install)
+home=$(fresh_home leftover-install)
 mkdir -p "$home/.claude/skills/b-drawio" "$home/.claude/skills/b-plan" \
   "$home/.pi/agent/skills/b-drawio"
 printf '# user claude drawio\n' >"$home/.claude/skills/b-drawio/SKILL.md"
 ln -f "$home/.claude/skills/b-drawio/SKILL.md" "$home/.claude/skills/b-plan/SKILL.md"
 ln -f "$home/.claude/skills/b-drawio/SKILL.md" "$home/.pi/agent/skills/b-drawio/SKILL.md"
-run "$home" -y --without=drawio
-expect_ok "install with --without=drawio and unowned hard-linked drawio files"
+run "$home" -y
+expect_ok "install beside unowned hard-linked drawio files"
 [ -f "$home/.claude/b-agentic/install.json" ] && [ -f "$home/.pi/agent/b-agentic/install.json" ] \
-  || fail "--without=drawio install missing manifests"
+  || fail "install beside leftover drawio files missing manifests"
+[ "$(cat "$home/.pi/agent/skills/b-drawio/SKILL.md")" = '# user claude drawio' ] || fail "the unowned leftover Pi skill changed"
 
-home=$(fresh_home excluded-replan)
+home=$(fresh_home leftover-replan)
 stub_bin="$work/stub-excluded"
 mkdir -p "$stub_bin"
 cp "$shims/pi" "$stub_bin/pi"
@@ -854,10 +852,10 @@ for tool in claude rtk codegraph herdr-app; do
 done
 chmod +x "$stub_bin"/*
 # shellcheck disable=SC2016
-link_excluded='!mkdir -p "$HOME/.claude/skills/b-drawio" "$HOME/.claude/skills/b-plan" "$HOME/.pi/agent/skills/b-drawio" && printf "# user drawio\n" >"$HOME/.claude/skills/b-drawio/SKILL.md" && ln -f "$HOME/.claude/skills/b-drawio/SKILL.md" "$HOME/.claude/skills/b-plan/SKILL.md" && ln -f "$HOME/.claude/skills/b-drawio/SKILL.md" "$HOME/.pi/agent/skills/b-drawio/SKILL.md"'
-tui_out=$(tui_run_path "$home" "$stub_bin:$novendor" "$all_cmd --without=drawio" "$link_excluded" y n n)
+link_leftover='!mkdir -p "$HOME/.claude/skills/b-drawio" "$HOME/.claude/skills/b-plan" "$HOME/.pi/agent/skills/b-drawio" && printf "# user drawio\n" >"$HOME/.claude/skills/b-drawio/SKILL.md" && ln -f "$HOME/.claude/skills/b-drawio/SKILL.md" "$HOME/.claude/skills/b-plan/SKILL.md" && ln -f "$HOME/.claude/skills/b-drawio/SKILL.md" "$HOME/.pi/agent/skills/b-drawio/SKILL.md"'
+tui_out=$(tui_run_path "$home" "$stub_bin:$novendor" "$all_cmd" "" "" "$link_leftover" y n n)
 [ -f "$home/.claude/b-agentic/install.json" ] && [ -f "$home/.pi/agent/b-agentic/install.json" ] \
-  || fail "--without=drawio replan must succeed: $tui_out"
+  || fail "a replan beside leftover drawio files must succeed: $tui_out"
 
 # (k) constructor MCP-file link (~/.claude.json -> ~/.pi/agent/settings.json) on install and uninstall (R4-1).
 home=$(fresh_home alias-mcp-install)
@@ -908,7 +906,7 @@ for dir_case in claude-root-to-pi pi-root-to-claude; do
   done
 done
 
-echo "install probe: cross-runtime-alias (m)-(p)"
+echo "install probe: cross-runtime-alias (m)-(o)"
 # (m) FIFO at install.json never blocks; known config alias still names both runtimes (R4-2).
 for runtime_dir in ".claude" ".pi/agent"; do
   for mode in install uninstall; do
@@ -979,35 +977,18 @@ for runtime_dir in ".claude" ".pi/agent"; do
   done
 done
 
-# (o) interactive install allows deselecting unowned hard-linked drawio skills recorded as selected (R4-3).
-home=$(fresh_home interactive-deselect-unowned)
-mkdir -p "$home/.claude/skills/b-drawio" "$home/.pi/agent/skills/b-drawio"
-printf '# pre-existing unowned claude drawio\n' >"$home/.claude/skills/b-drawio/SKILL.md"
-printf '# pre-existing unowned pi drawio\n' >"$home/.pi/agent/skills/b-drawio/SKILL.md"
+# (o) each runtime's checklist deselects a component recorded as selected (R4-3).
+home=$(fresh_home interactive-deselect)
 env -u CLAUDE_CONFIG_DIR -u PI_CODING_AGENT_DIR HOME="$home" PATH="$stub_bin:$novendor" \
-  bash "$root/install.sh" --runtime=all -y --with=drawio >/dev/null || fail "seed unowned drawio install failed"
-ln -f "$home/.claude/skills/b-drawio/SKILL.md" "$home/.pi/agent/skills/b-drawio/SKILL.md"
-[ "$(jq -r '.optional_components.drawio' "$home/.claude/b-agentic/install.json")" = true ] || fail "Claude manifest should record drawio=true"
-[ "$(jq -r '.files | has("skills/b-drawio/SKILL.md")' "$home/.claude/b-agentic/install.json")" = false ] || fail "Claude unowned drawio should not be in files"
-[ "$(jq -r '.optional_components.drawio' "$home/.pi/agent/b-agentic/install.json")" = true ] || fail "Pi manifest should record drawio=true"
-[ "$(jq -r '.files | has("skills/b-drawio/SKILL.md")' "$home/.pi/agent/b-agentic/install.json")" = false ] || fail "Pi unowned drawio should not be in files"
+  bash "$root/install.sh" --runtime=all -y --with=notion >/dev/null || fail "seed notion install failed"
+[ "$(jq -r '.optional_components.notion' "$home/.claude/b-agentic/install.json")" = true ] || fail "Claude manifest should record notion=true"
+[ "$(jq -r '.optional_components.notion' "$home/.pi/agent/b-agentic/install.json")" = true ] || fail "Pi manifest should record notion=true"
 tui_out=$(tui_run_path "$home" "$stub_bin:$novendor" "$all_cmd" " " " " y n n)
-[ "$(jq -r '.optional_components.drawio' "$home/.claude/b-agentic/install.json")" = false ] || fail "Claude drawio must be deselected: $tui_out"
-[ "$(jq -r '.optional_components.drawio' "$home/.pi/agent/b-agentic/install.json")" = false ] || fail "Pi drawio must be deselected: $tui_out"
+[ "$(jq -r '.optional_components.notion' "$home/.claude/b-agentic/install.json")" = false ] || fail "Claude notion must be deselected: $tui_out"
+[ "$(jq -r '.optional_components.notion' "$home/.pi/agent/b-agentic/install.json")" = false ] || fail "Pi notion must be deselected: $tui_out"
+[ "$(jq -r '.mcpServers | has("notion")' "$home/.claude.json")" = false ] || fail "deselecting must remove notion from Claude: $tui_out"
+[ "$(jq -r '.mcpServers | has("notion")' "$home/.pi/agent/mcp.json")" = false ] || fail "deselecting must remove notion from Pi: $tui_out"
 [ ! -e "$home/.config/opencode" ] || fail "--runtime=all must not create ~/.config/opencode"
-
-# (p) interactive install selecting an unselected Claude optional skill hard-linked to Pi AGENTS.md names cross-runtime alias (R4-3).
-home=$(fresh_home interactive-select-alias)
-mkdir -p "$home/.claude/skills/b-drawio" "$home/.pi/agent"
-printf '# shared pi agents\n' >"$home/.pi/agent/AGENTS.md"
-ln -f "$home/.pi/agent/AGENTS.md" "$home/.claude/skills/b-drawio/SKILL.md"
-before=$(tree "$home")
-inode_before=$(sha256sum "$home/.pi/agent/AGENTS.md" | cut -d" " -f1)
-tui_out=$(tui_run_refused "$home" "$stub_bin:$novendor" "$all_cmd" " " "")
-grep -Fq 'Claude Code skills/' <<<"$tui_out" || fail "selected-alias error must name Claude Code skill path: $tui_out"
-grep -Fq 'Pi AGENTS.md' <<<"$tui_out" || fail "selected-alias error must name Pi AGENTS.md: $tui_out"
-[ "$before" = "$(tree "$home")" ] || fail "selected-alias refusal modified HOME tree"
-[ "$inode_before" = "$(sha256sum "$home/.pi/agent/AGENTS.md" | cut -d" " -f1)" ] || fail "selected-alias refusal modified shared inode"
 
 echo "install probe: cross-runtime-alias (q)-(t)"
 # (q) constructor/preflight/manifest checks do not mask payload aliases (R5-1).

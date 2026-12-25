@@ -70,8 +70,8 @@ expect_ok() { [ "$rc" = 0 ] || fail "$1 (exit $rc: $err $out)"; }
 expect_refused() { [ "$rc" = 1 ] || fail "$1 (exit $rc, expected 1: $err $out)"; }
 
 pi_before=""
-# Optional components are never part of a default install: skills and servers they own are excluded.
-skills_expected=$(jq -r '(.skills | length) - ([.optional_components[].skills[]] | length)' "$root/skills/registry.yaml")
+# Every registry skill is always installed; optional components own only MCP servers (ADR-070).
+skills_expected=$(jq -r '.skills | length' "$root/skills/registry.yaml")
 
 # --- fresh install -------------------------------------------------------------
 home=$(fresh_home fresh)
@@ -131,17 +131,15 @@ jq -e '[.hooks.SessionStart[].hooks[].command | select(test("^/[^ ]*bun --no-env
 [ "$(jq -r '.statusLine.command | contains("b-agentic/bin/b-statusline.mjs")' "$claude/settings.json")" = true ] || fail "status line missing"
 [ "$(jq -r '[.hooks.PreToolUse[] | select(.matcher == "mcp__firecrawl__firecrawl_scrape") | .hooks[] | select(.command | contains("b-alexandria-guard.mjs")) | select(.onFailure == "block")] | length' "$claude/settings.json")" = 1 ] || fail "the scrape alexandria guard must run exactly once and fail closed"
 [ "$(jq -r '.mcpServers | keys | length' "$home/.claude.json")" = 6 ] || fail "base MCP servers: $(jq -c '.mcpServers | keys' "$home/.claude.json")"
-for server in drawio notion playwright_ext; do
+for server in notion playwright_ext; do
   [ "$(jq -r --arg s "$server" '.mcpServers | has($s)' "$home/.claude.json")" = false ] || fail "optional MCP server $server must not be installed by default"
 done
-if jq -e '[.permissions.allow[]] | map(select(test("^mcp__(drawio|notion|playwright_ext)__"))) | length > 0' "$claude/settings.json" >/dev/null; then fail "optional component allow rules must not be installed by default"; fi
-[ "$(jq -r '.permissions.ask | index("mcp__drawio__open_drawio_xml") != null' "$claude/settings.json")" = true ] || fail "ask rules of optional servers must stay so a configured server still prompts"
+if jq -e '[.permissions.allow[]] | map(select(test("^mcp__(notion|playwright_ext)__"))) | length > 0' "$claude/settings.json" >/dev/null; then fail "optional component allow rules must not be installed by default"; fi
+[ "$(jq -r '.permissions.ask | index("mcp__playwright_ext__browser_run_code_unsafe") != null' "$claude/settings.json")" = true ] || fail "ask rules of optional servers must stay so a configured server still prompts"
 [ "$(jq -r '.permissions.ask | index("mcp__notion__notion-calendar-list-events") != null' "$claude/settings.json")" = true ] || fail "notion ask rules must stay so a configured server still prompts"
 [ "$(jq -c '[.permissions.ask[] | select(startswith("Skill("))] | sort' "$claude/settings.json")" = "$(jq -c '[.servers | keys[] | "Skill(mcp__\(.)__*)"] | sort' "$root/references/mcp_operations.yaml")" ] \
   || fail "a default install must ask for the skills of every managed MCP server: $(jq -c '[.permissions.ask[] | select(startswith("Skill("))]' "$claude/settings.json")"
-[ ! -e "$claude/skills/b-drawio" ] || fail "the optional b-drawio skill must not be installed by default"
-if grep -Fq "\`b-drawio\`" "$claude/CLAUDE.md"; then fail "the kernel must not route to the uninstalled b-drawio"; fi
-[ "$(jq -c .optional_components "$claude/b-agentic/install.json")" = '{"drawio":false,"notion":false,"playwright-ext":false}' ] || fail "default selection must be recorded as all off"
+[ "$(jq -c .optional_components "$claude/b-agentic/install.json")" = '{"notion":false,"playwright-ext":false}' ] || fail "default selection must be recorded as all off"
 [ "$(jq -r '.mcpServers | has("clickup")' "$home/.claude.json")" = false ] || fail "ClickUp must not be installed"
 [ "$(jq -r .target "$claude/b-agentic/install.json")" = claude ] || fail "manifest target"
 if grep -Fiq 'codex' <<<"$out"; then fail "the next steps must not name Codex: $out"; fi
@@ -715,9 +713,9 @@ expect_ok "upgrade over an edited retired skill"
 grep -Fq 'modified since install' <<<"$err" || fail "no warning for the kept edited retired skill: $err"
 echo "install probe passed: skill-rename"
 
-# --- an upgrade retires the removed datagrip, tablepro, and excalidraw components (ADR-069) ---------------
-removed_components='datagrip tablepro excalidraw'
-# seed_removed <home>: the state a release that still shipped them left behind, all three recorded as selected.
+# --- an upgrade retires the removed datagrip, tablepro, excalidraw (ADR-069), and drawio (ADR-070) components ---
+removed_components='datagrip tablepro excalidraw drawio'
+# seed_removed <home>: the state a release that still shipped them left behind, all of them recorded as selected.
 seed_removed() {
   local dir="$1/.claude" id digest
   run "$1" -y
@@ -736,7 +734,7 @@ seed_removed() {
       .permissions.allow += ((["mcp__\($i)__old_read", "mcp__\($i)__mine"]) - .permissions.allow)
       | .permissions.ask += (["mcp__\($i)__old_write", "Skill(mcp__\($i)__*)"] - .permissions.ask)' \
       "$dir/settings.json" >"$work/s.json" && mv "$work/s.json" "$dir/settings.json"
-    # The DataGrip entry was always the user's; the other two were managed and recorded above.
+    # The DataGrip entry was always the user's; the others were managed and recorded above.
     jq --arg i "$id" '.mcpServers[$i] = (if $i == "datagrip" then {"command":"my-datagrip"} else {"type":"http","url":"https://example.invalid/\($i)"} end)' \
       "$1/.claude.json" >"$work/c.json" && mv "$work/c.json" "$1/.claude.json"
   done
@@ -752,10 +750,10 @@ for id in $removed_components; do
   [ "$(jq -c --arg p "mcp__${id}__" '[.permissions[][]? | select(type == "string" and contains($p))]' "$claude/settings.json")" = "[\"mcp__${id}__mine\"]" ] \
     || fail "only the user's own $id rule may stay: $(jq -c --arg p "mcp__${id}__" '[.permissions[][]? | select(type == "string" and contains($p))]' "$claude/settings.json")"
 done
-[ "$(jq -c '[.mcpServers | has("tablepro"), has("excalidraw")]' "$home/.claude.json")" = '[false,false]' ] || fail "the recorded unmodified servers must be removed"
+[ "$(jq -c '[.mcpServers | has("tablepro"), has("excalidraw"), has("drawio")]' "$home/.claude.json")" = '[false,false,false]' ] || fail "the recorded unmodified servers must be removed"
 [ "$(jq -c '.mcpServers.datagrip' "$home/.claude.json")" = '{"command":"my-datagrip"}' ] || fail "the user's datagrip entry changed"
-[ "$(jq -c '.optional_components | keys' "$claude/b-agentic/install.json")" = '["drawio","notion","playwright-ext"]' ] || fail "the manifest must list only the shipped components"
-if jq -c '[.files, .mcp, .settings]' "$claude/b-agentic/install.json" | grep -Eq 'datagrip|tablepro|excalidraw'; then fail "the manifest still records a removed component"; fi
+[ "$(jq -c '.optional_components | keys' "$claude/b-agentic/install.json")" = '["notion","playwright-ext"]' ] || fail "the manifest must list only the shipped components"
+if jq -c '[.files, .mcp, .settings]' "$claude/b-agentic/install.json" | grep -Eq 'datagrip|tablepro|excalidraw|drawio'; then fail "the manifest still records a removed component"; fi
 before=$(tree "$home")
 run "$home" -y
 expect_ok "re-run after the components were removed"
@@ -764,15 +762,37 @@ expect_ok "re-run after the components were removed"
 home=$(fresh_home removed-components-edited)
 claude="$home/.claude"
 seed_removed "$home"
-printf 'mine\n' >>"$claude/skills/b-tablepro/SKILL.md"
-jq '.mcpServers.tablepro.mine = true' "$home/.claude.json" >"$work/c.json" && mv "$work/c.json" "$home/.claude.json"
+for id in tablepro drawio; do
+  printf 'mine\n' >>"$claude/skills/b-$id/SKILL.md"
+  jq --arg i "$id" '.mcpServers[$i].mine = true' "$home/.claude.json" >"$work/c.json" && mv "$work/c.json" "$home/.claude.json"
+done
 run "$home" -y
 expect_ok "upgrade over an edited removed component"
-grep -Fxq 'mine' "$claude/skills/b-tablepro/SKILL.md" || fail "an edited removed skill must be kept"
-grep -Fq 'modified since install' <<<"$err" || fail "no warning for the kept edited skill: $err"
-[ "$(jq -c '.mcpServers.tablepro' "$home/.claude.json")" = '{"type":"http","url":"https://example.invalid/tablepro","mine":true}' ] || fail "an edited removed server must be kept unchanged"
+for id in tablepro drawio; do
+  [ "$(cat "$claude/skills/b-$id/SKILL.md")" = "previous release b-$id"$'\n'mine ] || fail "an edited removed skill must be kept unchanged: b-$id"
+  grep -F 'modified since install' <<<"$err" | grep -Fq "b-$id" || fail "no warning for the kept edited skill b-$id: $err"
+  [ "$(jq -c --arg i "$id" '.mcpServers[$i]' "$home/.claude.json")" = "{\"type\":\"http\",\"url\":\"https://example.invalid/$id\",\"mine\":true}" ] || fail "an edited removed server must be kept unchanged: $id"
+  if grep -Fq "\`b-$id\`" "$claude/CLAUDE.md"; then fail "the routing line must go even when the skill b-$id is kept"; fi
+done
 if [ -e "$claude/skills/b-excalidraw" ] || [ -e "$claude/skills/b-datagrip" ]; then fail "an unmodified removed skill was kept beside an edited one"; fi
-if grep -Fq "\`b-tablepro\`" "$claude/CLAUDE.md"; then fail "the routing line must go even when the skill is kept"; fi
+# The doctor lists a kept removed skill as extra, because no release ships it any more (ADR-070).
+if python3 "$root/tooling/validate/skill_doctor.py" --home "$home" >"$work/doctor.txt"; then fail "skill doctor must flag a kept removed skill: $(cat "$work/doctor.txt")"; fi
+grep -Fq 'extra b-drawio' "$work/doctor.txt" || fail "skill doctor must name the kept b-drawio skill as extra: $(cat "$work/doctor.txt")"
+# An install that left drawio out recorded only its ask rules: they go, and a rule of the user's stays.
+home=$(fresh_home removed-component-unselected)
+claude="$home/.claude"
+run "$home" -y
+expect_ok "install before drawio was removed"
+jq '.optional_components.drawio = false
+  | .settings.permissions.ask += (["mcp__drawio__old_write", "Skill(mcp__drawio__*)"] - .settings.permissions.ask)' \
+  "$claude/b-agentic/install.json" >"$work/m.json" && mv "$work/m.json" "$claude/b-agentic/install.json"
+jq '.permissions.ask += (["mcp__drawio__old_write", "Skill(mcp__drawio__*)", "mcp__drawio__mine"] - .permissions.ask)' \
+  "$claude/settings.json" >"$work/s.json" && mv "$work/s.json" "$claude/settings.json"
+run "$home" -y
+expect_ok "upgrade over an unselected drawio"
+[ "$(jq -c '[.permissions[][]? | select(type == "string" and contains("mcp__drawio__"))]' "$claude/settings.json")" = '["mcp__drawio__mine"]' ] \
+  || fail "only the user's own drawio rule may stay: $(jq -c '[.permissions[][]? | select(type == "string" and contains("mcp__drawio__"))]' "$claude/settings.json")"
+[ "$(jq -c '.optional_components' "$claude/b-agentic/install.json")" = '{"notion":false,"playwright-ext":false}' ] || fail "the manifest must drop the unselected drawio"
 # Naming a removed component is refused before anything is written.
 home=$(fresh_home removed-component-flags)
 before=$(tree "$home")
@@ -780,7 +800,7 @@ for id in $removed_components; do
   for flag in --with --without; do
     run "$home" -y "$flag=$id"
     expect_refused "$flag=$id"
-    grep -Fq "unknown optional component '$id' for $flag; valid ids: drawio, notion, playwright-ext" <<<"$err" || fail "$flag=$id must name the valid ids: $err"
+    grep -Fq "unknown optional component '$id' for $flag; valid ids: notion, playwright-ext" <<<"$err" || fail "$flag=$id must name the valid ids: $err"
   done
 done
 [ "$before" = "$(tree "$home")" ] || fail "a refused component flag wrote files"
@@ -1567,84 +1587,75 @@ echo "install probe passed: bootstrap-git"
 
 # --- optional components: flags, persistence, removal, legacy inference ------------------------------------
 opt_state() { jq -c '.optional_components' "$1/.claude/b-agentic/install.json"; }
-# opt_present <home> <id>: skill (when the component has one), routing line, rules, and server of one component are all installed.
+# opt_present <home> <id>: the allow rules and the server of one component are both installed.
 opt_present() {
-  local dir="$1/.claude" skill server
-  skill=$(jq -r --arg i "$2" '.optional_components[$i].skills[0] // empty' "$root/skills/registry.yaml")
+  local dir="$1/.claude" server
   server=$(jq -r --arg i "$2" '.optional_components[$i].mcp_servers[0]' "$root/skills/registry.yaml")
-  { [ -z "$skill" ] || { [ -f "$dir/skills/$skill/SKILL.md" ] && grep -Fq "\`$skill\`" "$dir/CLAUDE.md"; }; } \
-    && { ! jq -e --arg s "$server" '.mcpServers | has($s)' "$root/claude/configs/mcp.base.json" >/dev/null \
-      || [ "$(jq -r --arg s "$server" '.mcpServers | has($s)' "$1/.claude.json")" = true ]; } \
+  [ "$(jq -r --arg s "$server" '.mcpServers | has($s)' "$1/.claude.json")" = true ] \
     && jq -e --arg p "mcp__${server}__" '[.permissions.allow[] | select(startswith($p))] | length > 0' "$dir/settings.json" >/dev/null
 }
-# opt_absent <home> <id>: none of the four (or the three, for a component without a skill) is installed.
+# opt_absent <home> <id>: neither of the two is installed.
 opt_absent() {
-  local dir="$1/.claude" skill server
-  skill=$(jq -r --arg i "$2" '.optional_components[$i].skills[0] // empty' "$root/skills/registry.yaml")
+  local dir="$1/.claude" server
   server=$(jq -r --arg i "$2" '.optional_components[$i].mcp_servers[0]' "$root/skills/registry.yaml")
-  { [ -z "$skill" ] || { [ ! -e "$dir/skills/$skill" ] && ! grep -Fq "\`$skill\`" "$dir/CLAUDE.md"; }; } \
-    && [ "$(jq -r --arg s "$server" '.mcpServers | has($s)' "$1/.claude.json")" = false ] \
+  [ "$(jq -r --arg s "$server" '.mcpServers | has($s)' "$1/.claude.json")" = false ] \
     && ! jq -e --arg p "mcp__${server}__" '[.permissions.allow[] | select(startswith($p))] | length > 0' "$dir/settings.json" >/dev/null
 }
 home=$(fresh_home optional)
 run "$home" -y
 expect_ok "default install"
-for id in drawio notion playwright-ext; do opt_absent "$home" "$id" || fail "$id must be absent by default"; done
-run "$home" -y --with=drawio,playwright-ext
+for id in notion playwright-ext; do opt_absent "$home" "$id" || fail "$id must be absent by default"; done
+run "$home" -y --with=notion,playwright-ext
 expect_ok "select two components"
-{ opt_present "$home" drawio && opt_present "$home" playwright-ext; } || fail "selected components must be installed"
-opt_absent "$home" notion || fail "unselected components must stay absent"
+{ opt_present "$home" notion && opt_present "$home" playwright-ext; } || fail "selected components must be installed"
 home_one=$(fresh_home optional-one)
-run "$home_one" -y --with=drawio
-expect_ok "select one component"
-{ opt_present "$home_one" drawio && opt_absent "$home_one" playwright-ext && opt_absent "$home_one" notion; } || fail "an unselected component that ships an MCP server must stay absent"
 run "$home_one" -y --with=notion
+expect_ok "select one component"
+{ opt_present "$home_one" notion && opt_absent "$home_one" playwright-ext; } || fail "an unselected component that ships an MCP server must stay absent"
+[ "$(opt_state "$home_one")" = '{"notion":true,"playwright-ext":false}' ] || fail "a partial selection not persisted"
+run "$home_one" -y
+expect_ok "plain re-run keeps a partial selection"
+{ opt_present "$home_one" notion && opt_absent "$home_one" playwright-ext; } || fail "a plain re-run must keep a partial selection"
+run "$home_one" -y --with=playwright-ext
 expect_ok "add a second component later"
-{ opt_present "$home_one" drawio && opt_present "$home_one" notion && opt_absent "$home_one" playwright-ext; } || fail "a later --with must keep the recorded choice"
+{ opt_present "$home_one" notion && opt_present "$home_one" playwright-ext; } || fail "a later --with must keep the recorded choice"
 run "$home" -y
 expect_ok "plain re-run keeps the recorded choice"
-{ opt_present "$home" drawio && opt_present "$home" playwright-ext; } || fail "a plain re-run must not drop components"
-[ "$(opt_state "$home")" = '{"drawio":true,"notion":false,"playwright-ext":true}' ] || fail "selection not persisted"
+{ opt_present "$home" notion && opt_present "$home" playwright-ext; } || fail "a plain re-run must not drop components"
+[ "$(opt_state "$home")" = '{"notion":true,"playwright-ext":true}' ] || fail "selection not persisted"
 before=$(tree "$home")
 run "$home" -y
 expect_ok "idempotent re-run"
 [ "$before" = "$(tree "$home")" ] || fail "re-run changed files"
-run "$home" --dry-run --with=notion
+run "$home" --dry-run --without=notion
 expect_ok "dry-run"
 [ "$before" = "$(tree "$home")" ] || fail "dry-run changed files"
 run "$home" -y --without=playwright-ext
 expect_ok "deselect one of two components"
-{ opt_absent "$home" playwright-ext && opt_present "$home" drawio; } || fail "deselecting must remove only that component"
-# A modified skill and an edited server survive deselection (the server with a warning).
-printf 'mine\n' >>"$home/.claude/skills/b-drawio/SKILL.md"
-jq '.mcpServers.drawio.args += ["--mine"]' "$home/.claude.json" >"$work/edited.json"
-cp "$work/edited.json" "$home/.claude.json"
-run "$home" -y --without=drawio
-expect_ok "deselect an edited component"
-[ -f "$home/.claude/skills/b-drawio/SKILL.md" ] || fail "an edited skill must be kept"
-[ "$(jq -r '.mcpServers | has("drawio")' "$home/.claude.json")" = true ] || fail "an edited server must be kept"
-grep -Fq "although its optional component is not selected" <<<"$err" || fail "a kept edited server must warn: $err"
-if grep -Fq "\`b-drawio\`" "$home/.claude/CLAUDE.md"; then fail "the routing line must go even when the skill is kept"; fi
-# Invalid combinations refuse without changing anything.
+{ opt_absent "$home" playwright-ext && opt_present "$home" notion; } || fail "deselecting must remove only that component"
 before=$(tree "$home")
+run "$home" -y
+expect_ok "re-run after deselect"
+[ "$before" = "$(tree "$home")" ] || fail "a plain re-run after deselect must change nothing"
+# Invalid combinations refuse without changing anything.
 run "$home" -y --with=nope
 expect_refused "unknown id"
-run "$home" -y --with=drawio --without=drawio
+run "$home" -y --with=notion --without=notion
 expect_refused "same id in both flags"
-run "$home" --uninstall --with=drawio
+run "$home" --uninstall --with=notion
 expect_refused "flag with uninstall"
 [ "$before" = "$(tree "$home")" ] || fail "refusals changed files"
 # A manifest that predates the choice is inferred from what it owns.
 home=$(fresh_home optional-legacy)
-run "$home" -y --with=drawio,playwright-ext
-expect_ok "install two components"
+run "$home" -y --with=playwright-ext
+expect_ok "install one component"
 jq 'del(.optional_components)' "$home/.claude/b-agentic/install.json" >"$work/legacy-manifest.json"
 cp "$work/legacy-manifest.json" "$home/.claude/b-agentic/install.json"
 run "$home" -y
 expect_ok "upgrade a manifest without a recorded choice"
-for id in drawio playwright-ext; do opt_present "$home" "$id" || fail "$id must be kept for an existing install"; done
+opt_present "$home" playwright-ext || fail "playwright-ext must be kept for an existing install"
 opt_absent "$home" notion || fail "a component the manifest never owned must stay absent"
-[ "$(opt_state "$home")" = '{"drawio":true,"notion":false,"playwright-ext":true}' ] || fail "inferred selection must be recorded"
+[ "$(opt_state "$home")" = '{"notion":false,"playwright-ext":true}' ] || fail "inferred selection must be recorded"
 # Notion shipped in every install before it became optional, so an install that owns it keeps it when
 # its recorded choice has no notion key, and only an explicit --without removes it.
 home=$(fresh_home optional-notion-upgrade)
@@ -1687,6 +1698,10 @@ opt_present "$home" playwright-ext || fail "--with=playwright-ext must install t
 [ "$(jq -c '.mcpServers.playwright_ext' "$home/.claude.json")" = "$(jq -c '.mcpServers.playwright_ext' "$root/claude/configs/mcp.base.json")" ] || fail "the playwright_ext entry must equal the managed entry"
 ext_rule() { jq -r --arg l "$1" --arg r "mcp__playwright_ext__$2" '.permissions[$l] | index($r) != null' "$home/.claude/settings.json"; }
 [ "$(ext_rule allow browser_start_video)" = true ] || fail "the video tools must be allowed when selected"
+# Exactly the tools the policy lets run without a prompt are allowed.
+ext_allowed=$(jq -c '[.permissions.allow[] | select(startswith("mcp__playwright_ext__")) | sub("^mcp__playwright_ext__"; "")] | sort' "$home/.claude/settings.json")
+ext_policy=$(jq -c '[.classes as $c | .servers.playwright_ext.tools | to_entries[] | select($c[.value].native_permission == "allow") | .key] | sort' "$root/references/mcp_operations.yaml")
+[ "$ext_allowed" = "$ext_policy" ] || fail "exactly the playwright_ext tools the policy allows may be allowed: $ext_allowed"
 for tool in browser_run_code_unsafe browser_file_upload browser_drop browser_start_tracing; do
   [ "$(ext_rule ask "$tool")" = true ] || fail "playwright_ext $tool must ask"
 done
@@ -1695,13 +1710,14 @@ expect_ok "deselect playwright-ext"
 opt_absent "$home" playwright-ext || fail "--without=playwright-ext must remove the entry and its allow rules"
 [ "$(jq -r '.mcpServers | has("playwright")' "$home/.claude.json")" = true ] || fail "deselecting playwright-ext must keep playwright"
 [ "$(ext_rule ask browser_run_code_unsafe)" = true ] || fail "playwright_ext ask rules must stay after deselecting"
-# The doctor accepts a selection that leaves components out, and flags a missing selected one.
+# The doctor accepts a selection that leaves components out, and flags a missing skill.
 home=$(fresh_home optional-doctor)
-run "$home" -y --with=drawio
+run "$home" -y --with=notion
 expect_ok "doctor install"
 python3 "$root/tooling/validate/skill_doctor.py" --home "$home" >"$work/doctor.txt" || fail "skill doctor must pass for a partial selection: $(cat "$work/doctor.txt")"
-rm -rf "$home/.claude/skills/b-drawio"
-if python3 "$root/tooling/validate/skill_doctor.py" --home "$home" >"$work/doctor.txt"; then fail "skill doctor must flag a missing selected skill"; fi
+rm -rf "$home/.claude/skills/b-plan"
+if python3 "$root/tooling/validate/skill_doctor.py" --home "$home" >"$work/doctor.txt"; then fail "skill doctor must flag a missing skill"; fi
+grep -Fq 'missing b-plan' "$work/doctor.txt" || fail "skill doctor must name the missing skill: $(cat "$work/doctor.txt")"
 # The doctor flags what makes a skill's helper call fail with exit 126 or 127: a wrapper that is missing, not
 # executable, or execs a bun that is gone, and a missing b_run.py or artifacts.yaml. A fresh install passes.
 home=$(fresh_home doctor-wrappers)
@@ -1738,34 +1754,17 @@ mv "$home/.claude/b-agentic/references/artifacts.yaml" "$work/artifacts.yaml.sav
 doctor_flags "a missing artifacts.yaml" "b-agentic/references/artifacts.yaml"
 mv "$work/artifacts.yaml.saved" "$home/.claude/b-agentic/references/artifacts.yaml"
 python3 "$root/tooling/validate/skill_doctor.py" --home "$home" >"$work/doctor.txt" || fail "skill doctor must pass again once every file is restored: $(cat "$work/doctor.txt")"
-# The doctors: an unselected server is optional, a selected-but-missing one is not, and a kept modified skill is not "extra".
+# The MCP doctor: an unselected server is optional, a selected-but-missing one is not.
 home=$(fresh_home optional-doctors)
-run "$home" -y --with=drawio
+run "$home" -y --with=notion
 expect_ok "doctor install"
 mcp=$(python3 "$root/tooling/validate/mcp_doctor.py" --home "$home" --allow-degraded)
-grep -Fq 'notion: not installed: optional' <<<"$mcp" || fail "an unselected notion must be optional: $mcp"
 grep -Fq 'playwright_ext: not installed: optional' <<<"$mcp" || fail "an unselected playwright_ext must be optional: $mcp"
-jq 'del(.mcpServers.drawio)' "$home/.claude.json" >"$work/no-drawio.json"
-cp "$work/no-drawio.json" "$home/.claude.json"
+if grep -Fq 'notion: not installed' <<<"$mcp"; then fail "a selected notion must be reported as installed: $mcp"; fi
+jq 'del(.mcpServers.notion)' "$home/.claude.json" >"$work/no-notion.json"
+cp "$work/no-notion.json" "$home/.claude.json"
 mcp=$(python3 "$root/tooling/validate/mcp_doctor.py" --home "$home" --allow-degraded)
-grep -Fq 'drawio: missing:' <<<"$mcp" || fail "a selected but missing server must be reported missing: $mcp"
-home=$(fresh_home optional-kept-skill)
-run "$home" -y --with=drawio
-expect_ok "kept-skill install"
-printf 'mine\n' >>"$home/.claude/skills/b-drawio/SKILL.md"
-run "$home" -y --without=drawio
-expect_ok "deselect a modified skill"
-python3 "$root/tooling/validate/skill_doctor.py" --home "$home" >"$work/doctor.txt" || fail "a kept modified skill must not fail the doctor: $(cat "$work/doctor.txt")"
-# draw.io: the managed entry and exactly the read-only allow rules of the policy, only when selected.
-drawio_allow() { jq -c '[.permissions.allow[] | select(startswith("mcp__drawio__")) | sub("^mcp__drawio__"; "")] | sort' "$1/.claude/settings.json"; }
-drawio_reads=$(jq -c '[.classes as $c | .servers.drawio.tools | to_entries[] | select($c[.value].native_permission == "allow") | .key] | sort' "$root/references/mcp_operations.yaml")
-[ "$drawio_reads" = '["get_drawio_reference","search_shapes"]' ] || fail "the drawio policy must allow exactly its two reference tools: $drawio_reads"
-home=$(fresh_home optional-drawio)
-run "$home" -y --with=drawio
-expect_ok "select drawio"
-opt_present "$home" drawio || fail "--with=drawio must install the skill, routing line, server, and allow rules"
-[ "$(jq -cS '.mcpServers.drawio' "$home/.claude.json")" = "$(jq -cS '.mcpServers.drawio' "$root/claude/configs/mcp.base.json")" ] || fail "the drawio entry must equal the managed entry"
-[ "$(drawio_allow "$home")" = "$drawio_reads" ] || fail "exactly the drawio read tools may be allowed: $(drawio_allow "$home")"
+grep -Fq 'notion: missing:' <<<"$mcp" || fail "a selected but missing server must be reported missing: $mcp"
 # The doctor blocks on any referenced but unset variable, honors a default, and never prints a header value.
 home=$(fresh_home doctor-env)
 run "$home" -y
@@ -1788,41 +1787,21 @@ doctor_env
 grep -Fq 'context7: configured: remote endpoint present; not connected' <<<"$mcp" || fail "an entry without an env reference needs no variable: $mcp"
 if grep -Fq 'synthetic-literal' <<<"$mcp"; then fail "the doctor must not print a header value"; fi
 # A user's own differing entry is kept, selected or not.
-home=$(fresh_home optional-drawio-user)
+home=$(fresh_home optional-notion-differing)
 user_entry='{"type":"http","url":"http://127.0.0.1:9/mcp","headers":{"Authorization":"Bearer synthetic-user"}}'
-printf '{"mcpServers":{"drawio":%s}}\n' "$user_entry" >"$home/.claude.json"
-run "$home" -y --with=drawio
-expect_ok "select drawio over a user entry"
-grep -Fq "kept your existing MCP server 'drawio'" <<<"$err" || fail "a kept user drawio entry must warn: $err"
-opt_present "$home" drawio || fail "the skill and allow rules must install beside a user drawio entry"
-[ "$(jq -c '.mcpServers.drawio' "$home/.claude.json")" = "$user_entry" ] || fail "the user's drawio entry changed"
-run "$home" -y --without=drawio
-expect_ok "deselect drawio"
-[ "$(jq -c '.mcpServers.drawio' "$home/.claude.json")" = "$user_entry" ] || fail "deselecting changed the user's drawio entry"
-[ ! -e "$home/.claude/skills/b-drawio" ] || fail "deselecting must remove the unmodified b-drawio skill"
-if grep -Fq "\`b-drawio\`" "$home/.claude/CLAUDE.md"; then fail "deselecting must remove the b-drawio routing line"; fi
-[ "$(drawio_allow "$home")" = '[]' ] || fail "deselecting must remove the drawio allow rules"
-[ "$(jq -r '.permissions.ask | index("mcp__drawio__open_drawio_xml") != null' "$home/.claude/settings.json")" = true ] || fail "drawio ask rules must stay after deselecting"
+printf '{"mcpServers":{"notion":%s}}\n' "$user_entry" >"$home/.claude.json"
+notion_allow() { jq -c '[.permissions.allow[] | select(startswith("mcp__notion__"))]' "$home/.claude/settings.json"; }
+run "$home" -y --with=notion
+expect_ok "select notion over a user entry"
+grep -Fq "kept your existing MCP server 'notion'" <<<"$err" || fail "a kept user notion entry must warn: $err"
+opt_present "$home" notion || fail "the allow rules must install beside a user notion entry"
+[ "$(jq -c '.mcpServers.notion' "$home/.claude.json")" = "$user_entry" ] || fail "the user's notion entry changed"
+run "$home" -y --without=notion
+expect_ok "deselect notion over a user entry"
+[ "$(jq -c '.mcpServers.notion' "$home/.claude.json")" = "$user_entry" ] || fail "deselecting changed the user's notion entry"
+[ "$(notion_allow)" = '[]' ] || fail "deselecting must remove the notion allow rules: $(notion_allow)"
+[ "$(jq -r '.permissions.ask | index("mcp__notion__notion-calendar-list-events") != null' "$home/.claude/settings.json")" = true ] || fail "notion ask rules must stay beside a user entry"
 echo "install probe passed: optional-components"
-
-# No installed skill points at an optional skill that is not installed, and an installed one keeps its source bytes.
-home=$(fresh_home optional-references)
-run "$home" -y
-expect_ok "default install"
-for installed in "$home"/.claude/skills/*/SKILL.md; do
-  if grep -Fq '**b-drawio**' "$installed"; then fail "a default install must not reference the uninstalled b-drawio skill: $installed"; fi
-done
-run "$home" -y --with=drawio
-expect_ok "select drawio"
-cmp -s "$root/skills/b-drawio/SKILL.md" "$home/.claude/skills/b-drawio/SKILL.md" || fail "the installed b-drawio skill must keep its generated bytes"
-python3 "$root/tooling/validate/skill_doctor.py" --home "$home" >"$work/doctor.txt" || fail "skill doctor must pass for a selected skill: $(cat "$work/doctor.txt")"
-run "$home" -y --without=drawio
-expect_ok "deselect drawio"
-before=$(tree "$home")
-run "$home" -y
-expect_ok "re-run after deselect"
-[ "$before" = "$(tree "$home")" ] || fail "a plain re-run after deselect must change nothing"
-echo "install probe passed: optional-references"
 
 # --- status line only: one script and one settings entry, upgradeable, removable, never over a full install ---
 home=$(fresh_home statusline-only)
@@ -1849,7 +1828,7 @@ run "$home" -y --statusline-only
 expect_ok "status line re-run"
 [ "$before" = "$(tree "$home")" ] || fail "a status-line re-run must change nothing"
 # Flags that make no sense with it are refused.
-run "$home" -y --statusline-only --with=drawio
+run "$home" -y --statusline-only --with=notion
 expect_refused "--statusline-only with --with"
 run "$home" -y --statusline-only --uninstall
 expect_refused "--statusline-only with --uninstall"
@@ -2105,16 +2084,16 @@ done
 home=$(fresh_home tui-checkbox)
 tui_out=$(tui_run "$home" "$piped_install" " " y)
 grep -Fq 'Enter confirms' <<<"$tui_out" || fail "the checkbox list must be shown: $tui_out"
-grep -Fq '[ ] Notion' <<<"$tui_out" || fail "unselected components must show an empty box: $tui_out"
-opt_present "$home" drawio || fail "the toggled component must be installed"
-opt_absent "$home" notion || fail "an untouched component must stay absent"
+grep -Fq '[ ] Playwright extension' <<<"$tui_out" || fail "unselected components must show an empty box: $tui_out"
+opt_present "$home" notion || fail "the toggled component must be installed"
+opt_absent "$home" playwright-ext || fail "an untouched component must stay absent"
 tui_out=$(tui_run "$home" "$piped_install" "" y)
-opt_present "$home" drawio || fail "Enter on a re-sync must keep the installed component"
+opt_present "$home" notion || fail "Enter on a re-sync must keep the installed component"
 tui_out=$(tui_run "$home" "$piped_install" " " y)
-opt_absent "$home" drawio || fail "unchecking an installed component must remove it"
-tui_out=$(tui_run "$home" "$piped_install --with=notion" y)
+opt_absent "$home" notion || fail "unchecking an installed component must remove it"
+tui_out=$(tui_run "$home" "$piped_install --with=playwright-ext" y)
 if grep -Fq 'Enter confirms' <<<"$tui_out"; then fail "--with must skip the checkbox: $tui_out"; fi
-opt_present "$home" notion || fail "--with must install the component"
+opt_present "$home" playwright-ext || fail "--with must install the component"
 echo "install probe passed: tui"
 
 # --- opt-in vendor tool prompts (AC-1, AC-2, AC-3, AC-5, AC-7, AC-8) ---------------------------------

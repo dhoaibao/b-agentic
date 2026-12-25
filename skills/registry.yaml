@@ -60,9 +60,8 @@
     }
   },
   "optional_components": {
-    "drawio": {"label": "draw.io (b-drawio + drawio MCP)", "skills": ["b-drawio"], "mcp_servers": ["drawio"]},
-    "notion": {"label": "Notion (notion MCP; no b-agentic skill uses it)", "skills": [], "mcp_servers": ["notion"]},
-    "playwright-ext": {"label": "Playwright extension (playwright_ext MCP: your running Chrome or Edge, with video for b-browser)", "skills": [], "mcp_servers": ["playwright_ext"]}
+    "notion": {"label": "Notion (notion MCP; no b-agentic skill uses it)", "mcp_servers": ["notion"]},
+    "playwright-ext": {"label": "Playwright extension (playwright_ext MCP: your running Chrome or Edge, with video for b-browser)", "mcp_servers": ["playwright_ext"]}
   },
   "skills": [
     {
@@ -171,38 +170,6 @@
       },
       "prompt": {
         "description": "Context-aware frontend/UI implementation for pages, layouts, components, styling, responsive behavior, interactions, and visual refreshes. Uses existing product tokens, components, assets, and design guidance without inventing a generic aesthetic, and hands browser/visual proof to b-browser."
-      }
-    },
-    {
-      "name": "b-drawio",
-      "execution": {"mode": "main"},
-      "contract": {"role": "utility"},
-      "phase": "Build",
-      "use": "Draw conceptual, formal, or editable diagrams in draw.io from explicit facts",
-      "argument_hint": "[diagram type, facts, and .drawio path]",
-      "routing": {
-        "intent": "Sketch or draw any diagram (conceptual, cloud/network, ER/UML, sequence, .drawio files)",
-        "triggers": [
-          "draw.io diagram",
-          "drawio",
-          ".drawio file",
-          "network topology diagram",
-          "cloud architecture diagram",
-          "ER diagram",
-          "UML diagram",
-          "class diagram",
-          "sequence diagram",
-          "architecture diagram",
-          "system map",
-          "workflow diagram",
-          "data-flow diagram",
-          "lifecycle diagram",
-          "whiteboard sketch",
-          "brainstorm diagram"
-        ]
-      },
-      "prompt": {
-        "description": "Draw conceptual, formal, or editable diagrams in draw.io from explicit facts, such as whiteboard sketches, architecture and data-flow diagrams, cloud or network topology with official icons, ER and UML models, sequence diagrams, dense or multi-page flowcharts, and repository .drawio files, without inferring topology, ownership, runtime behavior, impact, or merge safety. Never produces HTML or SVG."
       }
     },
     {

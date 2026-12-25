@@ -19,7 +19,6 @@ EXPECTED_SERVERS = {
     "playwright",
     "playwright_ext",
     "notion",
-    "drawio",
     "shadcn",
 }
 EXPECTED_CLASSES = {
@@ -582,8 +581,6 @@ def main() -> int:
         "mcp__firecrawl__firecrawl_search",
         "mcp__context7__resolve-library-id",
         "mcp__notion__notion-search",
-        "mcp__drawio__search_shapes",
-        "mcp__drawio__get_drawio_reference",
         "mcp__brave_search__brave_answers",
         "mcp__firecrawl__firecrawl_research_search_github",
         "mcp__firecrawl__alexandria_library_search",
@@ -633,10 +630,6 @@ def main() -> int:
         "mcp__notion__notion-move-pages",
         "mcp__notion__notion-duplicate-page",
         "mcp__notion__notion-calendar-create-events",
-        "mcp__drawio__open_drawio_xml",
-        "mcp__drawio__open_drawio_csv",
-        "mcp__drawio__open_drawio_mermaid",
-        "mcp__drawio__create_drawio_file",
     ):
         if name not in ask:
             errors.append(f"{name} must ask before mutation")
@@ -681,11 +674,6 @@ def main() -> int:
         if pattern in deny:
             errors.append(f"push and PR creation must not be blanket-denied: {pattern}")
     errors.extend(push_decision_errors(allow, ask, deny))
-    for name in ("mcp__drawio__get_page", "mcp__drawio__list_pages"):
-        if name in allow:
-            errors.append(f"{name} reads arbitrary .drawio/.xml paths and must not be auto-allowed")
-        if name not in ask:
-            errors.append(f"{name} is private-read and must ask")
     for tool in ("Read", "Glob", "Grep", "Edit", "Write", "Bash"):
         if tool not in allow:
             errors.append(f"repository-local tool must not prompt: {tool}")

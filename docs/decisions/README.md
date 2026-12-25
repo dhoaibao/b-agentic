@@ -90,9 +90,11 @@ superseding ADR-001 in part, and
 [ADR-067](ADR-067-anthropic-5-6-subagent-models.md) for the Anthropic 5.6 models on the managed Pi and OpenCode
 subagents, superseding ADR-061 and ADR-062 in part, itself superseded in part by ADR-068, and
 [ADR-068](ADR-068-opencode-runtime-removed.md) for removing the OpenCode runtime and keeping Claude Code and Pi,
-superseding ADR-059 and ADR-060, ADR-061, and ADR-067 in part, and
+superseding ADR-059 and ADR-060, ADR-061, and ADR-067 in part,
 [ADR-069](ADR-069-datagrip-tablepro-excalidraw-removed.md) for removing the DataGrip, TablePro, and Excalidraw
-components, superseding ADR-041, and ADR-001 in part.
+components, superseding ADR-041, and ADR-001 in part, and
+[ADR-070](ADR-070-drawio-removed.md) for removing draw.io and optional skills, superseding ADR-069 and ADR-001 in
+part.
 
 ## Naming
 

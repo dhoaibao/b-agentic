@@ -55,14 +55,6 @@
       "type": "http",
       "url": "https://mcp.notion.com/mcp"
     },
-    "drawio": {
-      "type": "stdio",
-      "command": "bunx",
-      "args": ["@drawio/mcp@latest"],
-      "env": {
-        "DRAWIO_ICON_SERVICE_URL": "off"
-      }
-    },
     "shadcn": {
       "type": "stdio",
       "command": "bunx",

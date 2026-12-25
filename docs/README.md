@@ -13,7 +13,7 @@ naming, template, and rules. The design baseline is
 | [references/](references/)       | Material sourced from external research.                           |
 | [runbooks/](runbooks/)           | Guides to set up or operate the project.                           |
 | [decisions/](decisions/)         | ADRs: why a choice was made.                                       |
-| [architecture/](architecture/)   | As-built structure and diagrams from `b-drawio`.                   |
+| [architecture/](architecture/)   | As-built structure, with diagrams as Mermaid blocks.               |
 | [specs/](specs/)                 | Requirements and approved plans.                                   |
 
 `docs/DESIGN.md` stays at the docs root as the frontend design standard owned by

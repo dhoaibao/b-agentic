@@ -60,18 +60,9 @@ def precheck_cross_runtime_destinations(
     pi: pi_install.Installer,
     *,
     for_uninstall: bool,
-    use_current_selection: bool = False,
-    include_unforced_optional: bool = True,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Check cross-runtime destination identities before local preflights, manifest errors, or config parsing."""
-    collected = [
-        installer.cross_runtime_destinations(
-            for_uninstall=for_uninstall,
-            use_current_selection=use_current_selection,
-            include_unforced_optional=include_unforced_optional,
-        )
-        for installer in (claude, pi)
-    ]
+    collected = [installer.cross_runtime_destinations(for_uninstall=for_uninstall) for installer in (claude, pi)]
     check_cross_runtime_pairs(
         [(name, result[0]) for name, result in zip(("Claude Code", "Pi"), collected, strict=True)],
         unchanged_roots(claude, pi),
@@ -122,19 +113,14 @@ def main(argv: list[str] | None = None) -> int:
                 claude.report("uninstall")
                 pi.report("uninstall")
             else:
-                interactive_checklists = ui.interactive and not (with_ids or without_ids)
-                claude_manifest, pi_manifest = precheck_cross_runtime_destinations(
-                    *runtimes,
-                    for_uninstall=False,
-                    include_unforced_optional=not interactive_checklists,
-                )
+                claude_manifest, pi_manifest = precheck_cross_runtime_destinations(*runtimes, for_uninstall=False)
                 claude.prepare_component_selection(
                     emit_notes=True, checklist_label="Claude Code", defer_preflight=True, manifest=claude_manifest
                 )
                 pi_warning = pi.prepare_component_selection(
                     emit_notes=False, checklist_label="Pi", defer_preflight=True, manifest=pi_manifest
                 )
-                precheck_cross_runtime_destinations(*runtimes, for_uninstall=False, use_current_selection=True)
+                precheck_cross_runtime_destinations(*runtimes, for_uninstall=False)
                 claude_previous, claude_payload = claude.validate_destinations()
                 claude.announce_install_counts(claude_payload, checklist_label="Claude Code")
                 pi_previous, pi_payload = pi.validate_destinations()
@@ -150,7 +136,7 @@ def main(argv: list[str] | None = None) -> int:
                                 f"installation cancelled; nothing under {claude.claude_dir}, {claude.mcp_path}, "
                                 f"or {pi.agent_dir} was changed"
                             )
-                        precheck_cross_runtime_destinations(*runtimes, for_uninstall=False, use_current_selection=True)
+                        precheck_cross_runtime_destinations(*runtimes, for_uninstall=False)
                         claude_previous, _ = claude.validate_destinations()
                         pi_previous, _ = pi.validate_destinations()
                         claude_plan = claude.plan_all(claude_previous)

@@ -5,6 +5,8 @@
 - Supersedes: [ADR-041](ADR-041-tablepro-optional-component.md), and in part
   [ADR-001](ADR-001-b-agentic-design-record.md) (the DataGrip, TablePro, and Excalidraw components, and skill
   lines installed only with a sibling skill)
+- Superseded in part by [ADR-070](ADR-070-drawio-removed.md): `b-drawio`, which took every diagram request here, is
+  removed too, and the optional components are now `notion` and `playwright-ext`.
 
 ## Context
 

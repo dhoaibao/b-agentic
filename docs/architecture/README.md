@@ -2,12 +2,11 @@
 
 # Architecture
 
-As-built structure and diagrams from `b-drawio`. It describes how the system is
-built today.
+As-built structure and diagrams. It describes how the system is built today.
 
 ## Naming
 
-`<area>.md`. A diagram shares its basename, as `<area>.drawio`.
+`<area>.md`, with diagrams as Mermaid blocks inside it.
 
 ## Template
 

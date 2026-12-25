@@ -50,29 +50,30 @@ installers write their own binaries (outside `~/.claude`), and `rtk init -g
   configuration untouched (`~/.claude` and `~/.claude.json`). A piped run has already
   cloned or updated the source checkout by then, because the summary needs it.
 - The kernel's "Peer agent messaging" section applies only when the user asks agents to talk to each other and adds no other rules: `herdr` skill under `HERDR_ENV=1`, otherwise `hc --skill` if `hc` is on `PATH`.
-- Optional components (`optional_components` in `skills/registry.yaml`: `drawio`,
-  `notion`, `playwright-ext`) are installed only after a choice. Each is its skill, its kernel routing
-  line, its `mcp__<server>__*` permission rules, and its MCP server
-  entry (`notion` and `playwright-ext` have no skill of their own, so each covers only the server entry
-  and its `allow` rules). A terminal shows a checkbox list before the summary: nothing is checked on a fresh
+- Optional components (`optional_components` in `skills/registry.yaml`: `notion` and
+  `playwright-ext`) are installed only after a choice. Each is an MCP server entry and its
+  `mcp__<server>__*` `allow` rules; every skill is always installed. A terminal shows a checkbox list before the summary: nothing is checked on a fresh
   install, and an existing install's recorded choice is pre-checked, so Enter keeps it. `--with=ID[,ID]` and
   `--without=ID[,ID]` (additive, repeatable) answer non-interactively and skip the list. With `-y`,
   `--dry-run`, or no terminal, the choice recorded in the manifest is reused and a fresh install selects
   none. A component with no recorded choice, whether the manifest predates the feature or the component
   was added later (as `notion` was), is treated as selected when the manifest already owns it, so an
   existing install keeps its Notion entry until you pass `--without=notion`.
-  Deselecting a component removes only its recorded, unmodified skill, `allow` rules, and server (a modified
-  one is kept with a warning); its `ask` and `deny` rules stay, so a server that is still configured keeps its
+  Deselecting a component removes only its recorded, unmodified server (a modified one is kept with a
+  warning) and its `allow` rules; its `ask` and `deny` rules stay, so a server that is still configured keeps its
   prompts and denials. Neither flag combines with `--uninstall`.
-- The `datagrip`, `tablepro`, and `excalidraw` components were removed
-  ([ADR-069](docs/decisions/ADR-069-datagrip-tablepro-excalidraw-removed.md)); `--with` or `--without` naming one is
+- The `datagrip`, `tablepro`, and `excalidraw` components
+  ([ADR-069](docs/decisions/ADR-069-datagrip-tablepro-excalidraw-removed.md)) and the `drawio` component
+  ([ADR-070](docs/decisions/ADR-070-drawio-removed.md)) were removed; `--with` or `--without` naming one is
   refused. The next sync removes their recorded, unmodified skills, MCP entries, and permission rules, `ask` rules
   included. An entry you added or edited, such as the one DataGrip writes itself, stays and has no b-agentic
-  prompts any more: Claude Code then follows its permission mode (the auto mode classifier may run SQL without asking
-  you, and `bypassPermissions` skips the prompt), and Pi falls back to its `mcp` `ask` catch-all, which an active
-  classifier may resolve. Remove the entry if you no longer use the server, or, after the sync, add your own rule to
-  `permissions.ask` in `~/.claude/settings.json`, such as `mcp__datagrip__*`, which prompts for every tool of that
-  server.
+  prompts any more: Claude Code then follows its permission mode (the auto mode classifier may run SQL, or a draw.io
+  page read of any `.drawio` or `.xml` path, without asking you, and `bypassPermissions` skips the prompt), and Pi
+  falls back to its `mcp` `ask` catch-all, which an active classifier may resolve. Remove the entry if you no longer
+  use the server, or, after the sync, add your own rule to `permissions.ask` in `~/.claude/settings.json`, such as
+  `mcp__datagrip__*` or `mcp__drawio__*`, which prompts for every tool of that server. A removed skill you edited,
+  such as `b-drawio`, stays with a warning, and `scripts/skill-doctor.sh` lists it as `extra` and exits 1 until you
+  delete its folder under `~/.claude/skills/`.
 - `--statusline-only` installs `b-agentic/bin/b-statusline.mjs` and the `statusLine`
   entry in `settings.json` and nothing else: no skills, agents, hooks, kernel block, permissions, MCP
   servers, or optional components. An existing `statusLine` is kept with a warning, as in a full install.
@@ -612,24 +613,23 @@ external/shared actions.
 ## MCP and readiness
 
 `claude/configs/mcp.base.json` configures CodeGraph, Context7, Brave Search,
-Firecrawl, Playwright, shadcn, and the optional Playwright extension, Notion,
-and draw.io entries (installed only when selected, see the install options). Tools are addressed as
+Firecrawl, Playwright, shadcn, and the optional Playwright extension and Notion
+entries (installed only when selected, see the install options). Tools are addressed as
 `mcp__<server>__<tool>`. Claude Code asks before Claude loads a skill that one of these servers
 serves (`Skill(mcp__<server>__*)` ask rules, for Claude Code 2.1.331 or later); a skill you type
 yourself, and a server you added, are not covered. Credentials are `${VAR}` references; the installer
 collects none.
 
-| MCP                  | Local prerequisite                                                 |
-| -------------------- | ------------------------------------------------------------------ |
-| CodeGraph            | `codegraph` and an index for graph questions                       |
-| Context7             | `CONTEXT7_API_KEY`                                                 |
-| Brave Search         | `bunx`, `BRAVE_API_KEY`                                            |
-| Firecrawl            | `bunx`, `FIRECRAWL_API_KEY`, `FIRECRAWL_API_URL`                   |
-| Playwright           | `bunx` (isolated/headless testing)                                 |
-| Playwright extension | `bunx`, Chrome or Edge with Playwright MCP Bridge, test profile    |
-| Notion               | approved OAuth when Notion content is requested                    |
-| draw.io              | `bunx`, approved `open_drawio_*` calls, default browser (optional) |
-| shadcn               | `bunx`, project `components.json`                                  |
+| MCP                  | Local prerequisite                                              |
+| -------------------- | --------------------------------------------------------------- |
+| CodeGraph            | `codegraph` and an index for graph questions                    |
+| Context7             | `CONTEXT7_API_KEY`                                              |
+| Brave Search         | `bunx`, `BRAVE_API_KEY`                                         |
+| Firecrawl            | `bunx`, `FIRECRAWL_API_KEY`, `FIRECRAWL_API_URL`                |
+| Playwright           | `bunx` (isolated/headless testing)                              |
+| Playwright extension | `bunx`, Chrome or Edge with Playwright MCP Bridge, test profile |
+| Notion               | approved OAuth when Notion content is requested                 |
+| shadcn               | `bunx`, project `components.json`                               |
 
 The optional `playwright_ext` server (`--with=playwright-ext`) connects to your running
 Chrome or Edge through the
@@ -647,9 +647,7 @@ and ask. Page create and update are `trusted-mutation`: they run without a promp
 the main session, are never granted to the specialists or `b-worker`, and `update-page`
 can replace or delete a page's content
 ([ADR-064](docs/decisions/ADR-064-notion-page-writes-without-prompt.md)). Every other
-Notion write asks, including page delete and move. draw.io's
-`open_drawio_*` tools ask on every call and open the draw.io web editor. draw.io runs
-`bunx @drawio/mcp@latest` with `DRAWIO_ICON_SERVICE_URL=off`. Every `bunx` server
+Notion write asks, including page delete and move. Every `bunx` server
 runs its package at `@latest`, so a Bun global install cannot shadow it with an old
 version; no version is pinned, a new release runs with that server's key without
 review, and the package and its dependencies run unsandboxed with your permissions.
@@ -663,8 +661,6 @@ literal `${FIRECRAWL_API_URL}` text to it. An edited or unrecorded entry that is
 needs the variable added by hand. In firecrawl-mcp 3.43.1 any set URL, the cloud one
 included, also makes a `formats: ["file"]` scrape ask the API for raw HTML instead of
 the file bytes, so it normally fails rather than returning the file.
-`list_pages` and `get_page` are `private-read` and always ask: they read any
-`.drawio` or `.xml` path with no directory confinement.
 
 `scripts/mcp-doctor.sh --allow-degraded` reports local launcher, configuration,
 and environment-variable presence only. It requires every variable the configured

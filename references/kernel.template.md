@@ -50,7 +50,6 @@ Only when the user asks agents to talk to each other; peers are independent sess
 - External docs, API facts, versions, comparisons -> `b-research`.
 - Frontend design standard and docs/DESIGN.md authoring -> `b-design`.
 - Clearly scoped frontend/UI code implementation or visual refresh (pages, layouts, components, responsiveness, interactions) -> `b-frontend`.
-- Sketch or draw any diagram (conceptual, cloud/network, ER/UML, sequence, .drawio files) -> `b-drawio`.
 - Implement approved or clearly scoped non-UI work (general fallback) -> `b-implement`.
 - Initialize repo-local agent instruction files -> `b-init`.
 - Mechanical rename, extract, move, inline, simplify, delete dead code -> `b-refactor`.
