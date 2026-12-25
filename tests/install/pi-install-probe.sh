@@ -191,6 +191,52 @@ expect_ok "upgrade that removes b-lim"
 [ ! -e "$agent/b-agentic/bin/b-lim" ] || fail "the upgrade left b-agentic/bin/b-lim"
 [ "$(jq -r '.files["b-agentic/bin/b-lim"] == null' "$agent/b-agentic/install.json")" = true ] || fail "the manifest still records b-lim"
 
+# --- an upgrade retires the removed datagrip, tablepro, and excalidraw components (ADR-069) --------------
+home=$(fresh_home removed-components)
+agent="$home/.pi/agent"
+perm="$agent/extensions/pi-permission-system/config.json"
+manifest="$agent/b-agentic/install.json"
+run "$home" -y
+expect_ok "install before the components were removed"
+# The state a release that still shipped them left behind; the DataGrip entry was always the user's.
+for id in datagrip tablepro excalidraw; do
+  mkdir -p "$agent/skills/b-$id"
+  for file in "skills/b-$id/SKILL.md" "prompts/b-$id.md"; do
+    printf 'previous release %s\n' "$file" >"$agent/$file"
+    digest=$(sha256sum "$agent/$file" | cut -d' ' -f1)
+    jq --arg f "$file" --arg d "$digest" '.files[$f] = $d' "$manifest" >"$work/m.json" && mv "$work/m.json" "$manifest"
+  done
+  jq --arg i "$id" '
+    .optional_components[$i] = true
+    | .permission += [["mcp", "mcp__\($i)__old_read", "allow"], ["mcp", "mcp__\($i)__old_write", "ask"]]
+    | if $i == "datagrip" then . else .mcp.servers[$i] = {"type":"http","url":"https://example.invalid/\($i)"} end' \
+    "$manifest" >"$work/m.json" && mv "$work/m.json" "$manifest"
+  jq --arg i "$id" '.permission.mcp += {"mcp__\($i)__old_read": "allow", "mcp__\($i)__old_write": "ask", "mcp__\($i)__mine": "deny"}' \
+    "$perm" >"$work/p.json" && mv "$work/p.json" "$perm"
+  jq --arg i "$id" '.mcpServers[$i] = (if $i == "datagrip" then {"command":"my-datagrip"} else {"type":"http","url":"https://example.invalid/\($i)"} end)' \
+    "$agent/mcp.json" >"$work/c.json" && mv "$work/c.json" "$agent/mcp.json"
+done
+run "$home" -y
+expect_ok "upgrade over the removed components"
+for id in datagrip tablepro excalidraw; do
+  { [ ! -e "$agent/skills/b-$id" ] && [ ! -e "$agent/prompts/b-$id.md" ]; } || fail "the unmodified removed skill or prompt b-$id was kept"
+  if grep -Fq "\`b-$id\`" "$agent/AGENTS.md"; then fail "the kernel still routes to the removed b-$id"; fi
+  [ "$(jq -c --arg p "mcp__${id}__" '[.permission.mcp | to_entries[] | select(.key | startswith($p)) | .key]' "$perm")" = "[\"mcp__${id}__mine\"]" ] \
+    || fail "only the user's own $id rule may stay: $(jq -c '.permission.mcp' "$perm")"
+done
+[ "$(jq -c '[.mcpServers | has("tablepro"), has("excalidraw")]' "$agent/mcp.json")" = '[false,false]' ] || fail "the recorded unmodified servers must be removed"
+[ "$(jq -c '.mcpServers.datagrip' "$agent/mcp.json")" = '{"command":"my-datagrip"}' ] || fail "the user's datagrip entry changed"
+[ "$(jq -c '.optional_components | keys' "$manifest")" = '["drawio","notion","playwright-ext"]' ] || fail "the manifest must list only the shipped components"
+if jq -c '[.files, .mcp, .permission]' "$manifest" | grep -Eq 'datagrip|tablepro|excalidraw'; then fail "the manifest still records a removed component"; fi
+[ "$(verdict mcp mcp__datagrip__execute_sql_query)" = ask ] || fail "a kept server's tools must fall back to the mcp ask catch-all"
+for flag in --with --without; do
+  before=$(tree "$home")
+  run "$home" -y "$flag=excalidraw"
+  expect_refused "$flag=excalidraw"
+  grep -Fq "unknown optional component 'excalidraw' for $flag; valid ids: drawio, notion, playwright-ext" <<<"$err" || fail "$flag=excalidraw must name the valid ids: $err"
+  [ "$before" = "$(tree "$home")" ] || fail "a refused component flag changed files"
+done
+
 # --- an upgrade retires the rules of the tools pi-subagents 0.91.0 removed, but only recorded ones ------
 home=$(fresh_home subagent-tools-retire)
 agent="$home/.pi/agent"
@@ -842,30 +888,29 @@ expect_ok "deselect edited drawio"
 [ "$(jq '[.permission.mcp // {} | to_entries[] | select(.key | startswith("mcp__drawio__")) | select(.value == "allow")] | length' "$perm")" -eq 0 ] \
   || fail "deselected drawio must have no allow rules"
 
-# --- TablePro: the entry and the metadata approvals exist only while the component is selected ---------------------------
-home=$(fresh_home tablepro)
+# --- draw.io: the entry and the read approvals exist only while the component is selected --------------------------------
+home=$(fresh_home drawio_select)
 agent="$home/.pi/agent"
 perm="$agent/extensions/pi-permission-system/config.json"
-tablepro_allow() { jq -c '[.permission.mcp // {} | to_entries[] | select((.key | startswith("mcp__tablepro__")) and .value == "allow") | .key | sub("^mcp__tablepro__"; "")] | sort' "$perm"; }
+drawio_rules() { jq -c --arg v "$1" '[.permission.mcp // {} | to_entries[] | select((.key | startswith("mcp__drawio__")) and .value == $v) | .key | sub("^mcp__drawio__"; "")] | sort' "$perm"; }
+drawio_policy() { jq -c --arg v "$1" '[.classes as $c | .servers.drawio.tools | to_entries[] | select($c[.value].native_permission == $v) | .key] | sort' "$root/references/mcp_operations.yaml"; }
+[ "$(drawio_policy allow)" = '["get_drawio_reference","search_shapes"]' ] || fail "the drawio policy must allow exactly its two reference tools: $(drawio_policy allow)"
 run "$home" -y
-expect_ok "default install without tablepro"
-[ "$(jq -r '.mcpServers | has("tablepro")' "$agent/mcp.json")" = false ] || fail "tablepro must not be installed by default"
-[ "$(tablepro_allow)" = '[]' ] || fail "a default install must allow no tablepro tool"
-run "$home" -y --with=tablepro
-expect_ok "select tablepro"
-[ "$(jq -cS '.mcpServers.tablepro' "$agent/mcp.json")" = "$(jq -cS '.mcpServers.tablepro + {exposure: "direct"}' "$root/claude/configs/mcp.base.json")" ] \
-  || fail "the Pi tablepro entry must be the template entry with direct exposure"
-[ "$(tablepro_allow)" = '["describe_table","get_table_ddl","list_connections","list_databases","list_schemas","list_tables"]' ] \
-  || fail "exactly the tablepro metadata tools may be allowed: $(tablepro_allow)"
-for tool in connect browse_table count_rows export_data execute_query; do
-  [ "$(jq -r --arg t "mcp__tablepro__$tool" '.permission.mcp[$t]' "$perm")" = ask ] || fail "tablepro $tool must ask"
-done
-[ -f "$agent/skills/b-tablepro/SKILL.md" ] || fail "the b-tablepro skill must be installed when selected"
-run "$home" -y --without=tablepro
-expect_ok "deselect tablepro"
-[ "$(jq -r '.mcpServers | has("tablepro")' "$agent/mcp.json")" = false ] || fail "deselecting must remove the managed tablepro entry"
-[ "$(tablepro_allow)" = '[]' ] || fail "a deselected tablepro must have no allow rules"
-[ ! -e "$agent/skills/b-tablepro" ] || fail "deselecting must remove the b-tablepro skill"
+expect_ok "default install without drawio"
+[ "$(jq -r '.mcpServers | has("drawio")' "$agent/mcp.json")" = false ] || fail "drawio must not be installed by default"
+[ "$(drawio_rules allow)" = '[]' ] || fail "a default install must allow no drawio tool"
+run "$home" -y --with=drawio
+expect_ok "select drawio"
+[ "$(jq -cS '.mcpServers.drawio' "$agent/mcp.json")" = "$(jq -cS '.mcpServers.drawio + {exposure: "direct"}' "$root/claude/configs/mcp.base.json")" ] \
+  || fail "the Pi drawio entry must be the template entry with direct exposure"
+[ "$(drawio_rules allow)" = "$(drawio_policy allow)" ] || fail "exactly the drawio read tools may be allowed: $(drawio_rules allow)"
+[ "$(drawio_rules ask)" = "$(drawio_policy ask)" ] || fail "every other drawio tool must ask: $(drawio_rules ask)"
+[ -f "$agent/skills/b-drawio/SKILL.md" ] || fail "the b-drawio skill must be installed when selected"
+run "$home" -y --without=drawio
+expect_ok "deselect drawio"
+[ "$(jq -r '.mcpServers | has("drawio")' "$agent/mcp.json")" = false ] || fail "deselecting must remove the managed drawio entry"
+[ "$(drawio_rules allow)" = '[]' ] || fail "a deselected drawio must have no allow rules"
+[ ! -e "$agent/skills/b-drawio" ] || fail "deselecting must remove the b-drawio skill"
 run "$home" -y --with=playwright-ext
 expect_ok "select playwright-ext"
 [ "$(jq -cS '.mcpServers.playwright_ext' "$agent/mcp.json")" = "$(jq -cS '.mcpServers.playwright_ext + {exposure: "direct"}' "$root/claude/configs/mcp.base.json")" ] \
@@ -880,17 +925,18 @@ expect_ok "deselect playwright-ext"
 [ "$(jq -r '.mcpServers | has("playwright")' "$agent/mcp.json")" = true ] || fail "deselecting playwright-ext must keep playwright"
 [ "$(jq -r '.permission.mcp.mcp__playwright_ext__browser_start_video // "absent"' "$perm")" != allow ] || fail "a deselected playwright_ext must have no allow rules"
 
-# --- servers outside the shipped template get no automatic approvals ------------------------------------------------------
-home=$(fresh_home datagrip)
+# --- a user's own server of an unselected component gets no automatic approvals -------------------------------------------
+home=$(fresh_home notion_user)
 agent="$home/.pi/agent"
 mkdir -p "$agent"
-printf '%s\n' '{"mcpServers":{"datagrip":{"command":"my-datagrip"}}}' >"$agent/mcp.json"
-run "$home" -y --with=datagrip
-expect_ok "install with datagrip over a user-managed endpoint"
+printf '%s\n' '{"mcpServers":{"notion":{"command":"my-notion"}}}' >"$agent/mcp.json"
+run "$home" -y
+expect_ok "install over a user-managed endpoint"
 perm="$agent/extensions/pi-permission-system/config.json"
-[ "$(jq -r '.permission.mcp["mcp__datagrip__list_database_connections"] // "none"' "$perm")" != allow ] || fail "a user-managed DataGrip endpoint must get no automatic approvals"
+[ "$(jq '[.permission.mcp | to_entries[] | select((.key | startswith("mcp__notion__")) and .value == "allow")] | length' "$perm")" = 0 ] || fail "a user-managed endpoint must get no automatic approvals"
+[ "$(verdict mcp mcp__notion__notion_search)" = ask ] || fail "a user-managed endpoint's reads must ask"
 [ "$(jq -r '.permission.mcp["mcp__codegraph__codegraph_explore"]' "$perm")" = allow ] || fail "an installed server must keep its automatic approval"
-[ "$(jq -c '.mcpServers.datagrip' "$agent/mcp.json")" = '{"command":"my-datagrip"}' ] || fail "the user's DataGrip endpoint changed"
+[ "$(jq -c '.mcpServers.notion' "$agent/mcp.json")" = '{"command":"my-notion"}' ] || fail "the user's endpoint changed"
 
 # --- legacy owned yoloMode retires on upgrade and uninstall; unowned yoloMode survives both -------------------------------
 home=$(fresh_home yolo_upgrade)
@@ -1180,18 +1226,17 @@ grep -Fq 'resolve to the same file' <<<"$tui_out" || fail "an alias created duri
 home=$(fresh_home tui-checkbox)
 tui_out=$(tui_run "$home" "$piped_install" " " y n)
 grep -Fq 'Enter confirms' <<<"$tui_out" || fail "the checkbox list must be shown: $tui_out"
-grep -Fq '[ ] Excalidraw' <<<"$tui_out" || fail "unselected components must show an empty box: $tui_out"
-[ -f "$home/.pi/agent/skills/b-datagrip/SKILL.md" ] || fail "the toggled component must be installed"
-[ ! -e "$home/.pi/agent/skills/b-excalidraw" ] && [ "$(jq -r '.mcpServers | has("excalidraw")' "$home/.pi/agent/mcp.json")" = false ] \
+grep -Fq '[ ] Notion' <<<"$tui_out" || fail "unselected components must show an empty box: $tui_out"
+[ -f "$home/.pi/agent/skills/b-drawio/SKILL.md" ] || fail "the toggled component must be installed"
+[ "$(jq -r '.mcpServers | has("notion")' "$home/.pi/agent/mcp.json")" = false ] \
   || fail "an untouched component must stay absent"
 tui_out=$(tui_run "$home" "$piped_install" "" y n)
-[ -f "$home/.pi/agent/skills/b-datagrip/SKILL.md" ] || fail "Enter on a re-sync must keep the installed component"
+[ -f "$home/.pi/agent/skills/b-drawio/SKILL.md" ] || fail "Enter on a re-sync must keep the installed component"
 tui_out=$(tui_run "$home" "$piped_install" " " y n)
-[ ! -e "$home/.pi/agent/skills/b-datagrip" ] || fail "unchecking an installed component must remove it"
-tui_out=$(tui_run "$home" "$piped_install --with=drawio" y n)
+[ ! -e "$home/.pi/agent/skills/b-drawio" ] || fail "unchecking an installed component must remove it"
+tui_out=$(tui_run "$home" "$piped_install --with=notion" y n)
 if grep -Fq 'Enter confirms' <<<"$tui_out"; then fail "--with must skip the checkbox: $tui_out"; fi
-[ -f "$home/.pi/agent/skills/b-drawio/SKILL.md" ] && [ "$(jq -r '.mcpServers | has("drawio")' "$home/.pi/agent/mcp.json")" = true ] \
-  || fail "--with must install drawio"
+[ "$(jq -r '.mcpServers | has("notion")' "$home/.pi/agent/mcp.json")" = true ] || fail "--with must install the component"
 echo "install probe passed: tui"
 
 # --- opt-in vendor tool prompts (AC-4, AC-6) ---------------------------------------------------------

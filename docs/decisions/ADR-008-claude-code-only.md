@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-12
 - Supersedes: ADR-002 (dual-runtime support) and ADR-005 (OpenCode restored)
+- Note: [ADR-069](ADR-069-datagrip-tablepro-excalidraw-removed.md) removes TablePro again, with DataGrip and Excalidraw.
 - Note: [ADR-041](ADR-041-tablepro-optional-component.md) restores the TablePro optional component; the OpenCode removal stands.
 - Note: [ADR-020](ADR-020-claude-code-only-again.md) removes OpenCode again and returns to Claude Code only.
 - Note: [ADR-019](ADR-019-opencode-second-runtime.md) restores OpenCode as the second runtime in place of Pi; the TablePro removal stands.

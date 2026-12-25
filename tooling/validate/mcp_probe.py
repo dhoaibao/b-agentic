@@ -1018,10 +1018,10 @@ def test_listing_policy_and_isolation(fixture: Fixture) -> None:
     state = json.loads((fixture.folder / "beta.json").read_text())
     expected = {name: fixture.environ[name] for name in BASE_ENV} | {"BETA_TOKEN": f"Bearer {KEY_B}"}
     expect(passed_env(state["env"]) == expected, "second server env isolation")
-    code, output = fixture.run({"alpha": servers["alpha"]}, {"alpha": classified, "datagrip": {"x": "auth"}})
+    code, output = fixture.run({"alpha": servers["alpha"]}, {"alpha": classified, "untemplated": {"x": "auth"}})
     expect(code == 0, "classified listing must exit 0")
     expect("unclassified: none" in output, "no unclassified")
-    expect("datagrip: skipped by design (not in the template, not probed)" in output, "datagrip")
+    expect("untemplated: skipped by design (not in the template, not probed)" in output, "untemplated server")
 
 
 def test_skips(fixture: Fixture, web: FixtureServer) -> None:

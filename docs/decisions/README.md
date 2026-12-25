@@ -43,7 +43,7 @@ ADRs: why a choice was made over its alternatives. See
 [ADR-038](ADR-038-required-blocker-analytics.md) for requiring the class and escaped stage on each new blocker, superseding ADR-010 in part, and
 [ADR-039](ADR-039-run-time-budget-stop.md) for stopping a run on a time budget until the user decides, refining ADR-009 and ADR-035, and
 [ADR-040](ADR-040-precompiled-run-cli.md) for shipping the run CLI as a launcher and a module with checked-hash bytecode, refining ADR-010 and ADR-028, and
-[ADR-041](ADR-041-tablepro-optional-component.md) for bringing TablePro back as an optional component, superseding ADR-008 in part, and
+[ADR-041](ADR-041-tablepro-optional-component.md) for the superseded return of TablePro as an optional component, superseding ADR-008 in part, and
 [ADR-042](ADR-042-remove-parallel-worker-steps.md) for removing parallel worker steps, superseding ADR-016, and ADR-031, ADR-032, and ADR-039 in part, and
 [ADR-043](ADR-043-remove-codex-review-gate.md) for removing the Codex review gate, superseding ADR-007 and ADR-021, and ADR-001, ADR-028, and ADR-032 in part, and
 [ADR-044](ADR-044-keep-review-round-evidence.md) for keeping each review round's report and snapshot, superseding ADR-009 and ADR-010 in part and refining ADR-024, and
@@ -90,7 +90,9 @@ superseding ADR-001 in part, and
 [ADR-067](ADR-067-anthropic-5-6-subagent-models.md) for the Anthropic 5.6 models on the managed Pi and OpenCode
 subagents, superseding ADR-061 and ADR-062 in part, itself superseded in part by ADR-068, and
 [ADR-068](ADR-068-opencode-runtime-removed.md) for removing the OpenCode runtime and keeping Claude Code and Pi,
-superseding ADR-059 and ADR-060, ADR-061, and ADR-067 in part.
+superseding ADR-059 and ADR-060, ADR-061, and ADR-067 in part, and
+[ADR-069](ADR-069-datagrip-tablepro-excalidraw-removed.md) for removing the DataGrip, TablePro, and Excalidraw
+components, superseding ADR-041, and ADR-001 in part.
 
 ## Naming
 

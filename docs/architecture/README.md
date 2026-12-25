@@ -2,13 +2,12 @@
 
 # Architecture
 
-As-built structure and diagrams from `b-drawio` or `b-excalidraw`. It describes
-how the system is built today.
+As-built structure and diagrams from `b-drawio`. It describes how the system is
+built today.
 
 ## Naming
 
-`<area>.md`. A diagram shares its basename, as `<area>.drawio` or
-`<area>.excalidraw`.
+`<area>.md`. A diagram shares its basename, as `<area>.drawio`.
 
 ## Template
 

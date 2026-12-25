@@ -4,6 +4,8 @@
 - Date: 2026-11-18
 - Supersedes: none; refines [ADR-001](ADR-001-b-agentic-design-record.md) (which MCP tools a
   specialist receives) and [ADR-015](ADR-015-step-writer-worker.md) (the writer child's MCP set)
+- Note: [ADR-069](ADR-069-datagrip-tablepro-excalidraw-removed.md) removes the DataGrip and Excalidraw servers
+  named below; the per-agent tool scope stands.
 
 ## Context
 

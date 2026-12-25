@@ -131,22 +131,17 @@ jq -e '[.hooks.SessionStart[].hooks[].command | select(test("^/[^ ]*bun --no-env
 [ "$(jq -r '.statusLine.command | contains("b-agentic/bin/b-statusline.mjs")' "$claude/settings.json")" = true ] || fail "status line missing"
 [ "$(jq -r '[.hooks.PreToolUse[] | select(.matcher == "mcp__firecrawl__firecrawl_scrape") | .hooks[] | select(.command | contains("b-alexandria-guard.mjs")) | select(.onFailure == "block")] | length' "$claude/settings.json")" = 1 ] || fail "the scrape alexandria guard must run exactly once and fail closed"
 [ "$(jq -r '.mcpServers | keys | length' "$home/.claude.json")" = 6 ] || fail "base MCP servers: $(jq -c '.mcpServers | keys' "$home/.claude.json")"
-for server in excalidraw drawio datagrip tablepro notion playwright_ext; do
+for server in drawio notion playwright_ext; do
   [ "$(jq -r --arg s "$server" '.mcpServers | has($s)' "$home/.claude.json")" = false ] || fail "optional MCP server $server must not be installed by default"
 done
-if jq -e '[.permissions.allow[]] | map(select(test("^mcp__(datagrip|tablepro|excalidraw|drawio|notion|playwright_ext)__"))) | length > 0' "$claude/settings.json" >/dev/null; then fail "optional component allow rules must not be installed by default"; fi
-[ "$(jq -r '.permissions.ask | index("mcp__datagrip__execute_sql_query") != null' "$claude/settings.json")" = true ] || fail "ask rules of optional servers must stay so a configured server still prompts"
-for tool in connect browse_table count_rows export_data execute_query; do
-  [ "$(jq -r --arg r "mcp__tablepro__$tool" '.permissions.ask | index($r) != null' "$claude/settings.json")" = true ] || fail "the tablepro $tool ask rule must ship without the component"
-done
+if jq -e '[.permissions.allow[]] | map(select(test("^mcp__(drawio|notion|playwright_ext)__"))) | length > 0' "$claude/settings.json" >/dev/null; then fail "optional component allow rules must not be installed by default"; fi
+[ "$(jq -r '.permissions.ask | index("mcp__drawio__open_drawio_xml") != null' "$claude/settings.json")" = true ] || fail "ask rules of optional servers must stay so a configured server still prompts"
 [ "$(jq -r '.permissions.ask | index("mcp__notion__notion-calendar-list-events") != null' "$claude/settings.json")" = true ] || fail "notion ask rules must stay so a configured server still prompts"
 [ "$(jq -c '[.permissions.ask[] | select(startswith("Skill("))] | sort' "$claude/settings.json")" = "$(jq -c '[.servers | keys[] | "Skill(mcp__\(.)__*)"] | sort' "$root/references/mcp_operations.yaml")" ] \
   || fail "a default install must ask for the skills of every managed MCP server: $(jq -c '[.permissions.ask[] | select(startswith("Skill("))]' "$claude/settings.json")"
-for skill in b-datagrip b-tablepro b-excalidraw b-drawio; do
-  [ ! -e "$claude/skills/$skill" ] || fail "optional skill $skill must not be installed by default"
-  if grep -Fq "\`$skill\`" "$claude/CLAUDE.md"; then fail "the kernel must not route to the uninstalled $skill"; fi
-done
-[ "$(jq -c .optional_components "$claude/b-agentic/install.json")" = '{"datagrip":false,"tablepro":false,"excalidraw":false,"drawio":false,"notion":false,"playwright-ext":false}' ] || fail "default selection must be recorded as all off"
+[ ! -e "$claude/skills/b-drawio" ] || fail "the optional b-drawio skill must not be installed by default"
+if grep -Fq "\`b-drawio\`" "$claude/CLAUDE.md"; then fail "the kernel must not route to the uninstalled b-drawio"; fi
+[ "$(jq -c .optional_components "$claude/b-agentic/install.json")" = '{"drawio":false,"notion":false,"playwright-ext":false}' ] || fail "default selection must be recorded as all off"
 [ "$(jq -r '.mcpServers | has("clickup")' "$home/.claude.json")" = false ] || fail "ClickUp must not be installed"
 [ "$(jq -r .target "$claude/b-agentic/install.json")" = claude ] || fail "manifest target"
 if grep -Fiq 'codex' <<<"$out"; then fail "the next steps must not name Codex: $out"; fi
@@ -719,6 +714,77 @@ expect_ok "upgrade over an edited retired skill"
 [ -f "$claude/skills/b-pr-summary/SKILL.md" ] || fail "an edited retired skill was removed"
 grep -Fq 'modified since install' <<<"$err" || fail "no warning for the kept edited retired skill: $err"
 echo "install probe passed: skill-rename"
+
+# --- an upgrade retires the removed datagrip, tablepro, and excalidraw components (ADR-069) ---------------
+removed_components='datagrip tablepro excalidraw'
+# seed_removed <home>: the state a release that still shipped them left behind, all three recorded as selected.
+seed_removed() {
+  local dir="$1/.claude" id digest
+  run "$1" -y
+  expect_ok "install before the components were removed"
+  for id in $removed_components; do
+    mkdir -p "$dir/skills/b-$id"
+    printf 'previous release b-%s\n' "$id" >"$dir/skills/b-$id/SKILL.md"
+    digest=$(sha256sum "$dir/skills/b-$id/SKILL.md" | cut -d' ' -f1)
+    jq --arg i "$id" --arg d "$digest" '
+      .files["skills/b-\($i)/SKILL.md"] = $d | .optional_components[$i] = true
+      | .settings.permissions.allow += (["mcp__\($i)__old_read"] - .settings.permissions.allow)
+      | .settings.permissions.ask += (["mcp__\($i)__old_write", "Skill(mcp__\($i)__*)"] - .settings.permissions.ask)
+      | if $i == "datagrip" then . else .mcp.servers[$i] = {"type":"http","url":"https://example.invalid/\($i)"} end' \
+      "$dir/b-agentic/install.json" >"$work/m.json" && mv "$work/m.json" "$dir/b-agentic/install.json"
+    jq --arg i "$id" '
+      .permissions.allow += ((["mcp__\($i)__old_read", "mcp__\($i)__mine"]) - .permissions.allow)
+      | .permissions.ask += (["mcp__\($i)__old_write", "Skill(mcp__\($i)__*)"] - .permissions.ask)' \
+      "$dir/settings.json" >"$work/s.json" && mv "$work/s.json" "$dir/settings.json"
+    # The DataGrip entry was always the user's; the other two were managed and recorded above.
+    jq --arg i "$id" '.mcpServers[$i] = (if $i == "datagrip" then {"command":"my-datagrip"} else {"type":"http","url":"https://example.invalid/\($i)"} end)' \
+      "$1/.claude.json" >"$work/c.json" && mv "$work/c.json" "$1/.claude.json"
+  done
+}
+home=$(fresh_home removed-components)
+claude="$home/.claude"
+seed_removed "$home"
+run "$home" -y
+expect_ok "upgrade over the removed components"
+for id in $removed_components; do
+  [ ! -e "$claude/skills/b-$id" ] || fail "the unmodified removed skill b-$id was kept"
+  if grep -Fq "\`b-$id\`" "$claude/CLAUDE.md"; then fail "the kernel still routes to the removed b-$id"; fi
+  [ "$(jq -c --arg p "mcp__${id}__" '[.permissions[][]? | select(type == "string" and contains($p))]' "$claude/settings.json")" = "[\"mcp__${id}__mine\"]" ] \
+    || fail "only the user's own $id rule may stay: $(jq -c --arg p "mcp__${id}__" '[.permissions[][]? | select(type == "string" and contains($p))]' "$claude/settings.json")"
+done
+[ "$(jq -c '[.mcpServers | has("tablepro"), has("excalidraw")]' "$home/.claude.json")" = '[false,false]' ] || fail "the recorded unmodified servers must be removed"
+[ "$(jq -c '.mcpServers.datagrip' "$home/.claude.json")" = '{"command":"my-datagrip"}' ] || fail "the user's datagrip entry changed"
+[ "$(jq -c '.optional_components | keys' "$claude/b-agentic/install.json")" = '["drawio","notion","playwright-ext"]' ] || fail "the manifest must list only the shipped components"
+if jq -c '[.files, .mcp, .settings]' "$claude/b-agentic/install.json" | grep -Eq 'datagrip|tablepro|excalidraw'; then fail "the manifest still records a removed component"; fi
+before=$(tree "$home")
+run "$home" -y
+expect_ok "re-run after the components were removed"
+[ "$before" = "$(tree "$home")" ] || fail "a re-run after the removal changed files"
+# An edited skill is kept with a warning, an edited server entry is kept; both are the user's now.
+home=$(fresh_home removed-components-edited)
+claude="$home/.claude"
+seed_removed "$home"
+printf 'mine\n' >>"$claude/skills/b-tablepro/SKILL.md"
+jq '.mcpServers.tablepro.mine = true' "$home/.claude.json" >"$work/c.json" && mv "$work/c.json" "$home/.claude.json"
+run "$home" -y
+expect_ok "upgrade over an edited removed component"
+grep -Fxq 'mine' "$claude/skills/b-tablepro/SKILL.md" || fail "an edited removed skill must be kept"
+grep -Fq 'modified since install' <<<"$err" || fail "no warning for the kept edited skill: $err"
+[ "$(jq -c '.mcpServers.tablepro' "$home/.claude.json")" = '{"type":"http","url":"https://example.invalid/tablepro","mine":true}' ] || fail "an edited removed server must be kept unchanged"
+if [ -e "$claude/skills/b-excalidraw" ] || [ -e "$claude/skills/b-datagrip" ]; then fail "an unmodified removed skill was kept beside an edited one"; fi
+if grep -Fq "\`b-tablepro\`" "$claude/CLAUDE.md"; then fail "the routing line must go even when the skill is kept"; fi
+# Naming a removed component is refused before anything is written.
+home=$(fresh_home removed-component-flags)
+before=$(tree "$home")
+for id in $removed_components; do
+  for flag in --with --without; do
+    run "$home" -y "$flag=$id"
+    expect_refused "$flag=$id"
+    grep -Fq "unknown optional component '$id' for $flag; valid ids: drawio, notion, playwright-ext" <<<"$err" || fail "$flag=$id must name the valid ids: $err"
+  done
+done
+[ "$before" = "$(tree "$home")" ] || fail "a refused component flag wrote files"
+echo "install probe passed: removed-components"
 
 # --- an upgrade from a release that shipped the PreToolUse guards without onFailure replaces them, never duplicates ---
 home=$(fresh_home hook-onfailure)
@@ -1523,29 +1589,32 @@ opt_absent() {
 home=$(fresh_home optional)
 run "$home" -y
 expect_ok "default install"
-for id in datagrip tablepro excalidraw drawio notion playwright-ext; do opt_absent "$home" "$id" || fail "$id must be absent by default"; done
-run "$home" -y --with=excalidraw,drawio
+for id in drawio notion playwright-ext; do opt_absent "$home" "$id" || fail "$id must be absent by default"; done
+run "$home" -y --with=drawio,playwright-ext
 expect_ok "select two components"
-{ opt_present "$home" excalidraw && opt_present "$home" drawio; } || fail "selected components must be installed"
-opt_absent "$home" datagrip || fail "unselected components must stay absent"
+{ opt_present "$home" drawio && opt_present "$home" playwright-ext; } || fail "selected components must be installed"
+opt_absent "$home" notion || fail "unselected components must stay absent"
 home_one=$(fresh_home optional-one)
 run "$home_one" -y --with=drawio
 expect_ok "select one component"
-{ opt_present "$home_one" drawio && opt_absent "$home_one" excalidraw && opt_absent "$home_one" datagrip; } || fail "an unselected component that ships an MCP server must stay absent"
+{ opt_present "$home_one" drawio && opt_absent "$home_one" playwright-ext && opt_absent "$home_one" notion; } || fail "an unselected component that ships an MCP server must stay absent"
+run "$home_one" -y --with=notion
+expect_ok "add a second component later"
+{ opt_present "$home_one" drawio && opt_present "$home_one" notion && opt_absent "$home_one" playwright-ext; } || fail "a later --with must keep the recorded choice"
 run "$home" -y
 expect_ok "plain re-run keeps the recorded choice"
-{ opt_present "$home" excalidraw && opt_present "$home" drawio; } || fail "a plain re-run must not drop components"
-[ "$(opt_state "$home")" = '{"datagrip":false,"tablepro":false,"excalidraw":true,"drawio":true,"notion":false,"playwright-ext":false}' ] || fail "selection not persisted"
+{ opt_present "$home" drawio && opt_present "$home" playwright-ext; } || fail "a plain re-run must not drop components"
+[ "$(opt_state "$home")" = '{"drawio":true,"notion":false,"playwright-ext":true}' ] || fail "selection not persisted"
 before=$(tree "$home")
 run "$home" -y
 expect_ok "idempotent re-run"
 [ "$before" = "$(tree "$home")" ] || fail "re-run changed files"
-run "$home" --dry-run --with=datagrip
+run "$home" --dry-run --with=notion
 expect_ok "dry-run"
 [ "$before" = "$(tree "$home")" ] || fail "dry-run changed files"
-run "$home" -y --without=excalidraw
-expect_ok "deselect excalidraw"
-{ opt_absent "$home" excalidraw && opt_present "$home" drawio; } || fail "deselecting must remove only that component"
+run "$home" -y --without=playwright-ext
+expect_ok "deselect one of two components"
+{ opt_absent "$home" playwright-ext && opt_present "$home" drawio; } || fail "deselecting must remove only that component"
 # A modified skill and an edited server survive deselection (the server with a warning).
 printf 'mine\n' >>"$home/.claude/skills/b-drawio/SKILL.md"
 jq '.mcpServers.drawio.args += ["--mine"]' "$home/.claude.json" >"$work/edited.json"
@@ -1567,15 +1636,15 @@ expect_refused "flag with uninstall"
 [ "$before" = "$(tree "$home")" ] || fail "refusals changed files"
 # A manifest that predates the choice is inferred from what it owns.
 home=$(fresh_home optional-legacy)
-run "$home" -y --with=datagrip,excalidraw,drawio
-expect_ok "full install"
+run "$home" -y --with=drawio,playwright-ext
+expect_ok "install two components"
 jq 'del(.optional_components)' "$home/.claude/b-agentic/install.json" >"$work/legacy-manifest.json"
 cp "$work/legacy-manifest.json" "$home/.claude/b-agentic/install.json"
 run "$home" -y
 expect_ok "upgrade a manifest without a recorded choice"
-for id in datagrip excalidraw drawio; do opt_present "$home" "$id" || fail "$id must be kept for an existing install"; done
+for id in drawio playwright-ext; do opt_present "$home" "$id" || fail "$id must be kept for an existing install"; done
 opt_absent "$home" notion || fail "a component the manifest never owned must stay absent"
-[ "$(opt_state "$home")" = '{"datagrip":true,"tablepro":false,"excalidraw":true,"drawio":true,"notion":false,"playwright-ext":false}' ] || fail "inferred selection must be recorded"
+[ "$(opt_state "$home")" = '{"drawio":true,"notion":false,"playwright-ext":true}' ] || fail "inferred selection must be recorded"
 # Notion shipped in every install before it became optional, so an install that owns it keeps it when
 # its recorded choice has no notion key, and only an explicit --without removes it.
 home=$(fresh_home optional-notion-upgrade)
@@ -1674,7 +1743,6 @@ home=$(fresh_home optional-doctors)
 run "$home" -y --with=drawio
 expect_ok "doctor install"
 mcp=$(python3 "$root/tooling/validate/mcp_doctor.py" --home "$home" --allow-degraded)
-grep -Fq 'excalidraw: not installed: optional' <<<"$mcp" || fail "an unselected server must be optional: $mcp"
 grep -Fq 'notion: not installed: optional' <<<"$mcp" || fail "an unselected notion must be optional: $mcp"
 grep -Fq 'playwright_ext: not installed: optional' <<<"$mcp" || fail "an unselected playwright_ext must be optional: $mcp"
 jq 'del(.mcpServers.drawio)' "$home/.claude.json" >"$work/no-drawio.json"
@@ -1688,95 +1756,73 @@ printf 'mine\n' >>"$home/.claude/skills/b-drawio/SKILL.md"
 run "$home" -y --without=drawio
 expect_ok "deselect a modified skill"
 python3 "$root/tooling/validate/skill_doctor.py" --home "$home" >"$work/doctor.txt" || fail "a kept modified skill must not fail the doctor: $(cat "$work/doctor.txt")"
-# TablePro: the managed entry and exactly the metadata allow rules, only when selected.
-tablepro_allow() { jq -c '[.permissions.allow[] | select(startswith("mcp__tablepro__")) | sub("^mcp__tablepro__"; "")] | sort' "$1/.claude/settings.json"; }
-tablepro_metadata='["describe_table","get_table_ddl","list_connections","list_databases","list_schemas","list_tables"]'
-home=$(fresh_home optional-tablepro)
-run "$home" -y --with=tablepro
-expect_ok "select tablepro"
-opt_present "$home" tablepro || fail "--with=tablepro must install the skill, routing line, server, and allow rules"
-[ "$(jq -cS '.mcpServers.tablepro' "$home/.claude.json")" = "$(jq -cS '.mcpServers.tablepro' "$root/claude/configs/mcp.base.json")" ] || fail "the tablepro entry must equal the managed entry"
-[ "$(tablepro_allow "$home")" = "$tablepro_metadata" ] || fail "exactly the tablepro metadata tools may be allowed: $(tablepro_allow "$home")"
-mcp=$(env -u TABLEPRO_MCP_TOKEN python3 "$root/tooling/validate/mcp_doctor.py" --home "$home" --allow-degraded)
-grep -Fq 'tablepro: blocked: TABLEPRO_MCP_TOKEN environment variable not present' <<<"$mcp" || fail "a referenced but unset tablepro token must block: $mcp"
-jq '.mcpServers.tablepro.headers.Authorization = "Bearer ${PROBE_UNSET_DB_TOKEN}"' "$home/.claude.json" >"$work/tablepro-other.json"
-cp "$work/tablepro-other.json" "$home/.claude.json"
-mcp=$(env -u PROBE_UNSET_DB_TOKEN python3 "$root/tooling/validate/mcp_doctor.py" --home "$home" --allow-degraded)
-grep -Fq 'tablepro: blocked: PROBE_UNSET_DB_TOKEN environment variable not present' <<<"$mcp" || fail "any referenced but unset variable must block: $mcp"
-jq '.mcpServers.tablepro.headers.Authorization = "Bearer ${PROBE_UNSET_DB_TOKEN:-synthetic-default}"' "$home/.claude.json" >"$work/tablepro-default.json"
-cp "$work/tablepro-default.json" "$home/.claude.json"
-mcp=$(env -u PROBE_UNSET_DB_TOKEN python3 "$root/tooling/validate/mcp_doctor.py" --home "$home" --allow-degraded)
-grep -Fq 'tablepro: configured:' <<<"$mcp" || fail "a reference with a default needs no variable: $mcp"
-jq '.mcpServers.tablepro.headers.Authorization = "Bearer synthetic-literal"' "$home/.claude.json" >"$work/tablepro-literal.json"
-cp "$work/tablepro-literal.json" "$home/.claude.json"
-mcp=$(env -u TABLEPRO_MCP_TOKEN python3 "$root/tooling/validate/mcp_doctor.py" --home "$home" --allow-degraded)
-grep -Fq 'tablepro: configured: remote endpoint present; not connected' <<<"$mcp" || fail "an entry without an env reference needs no variable: $mcp"
+# draw.io: the managed entry and exactly the read-only allow rules of the policy, only when selected.
+drawio_allow() { jq -c '[.permissions.allow[] | select(startswith("mcp__drawio__")) | sub("^mcp__drawio__"; "")] | sort' "$1/.claude/settings.json"; }
+drawio_reads=$(jq -c '[.classes as $c | .servers.drawio.tools | to_entries[] | select($c[.value].native_permission == "allow") | .key] | sort' "$root/references/mcp_operations.yaml")
+[ "$drawio_reads" = '["get_drawio_reference","search_shapes"]' ] || fail "the drawio policy must allow exactly its two reference tools: $drawio_reads"
+home=$(fresh_home optional-drawio)
+run "$home" -y --with=drawio
+expect_ok "select drawio"
+opt_present "$home" drawio || fail "--with=drawio must install the skill, routing line, server, and allow rules"
+[ "$(jq -cS '.mcpServers.drawio' "$home/.claude.json")" = "$(jq -cS '.mcpServers.drawio' "$root/claude/configs/mcp.base.json")" ] || fail "the drawio entry must equal the managed entry"
+[ "$(drawio_allow "$home")" = "$drawio_reads" ] || fail "exactly the drawio read tools may be allowed: $(drawio_allow "$home")"
+# The doctor blocks on any referenced but unset variable, honors a default, and never prints a header value.
+home=$(fresh_home doctor-env)
+run "$home" -y
+expect_ok "doctor environment install"
+doctor_env() { mcp=$(env -u CONTEXT7_API_KEY -u PROBE_UNSET_TOKEN python3 "$root/tooling/validate/mcp_doctor.py" --home "$home" --allow-degraded); }
+# context7_header <value>: the value the installed context7 entry sends.
+context7_header() { jq --arg v "$1" '.mcpServers.context7.headers.CONTEXT7_API_KEY = $v' "$home/.claude.json" >"$work/doctor-env.json" && cp "$work/doctor-env.json" "$home/.claude.json"; }
+doctor_env
+grep -Fq 'context7: blocked: CONTEXT7_API_KEY environment variable not present' <<<"$mcp" || fail "a referenced but unset key must block: $mcp"
+# shellcheck disable=SC2016 # a literal ${NAME} reference, expanded by Claude Code
+context7_header 'Bearer ${PROBE_UNSET_TOKEN}'
+doctor_env
+grep -Fq 'context7: blocked: PROBE_UNSET_TOKEN environment variable not present' <<<"$mcp" || fail "any referenced but unset variable must block: $mcp"
+# shellcheck disable=SC2016
+context7_header 'Bearer ${PROBE_UNSET_TOKEN:-synthetic-default}'
+doctor_env
+grep -Fq 'context7: configured:' <<<"$mcp" || fail "a reference with a default needs no variable: $mcp"
+context7_header 'Bearer synthetic-literal'
+doctor_env
+grep -Fq 'context7: configured: remote endpoint present; not connected' <<<"$mcp" || fail "an entry without an env reference needs no variable: $mcp"
 if grep -Fq 'synthetic-literal' <<<"$mcp"; then fail "the doctor must not print a header value"; fi
 # A user's own differing entry is kept, selected or not.
-home=$(fresh_home optional-tablepro-user)
-user_entry='{"type":"http","url":"http://127.0.0.1:23508/mcp","headers":{"Authorization":"Bearer synthetic-user"}}'
-printf '{"mcpServers":{"tablepro":%s}}\n' "$user_entry" >"$home/.claude.json"
-run "$home" -y --with=tablepro
-expect_ok "select tablepro over a user entry"
-grep -Fq "kept your existing MCP server 'tablepro'" <<<"$err" || fail "a kept user tablepro entry must warn: $err"
-opt_present "$home" tablepro || fail "the skill and allow rules must install beside a user tablepro entry"
-[ "$(jq -c '.mcpServers.tablepro' "$home/.claude.json")" = "$user_entry" ] || fail "the user's tablepro entry changed"
-run "$home" -y --without=tablepro
-expect_ok "deselect tablepro"
-[ "$(jq -c '.mcpServers.tablepro' "$home/.claude.json")" = "$user_entry" ] || fail "deselecting changed the user's tablepro entry"
-[ ! -e "$home/.claude/skills/b-tablepro" ] || fail "deselecting must remove the unmodified b-tablepro skill"
-if grep -Fq "\`b-tablepro\`" "$home/.claude/CLAUDE.md"; then fail "deselecting must remove the b-tablepro routing line"; fi
-[ "$(tablepro_allow "$home")" = '[]' ] || fail "deselecting must remove the tablepro allow rules"
-[ "$(jq -r '.permissions.ask | index("mcp__tablepro__execute_query") != null' "$home/.claude/settings.json")" = true ] || fail "tablepro ask rules must stay after deselecting"
-# The two database skills point at each other only when both are installed.
-home=$(fresh_home optional-databases)
-run "$home" -y --with=datagrip
-expect_ok "only datagrip"
-if grep -Fq 'b-tablepro' "$home/.claude/skills/b-datagrip/SKILL.md"; then fail "b-datagrip must drop its tablepro reference when tablepro is absent"; fi
-run "$home" -y --with=tablepro
-expect_ok "add tablepro"
-for skill in b-datagrip b-tablepro; do
-  cmp -s "$root/skills/$skill/SKILL.md" "$home/.claude/skills/$skill/SKILL.md" || fail "with both database components $skill must keep its generated bytes"
-done
+home=$(fresh_home optional-drawio-user)
+user_entry='{"type":"http","url":"http://127.0.0.1:9/mcp","headers":{"Authorization":"Bearer synthetic-user"}}'
+printf '{"mcpServers":{"drawio":%s}}\n' "$user_entry" >"$home/.claude.json"
+run "$home" -y --with=drawio
+expect_ok "select drawio over a user entry"
+grep -Fq "kept your existing MCP server 'drawio'" <<<"$err" || fail "a kept user drawio entry must warn: $err"
+opt_present "$home" drawio || fail "the skill and allow rules must install beside a user drawio entry"
+[ "$(jq -c '.mcpServers.drawio' "$home/.claude.json")" = "$user_entry" ] || fail "the user's drawio entry changed"
+run "$home" -y --without=drawio
+expect_ok "deselect drawio"
+[ "$(jq -c '.mcpServers.drawio' "$home/.claude.json")" = "$user_entry" ] || fail "deselecting changed the user's drawio entry"
+[ ! -e "$home/.claude/skills/b-drawio" ] || fail "deselecting must remove the unmodified b-drawio skill"
+if grep -Fq "\`b-drawio\`" "$home/.claude/CLAUDE.md"; then fail "deselecting must remove the b-drawio routing line"; fi
+[ "$(drawio_allow "$home")" = '[]' ] || fail "deselecting must remove the drawio allow rules"
+[ "$(jq -r '.permissions.ask | index("mcp__drawio__open_drawio_xml") != null' "$home/.claude/settings.json")" = true ] || fail "drawio ask rules must stay after deselecting"
 echo "install probe passed: optional-components"
 
-# Skills never point at an optional sibling that is not installed; a full install keeps the source bytes.
-home=$(fresh_home optional-siblings)
+# No installed skill points at an optional skill that is not installed, and an installed one keeps its source bytes.
+home=$(fresh_home optional-references)
 run "$home" -y
 expect_ok "default install"
 for installed in "$home"/.claude/skills/*/SKILL.md; do
-  if grep -Eq '\*\*b-(datagrip|tablepro|excalidraw|drawio)\*\*' "$installed"; then fail "a default install must not reference an uninstalled optional skill: $installed"; fi
+  if grep -Fq '**b-drawio**' "$installed"; then fail "a default install must not reference the uninstalled b-drawio skill: $installed"; fi
 done
 run "$home" -y --with=drawio
-expect_ok "only drawio"
-if grep -Eq '\*\*b-excalidraw\*\*|requires: b-excalidraw' "$home/.claude/skills/b-drawio/SKILL.md"; then fail "b-drawio must drop its excalidraw reference when excalidraw is absent"; fi
-python3 "$root/tooling/validate/skill_doctor.py" --home "$home" >"$work/doctor.txt" || fail "skill doctor must pass for the filtered skill: $(cat "$work/doctor.txt")"
-run "$home" -y --with=drawio,excalidraw
-expect_ok "drawio and excalidraw"
-cmp -s "$root/skills/b-drawio/SKILL.md" "$home/.claude/skills/b-drawio/SKILL.md" || fail "a full install must keep the generated b-drawio skill byte for byte"
-run "$home" -y --without=excalidraw
-expect_ok "deselect excalidraw"
-if grep -Fq '**b-excalidraw**' "$home/.claude/skills/b-drawio/SKILL.md"; then fail "deselecting must rewrite the sibling reference away"; fi
-backed_up=0
-for backup in "$home"/.claude/b-agentic/backups/*/*__skills__b-drawio__SKILL.md; do
-  if [ -f "$backup" ] && cmp -s "$root/skills/b-drawio/SKILL.md" "$backup"; then backed_up=1; fi
-done
-[ "$backed_up" = 1 ] || fail "deselecting must back up the full b-drawio skill before rewriting it"
+expect_ok "select drawio"
+cmp -s "$root/skills/b-drawio/SKILL.md" "$home/.claude/skills/b-drawio/SKILL.md" || fail "the installed b-drawio skill must keep its generated bytes"
+python3 "$root/tooling/validate/skill_doctor.py" --home "$home" >"$work/doctor.txt" || fail "skill doctor must pass for a selected skill: $(cat "$work/doctor.txt")"
+run "$home" -y --without=drawio
+expect_ok "deselect drawio"
 before=$(tree "$home")
 run "$home" -y
 expect_ok "re-run after deselect"
 [ "$before" = "$(tree "$home")" ] || fail "a plain re-run after deselect must change nothing"
-# A marker naming a skill that is not optional is refused before anything is written.
-home=$(fresh_home optional-bad-marker)
-src_bad="$work/src-bad-marker"
-copy_source "$src_bad"
-printf '\nbad <!-- requires: b-plan -->\n' >>"$src_bad/skills/b-drawio/SKILL.md"
-before=$(tree "$home")
-run_from "$home" "$src_bad" -y --with=drawio
-expect_refused "a marker naming a non-optional skill"
-grep -Fq 'skill marker names a skill that is not optional: b-plan' <<<"$err$out" || fail "the refusal must name the bad marker: $err $out"
-[ "$before" = "$(tree "$home")" ] || fail "a refused marker must not write anything"
-echo "install probe passed: sibling-references"
+echo "install probe passed: optional-references"
 
 # --- status line only: one script and one settings entry, upgradeable, removable, never over a full install ---
 home=$(fresh_home statusline-only)
@@ -2059,16 +2105,16 @@ done
 home=$(fresh_home tui-checkbox)
 tui_out=$(tui_run "$home" "$piped_install" " " y)
 grep -Fq 'Enter confirms' <<<"$tui_out" || fail "the checkbox list must be shown: $tui_out"
-grep -Fq '[ ] Excalidraw' <<<"$tui_out" || fail "unselected components must show an empty box: $tui_out"
-opt_present "$home" datagrip || fail "the toggled component must be installed"
-opt_absent "$home" excalidraw || fail "an untouched component must stay absent"
+grep -Fq '[ ] Notion' <<<"$tui_out" || fail "unselected components must show an empty box: $tui_out"
+opt_present "$home" drawio || fail "the toggled component must be installed"
+opt_absent "$home" notion || fail "an untouched component must stay absent"
 tui_out=$(tui_run "$home" "$piped_install" "" y)
-opt_present "$home" datagrip || fail "Enter on a re-sync must keep the installed component"
+opt_present "$home" drawio || fail "Enter on a re-sync must keep the installed component"
 tui_out=$(tui_run "$home" "$piped_install" " " y)
-opt_absent "$home" datagrip || fail "unchecking an installed component must remove it"
-tui_out=$(tui_run "$home" "$piped_install --with=drawio" y)
+opt_absent "$home" drawio || fail "unchecking an installed component must remove it"
+tui_out=$(tui_run "$home" "$piped_install --with=notion" y)
 if grep -Fq 'Enter confirms' <<<"$tui_out"; then fail "--with must skip the checkbox: $tui_out"; fi
-opt_present "$home" drawio || fail "--with must install the component"
+opt_present "$home" notion || fail "--with must install the component"
 echo "install probe passed: tui"
 
 # --- opt-in vendor tool prompts (AC-1, AC-2, AC-3, AC-5, AC-7, AC-8) ---------------------------------

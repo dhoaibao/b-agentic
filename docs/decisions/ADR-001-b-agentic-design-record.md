@@ -48,6 +48,10 @@ history; they were removed.
 
 OpenCode was replaced by Codex in [ADR-004](ADR-004-codex-runtime.md), restored in [ADR-005](ADR-005-opencode-restored.md), and removed again in [ADR-008](ADR-008-claude-code-only.md), which also retired the TablePro component; [ADR-041](ADR-041-tablepro-optional-component.md) restored TablePro.
 
+Superseded in part by [ADR-069](ADR-069-datagrip-tablepro-excalidraw-removed.md): the DataGrip, TablePro, and
+Excalidraw components, their MCP servers, and the skill lines installed only with a sibling skill were removed, and
+this record now describes what is left.
+
 [ADR-059](ADR-059-opencode-replaces-pi.md) brought OpenCode back as a runtime
 rendered at install time, and [ADR-060](ADR-060-three-supported-runtimes.md)
 keeps Claude Code, Pi, and OpenCode all supported, with Pi main-flow parity
@@ -237,7 +241,7 @@ still allow one, and the rule was checked against the rendered permissions, not 
 On Claude Code, by [its documentation](https://code.claude.com/docs/en/mcp), loading an MCP
 skill prompts in the Manual and `acceptEdits` modes and is mostly left to the classifier in auto
 mode. b-agentic therefore ships an `ask` rule `Skill(mcp__SERVER__*)` for every server in
-`references/mcp_operations.yaml` (user decision, 2026-12-23), DataGrip included, whose server the IDE adds.
+`references/mcp_operations.yaml` (user decision, 2026-12-23).
 With it, every load that Claude starts prompts, in auto, plan, and `bypassPermissions` modes too, and
 "Allow this version" no longer skips the prompt. It does not cover a skill the user types, or a server that
 the user, a plugin, or claude.ai adds. The rule form needs Claude Code 2.1.331 or later; how an older
@@ -320,9 +324,9 @@ the ClickUp guard (removed by [ADR-006](ADR-006-retire-clickup-integration.md)),
 The ClickUp integration and related safety-hook decision in this section were
 superseded by [ADR-006](ADR-006-retire-clickup-integration.md).
 
-Eleven base servers are configured in Claude Code's standard `mcpServers` shape:
-six are always installed, and the optional draw.io, Excalidraw, Notion,
-`playwright_ext`, and TablePro servers are added only after install opt-in.
+Nine base servers are configured in Claude Code's standard `mcpServers` shape:
+six are always installed, and the optional draw.io, Notion, and
+`playwright_ext` servers are added only after install opt-in.
 `references/mcp_operations.yaml` classifies every known tool, and each class maps to an allow or ask rule on
 `mcp__<server>__<tool>`; unclassified tools keep Claude Code's approval prompt.
 The retired adapter's lazy and search-exposed modes are gone. The design does not
@@ -384,34 +388,13 @@ unusual spelling can escape it, and it fails open on malformed input. That a hoo
 `ask` overrides the `allow` rule was not exercised live, and the `b-clickup`
 prompt rule against unapproved image references remains the second layer.
 
-Optional components: `b-datagrip`, `b-tablepro`, `b-excalidraw`, `b-drawio`, and the
+Optional components: `b-drawio` and the
 skill-less `notion` and `playwright-ext` MCP servers, with their MCP servers, routing lines, and `allow`
 permission rules, are declared under `optional_components` in `skills/registry.yaml`. Generated assets stay complete;
 the installers filter them after an explicit choice (checkbox, `--with`/`--without`),
-drop skill lines marked `<!-- requires: b-x -->` whose skill is not installed,
 record the choice in the manifest, and remove a deselected component's recorded,
 unmodified assets on the next sync. `ask` and `deny` rules always ship, so a server
 that stays configured keeps its prompts and denials.
-
-The DataGrip MCP server is IDE-managed: the user enables it in DataGrip and
-Claude Code connects to it, so b-agentic ships no template and `mcp_doctor`
-treats it as optional. It is never `read-only`, because that class feeds every
-specialist profile and database metadata and rows must stay in the main session.
-Schema metadata tools are `conditional-read`. Tools that return rows or query
-history are `private-read` (ask), SQL execution and cancel are
-`external-mutation`, and connection create and edit are `auth`. Permission rules
-cannot tell a `SELECT` from a write, so every `execute_sql_query` call asks and
-the `b-datagrip` prompt carries the read-only, row-limit, single-statement, and
-remote-connection guardrails. No hook inspects the SQL: a pattern match cannot
-classify data-modifying CTEs, side-effecting functions, or Redis commands, and
-hooks fail open. The server enforces no read-only mode, so a read-only database
-user remains the hard control. Neither the approval prompt for DataGrip tools nor
-DataGrip's `projectPath` handling is exercised by this repository's checks.
-
-TablePro follows the same split with a shipped loopback template: metadata is
-`conditional-read` and never `read-only`, while `connect`, row reads, exports, and
-every `execute_query` call ask, and `b-tablepro` carries the SQL guardrails
-([ADR-041](ADR-041-tablepro-optional-component.md)).
 
 Evidence: [`references/mcp_operations.yaml`](../../references/mcp_operations.yaml),
 [`claude/configs/mcp.base.json`](../../claude/configs/mcp.base.json), and

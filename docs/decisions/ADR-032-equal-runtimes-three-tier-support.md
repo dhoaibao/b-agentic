@@ -10,6 +10,8 @@
   dispatch to adapt. The rest of this record, `parallel_checks` included, stands.
 - Superseded in part by [ADR-059](ADR-059-opencode-replaces-pi.md): OpenCode replaces Pi as the equal runtime, with its own extras and accepted divergences; the three-tier model stays. [ADR-060](ADR-060-three-supported-runtimes.md) keeps Pi too, and the three-tier model applies to all three runtimes.
 - Superseded in part by [ADR-068](ADR-068-opencode-runtime-removed.md): OpenCode is removed, so the three-tier model covers Claude Code and Pi.
+- Note: [ADR-069](ADR-069-datagrip-tablepro-excalidraw-removed.md) removes the IDE-managed `mcp.datagrip` capability named
+  below; every `mcp.*` server now comes from the template.
 
 ## Context
 

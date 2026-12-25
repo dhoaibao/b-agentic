@@ -21,7 +21,7 @@ curl -fsSL https://raw.githubusercontent.com/dhoaibao/b-agentic/main/install.sh 
 ```
 
 Piped installs clone the source to `~/.b-agentic-claude` automatically and update it on re-runs; pass flags with
-`bash -s --` (for example `| bash -s -- --with=excalidraw,drawio`). Requires [Bun](https://bun.sh) for Claude Code
+`bash -s --` (for example `| bash -s -- --with=drawio,notion`). Requires [Bun](https://bun.sh) for Claude Code
 (hooks, status line, helper scripts). The installer copies skills, agents, hooks, and CLIs under `~/.claude`, adds the
 kernel to `~/.claude/CLAUDE.md` as a marked block, and merges permissions, hooks, and MCP servers into `settings.json`
 and `~/.claude.json`, preserving everything else. Restart the agent afterwards. For Pi (`--runtime=pi`) or both
@@ -30,9 +30,9 @@ and `~/.claude.json`, preserving everything else. Restart the agent afterwards. 
 - **Vendor tools.** On an interactive terminal, post-sync `[y/N]` prompts offer missing `claude`/`pi`, `rtk`,
   `codegraph`, the Herdr desktop app, and `herdr-mods` through their own `curl` installers. Nothing runs without an
   explicit `y`, and never under `-y`, `--dry-run`, `--uninstall`, or `--statusline-only`.
-- **Optional components** (never installed without a choice): DataGrip, TablePro, Excalidraw, draw.io, Notion,
+- **Optional components** (never installed without a choice): draw.io, Notion,
   Playwright extension (`playwright-ext`: test in your own Chrome or Edge and record video evidence).
-  Pass `--with=excalidraw,drawio` to add and `--without=drawio` to remove.
+  Pass `--with=drawio,notion` to add and `--without=drawio` to remove.
 - **Status line only:** `./install.sh --statusline-only`; a later plain `./install.sh` upgrades to the full setup.
 - **CodeGraph:** with an existing `.codegraph` index, session hooks run a background incremental `codegraph sync`;
   they never run `init`.
@@ -71,11 +71,8 @@ commands, and what they expose.
 | `b-research` | Decide | Fetch outside truth: docs, API facts, comparisons, or recent evidence |
 | `b-design` | Decide | Create or refresh docs/DESIGN.md as a frontend design standard |
 | `b-frontend` | Build | Implement contextual frontend/UI code, styling, responsive behavior, interactions, visual refreshes, and landing pages |
-| `b-excalidraw` | Build | Sketch conceptual, whiteboard, and explanatory diagrams in Excalidraw from explicit facts (optional: `--with=excalidraw`) |
-| `b-drawio` | Build | Draw formal or editable technical diagrams in draw.io from explicit facts (optional: `--with=drawio`) |
+| `b-drawio` | Build | Draw conceptual, formal, or editable diagrams in draw.io from explicit facts (optional: `--with=drawio`) |
 | `b-implement` | Build | Make the scoped non-UI change from an approved plan or a small direct request |
-| `b-datagrip` | Build | Inspect and query DataGrip databases safely through the DataGrip MCP (optional: `--with=datagrip`) |
-| `b-tablepro` | Build | Inspect and query TablePro databases safely through the TablePro MCP (optional: `--with=tablepro`) |
 | `b-init` | Build | Initialize or refresh repo-local agent instruction docs |
 | `b-refactor` | Build | Rename, extract, move, inline, simplify, or delete behavior-preserving code |
 | `b-debug` | Decide | Confirm the runtime root cause and produce an evidence-backed fix handoff without editing product code |

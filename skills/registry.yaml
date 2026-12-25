@@ -60,9 +60,6 @@
     }
   },
   "optional_components": {
-    "datagrip": {"label": "DataGrip (b-datagrip; the DataGrip MCP entry stays user-managed)", "skills": ["b-datagrip"], "mcp_servers": ["datagrip"]},
-    "tablepro": {"label": "TablePro (b-tablepro + tablepro MCP)", "skills": ["b-tablepro"], "mcp_servers": ["tablepro"]},
-    "excalidraw": {"label": "Excalidraw (b-excalidraw + excalidraw MCP)", "skills": ["b-excalidraw"], "mcp_servers": ["excalidraw"]},
     "drawio": {"label": "draw.io (b-drawio + drawio MCP)", "skills": ["b-drawio"], "mcp_servers": ["drawio"]},
     "notion": {"label": "Notion (notion MCP; no b-agentic skill uses it)", "skills": [], "mcp_servers": ["notion"]},
     "playwright-ext": {"label": "Playwright extension (playwright_ext MCP: your running Chrome or Edge, with video for b-browser)", "skills": [], "mcp_servers": ["playwright_ext"]}
@@ -177,38 +174,14 @@
       }
     },
     {
-      "name": "b-excalidraw",
-      "execution": {"mode": "main"},
-      "contract": {"role": "utility"},
-      "phase": "Build",
-      "use": "Sketch conceptual, whiteboard, and explanatory diagrams in Excalidraw from explicit facts",
-      "argument_hint": "[diagram type and facts]",
-      "routing": {
-        "intent": "Sketch a conceptual, whiteboard, or explanatory diagram",
-        "triggers": [
-          "architecture diagram",
-          "system map",
-          "workflow diagram",
-          "data-flow diagram",
-          "lifecycle diagram",
-          "whiteboard sketch",
-          "brainstorm diagram",
-          "Excalidraw diagram"
-        ]
-      },
-      "prompt": {
-        "description": "Sketch conceptual, whiteboard, and explanatory architecture, workflow, data-flow, and lifecycle diagrams in Excalidraw through the Excalidraw MCP from explicit facts, without inferring topology, ownership, runtime behavior, impact, or merge safety. Formal, icon-based, ER/UML, sequence, or editable .drawio diagrams belong to b-drawio. Never produces HTML or SVG."
-      }
-    },
-    {
       "name": "b-drawio",
       "execution": {"mode": "main"},
       "contract": {"role": "utility"},
       "phase": "Build",
-      "use": "Draw formal or editable technical diagrams in draw.io from explicit facts",
+      "use": "Draw conceptual, formal, or editable diagrams in draw.io from explicit facts",
       "argument_hint": "[diagram type, facts, and .drawio path]",
       "routing": {
-        "intent": "Formal or editable draw.io diagram (cloud/network icons, ER/UML, sequence, .drawio files)",
+        "intent": "Sketch or draw any diagram (conceptual, cloud/network, ER/UML, sequence, .drawio files)",
         "triggers": [
           "draw.io diagram",
           "drawio",
@@ -218,11 +191,18 @@
           "ER diagram",
           "UML diagram",
           "class diagram",
-          "sequence diagram"
+          "sequence diagram",
+          "architecture diagram",
+          "system map",
+          "workflow diagram",
+          "data-flow diagram",
+          "lifecycle diagram",
+          "whiteboard sketch",
+          "brainstorm diagram"
         ]
       },
       "prompt": {
-        "description": "Draw formal or editable technical diagrams in draw.io from explicit facts, such as cloud or network topology with official icons, ER and UML models, sequence diagrams, dense or multi-page flowcharts, and repository .drawio files, without inferring topology, ownership, runtime behavior, impact, or merge safety. Conceptual whiteboard sketches belong to b-excalidraw. Never produces HTML or SVG."
+        "description": "Draw conceptual, formal, or editable diagrams in draw.io from explicit facts, such as whiteboard sketches, architecture and data-flow diagrams, cloud or network topology with official icons, ER and UML models, sequence diagrams, dense or multi-page flowcharts, and repository .drawio files, without inferring topology, ownership, runtime behavior, impact, or merge safety. Never produces HTML or SVG."
       }
     },
     {
@@ -245,48 +225,6 @@
       },
       "prompt": {
         "description": "Execute approved or scoped non-UI work from an approved plan or a small direct request, one verified step at a time, handing back to planning or research when new ambiguity appears. Frontend/UI code belongs to b-frontend. Unlike b-plan, b-implement changes code."
-      }
-    },
-    {
-      "name": "b-datagrip",
-      "execution": {"mode": "main"},
-      "contract": {"role": "utility"},
-      "phase": "Build",
-      "use": "Inspect and query DataGrip databases safely through the DataGrip MCP",
-      "argument_hint": "[connection and question]",
-      "routing": {
-        "intent": "Inspect or query DataGrip-configured databases through the DataGrip MCP",
-        "triggers": [
-          "DataGrip",
-          "DataGrip connection",
-          "DataGrip database",
-          "DataGrip schema",
-          "run SQL in DataGrip"
-        ]
-      },
-      "prompt": {
-        "description": "Inspect and query DataGrip-configured databases through the DataGrip MCP with read-only SQL by default, explicit row limits, named-connection confirmation for remote databases, and approval before any write, DDL, or connection change. Use for schema inspection, table previews, and ad-hoc SQL; unlike b-implement and b-debug, it does not edit application code or diagnose runtime failures."
-      }
-    },
-    {
-      "name": "b-tablepro",
-      "execution": {"mode": "main"},
-      "contract": {"role": "utility"},
-      "phase": "Build",
-      "use": "Inspect and query TablePro databases safely through the TablePro MCP",
-      "argument_hint": "[connection and question]",
-      "routing": {
-        "intent": "Inspect or query TablePro DBs",
-        "triggers": [
-          "TablePro",
-          "TablePro connection",
-          "TablePro database",
-          "TablePro schema",
-          "run SQL in TablePro"
-        ]
-      },
-      "prompt": {
-        "description": "Inspect and query TablePro-configured databases through the TablePro MCP with read-only SQL by default, explicit row limits, named-connection confirmation for remote databases, and approval before opening a connection or running any write or DDL. Use for schema inspection, table previews, exports, and ad-hoc SQL; unlike b-implement and b-debug, it does not edit application code or diagnose runtime failures."
       }
     },
     {

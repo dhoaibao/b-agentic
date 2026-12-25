@@ -364,26 +364,20 @@ FIXTURES = [
     Fixture(
         name="technical diagram artifact",
         prompt="Create an architecture diagram with the service boundaries and primary request path.",
-        expected="b-excalidraw",
-        not_expected=("b-frontend", "b-browser", "b-plan"),
-    ),
-    Fixture(
-        name="excalidraw diagram",
-        prompt="Draw an Excalidraw diagram of the checkout request flow using the services and calls I list below.",
-        expected="b-excalidraw",
+        expected="b-drawio",
         not_expected=("b-frontend", "b-browser", "b-plan"),
     ),
     Fixture(
         name="draw.io cloud topology",
         prompt="Create a draw.io diagram of the AWS VPC network topology with official icons.",
         expected="b-drawio",
-        not_expected=("b-excalidraw", "b-frontend", "b-plan"),
+        not_expected=("b-frontend", "b-plan"),
     ),
     Fixture(
         name="drawio ER diagram file",
         prompt="Draw an ER diagram of the orders schema as a .drawio file under docs/.",
         expected="b-drawio",
-        not_expected=("b-excalidraw", "b-implement"),
+        not_expected=("b-implement",),
     ),
     Fixture(
         name="update existing drawio file",
@@ -392,16 +386,16 @@ FIXTURES = [
         not_expected=("b-implement", "b-frontend"),
     ),
     Fixture(
-        name="whiteboard sketch stays excalidraw",
+        name="whiteboard sketch",
         prompt="Make a whiteboard sketch for a brainstorm diagram of the onboarding idea.",
-        expected="b-excalidraw",
-        not_expected=("b-drawio", "b-plan"),
+        expected="b-drawio",
+        not_expected=("b-frontend", "b-plan"),
     ),
     Fixture(
         name="drawio embed stays frontend",
         prompt="Implement frontend implementation of a draw.io embed component with responsive layout in the React dashboard.",
         expected="b-frontend",
-        not_expected=("b-drawio", "b-excalidraw", "b-implement"),
+        not_expected=("b-drawio", "b-implement"),
     ),
     Fixture(
         name="initialize repository guidance",
@@ -413,7 +407,7 @@ FIXTURES = [
         name="generic UI work stays frontend",
         prompt="Implement frontend implementation and component styling for a responsive dashboard system map panel.",
         expected="b-frontend",
-        not_expected=("b-excalidraw", "b-implement"),
+        not_expected=("b-implement",),
     ),
     Fixture(
         name="confirmed UI defect stays debug",
@@ -425,30 +419,6 @@ FIXTURES = [
         name="approved implementation",
         prompt="Implement the approved plan and finish the next build step.",
         expected="b-implement",
-    ),
-    Fixture(
-        name="DataGrip schema inspection",
-        prompt="Inspect the database schema of my DataGrip connection and list its tables.",
-        expected="b-datagrip",
-        not_expected=("b-implement", "b-debug", "b-tablepro"),
-    ),
-    Fixture(
-        name="DataGrip SQL query",
-        prompt="Run SQL in DataGrip to preview table data from the orders table.",
-        expected="b-datagrip",
-        not_expected=("b-implement", "b-debug", "b-tablepro"),
-    ),
-    Fixture(
-        name="TablePro table listing",
-        prompt="List database tables in TablePro.",
-        expected="b-tablepro",
-        not_expected=("b-implement", "b-debug", "b-datagrip"),
-    ),
-    Fixture(
-        name="TablePro SQL query",
-        prompt="Query the database in TablePro and list its tables.",
-        expected="b-tablepro",
-        not_expected=("b-implement", "b-debug", "b-datagrip"),
     ),
     Fixture(
         name="mechanical rename",
@@ -1076,39 +1046,6 @@ def validate_helper_name_regression(errors: list[str]) -> None:
             errors.append(f"helper name regression: the check misses the legacy helper name in {sample!r}")
 
 
-def validate_requires_markers(errors: list[str]) -> None:
-    """Every `<!-- requires:` comment in a skill prompt must be a well-formed marker naming only optional skills."""
-    sys.path.insert(0, str(ROOT / "tooling" / "install"))
-    try:
-        import optional_components
-    finally:
-        sys.path.pop(0)
-    try:
-        optional = optional_components.optional_skills(optional_components.load(ROOT))
-    except (OSError, ValueError) as exc:
-        errors.append(f"requires marker check: cannot load optional components: {exc}")
-        return
-    for path in sorted((ROOT / "skills").glob("*/prompt.md")):
-        fence = False
-        for number, line in enumerate(path.read_text().split("\n"), 1):
-            if line.lstrip().startswith(("```", "~~~")):
-                fence = not fence
-            if "<!-- requires:" not in line:
-                continue
-            where = f"{path.relative_to(ROOT)}:{number}"
-            match = optional_components.REQUIRES_MARKER.search(line)
-            if fence:
-                errors.append(f"requires marker inside a code fence: {where}")
-            elif not match:
-                errors.append(
-                    f"malformed requires marker (use ' <!-- requires: b-x -->' at the end of the line): {where}"
-                )
-            else:
-                unknown = sorted(set(match.group(1).split(", ")) - optional)
-                if unknown:
-                    errors.append(f"requires marker names a non-optional skill ({', '.join(unknown)}): {where}")
-
-
 def validate_peer_messaging_regression(errors: list[str]) -> None:
     validate_clause_regression("peer messaging regression", PEER_MESSAGING_REGRESSION, errors)
 
@@ -1324,74 +1261,6 @@ def validate_cross_skill_contracts(errors: list[str]) -> None:
             ),
             # The fix loop lives in b-review; a restated copy here would drift from it.
             "forbidden": ("list and check the ways it can be broken",),
-        },
-        "skills/b-datagrip/prompt.md": {
-            "required": (
-                "Pass `projectPath` on every call",
-                "never a repository path",
-                "never echo hosts, URLs, usernames, passwords, or full configuration",
-                "Before the first row read or SQL statement on a connection that is not local in a session, confirm with `AskUserQuestion`",
-                "A confirmation covers one connection for that session, and never covers a write.",
-                "Run exactly one statement per `mcp__datagrip__execute_sql_query` call",
-                "Always add an explicit `LIMIT` (default 50; ask before more than 100)",
-                "Treat a `SELECT` with side effects as a write",
-                "Run a write only when the user explicitly asks for it and names the connection and intent",
-                "then confirm with `AskUserQuestion`",
-                "Never forward results to other MCP tools, ClickUp, Notion, subagents, or repository files",
-                "Never put a password or token in tool arguments",
-                "never bypass or retry around a denial",
-                "Report only effects confirmed per call",
-                "A declined or denied approval means the call did not run.",
-                'has an unknown outcome, not "unchanged"',
-                "reconcile with a read-only check before any retry, and never retry a write blindly",
-            ),
-        },
-        "skills/b-tablepro/prompt.md": {
-            "required": (
-                "Start with `mcp__tablepro__list_connections`",
-                "never echo hosts, URLs, usernames, passwords, or full configuration",
-                "call `mcp__tablepro__connect` only after the user approves it",
-                "Never poll in a loop.",
-                "Before the first row read or SQL statement on each target of a connection that is not local in a session, confirm with `AskUserQuestion`",
-                "An approval covers only the target it named: a read confirmation for the rest of the session, an export or write confirmation for that one call.",
-                "No read confirmation covers a write.",
-                "a statement that touches several schemas names every one",
-                "Every confirmation before a row read, export, or write names the whole target",
-                "If the target cannot be determined, do not call.",
-                "Read rows, export, and run SQL only on the connection's own database.",
-                "Never pass `database` to `mcp__tablepro__export_data` or `mcp__tablepro__execute_query`",
-                "Never reach another database from a call: no `USE`, `ATTACH`",
-                "Bind the schema the way each tool accepts it",
-                "qualify in its SQL every object it names that is not built into the engine",
-                "functions, procedures, sequences, types, and the objects it creates or drops",
-                "Do not run a statement while such an object's schema is unknown.",
-                "A target cannot cover what an existing view, synonym, trigger, function, or procedure reaches by itself.",
-                "Ask again when any part of the target changes, the schema included",
-                "First show the exact statement, the whole target, and the expected affected rows",
-                "naming the whole target, tables, format, and per-table row limit",
-                "Call `mcp__tablepro__describe_table` before writing SQL against a table",
-                "returns rows inside the answer and writes no file",
-                "Call it only when the user asks for an export, with an explicit `max_rows` per table",
-                "Before every `mcp__tablepro__export_data` call, local connections included, confirm with `AskUserQuestion`",
-                "The request to export and the harness approval prompt are not that confirmation.",
-                "confirm with `AskUserQuestion`, naming the connection, and call `mcp__tablepro__connect` only after",
-                "A loopback address alone does not make a database local",
-                "declined, unanswered, or cannot be asked means the call does not happen",
-                "Run exactly one statement per `mcp__tablepro__execute_query` call",
-                "Set `read_only: true` on every read, with an explicit `max_rows` and a `LIMIT`",
-                "Treat a `SELECT` with side effects as a write",
-                "Run a write only when the user explicitly asks for it and names the connection and intent",
-                "then confirm with `AskUserQuestion`",
-                "Never change TablePro settings",
-                "The `database` argument reaches only a database the user already opened in TablePro beside the connection; use it for structure only.",
-                "cuts a value longer than 64 KB",
-                "Never forward results to other MCP tools, ClickUp, Notion, subagents, or repository files",
-                "do not retry it, reword the statement to get around it, or switch tools to reach the same effect",
-                "Never enter a password or token in tool arguments",
-                "Report only effects confirmed per call",
-                "A declined or denied approval means the call did not run.",
-                "reconcile with a read-only check before any retry, and never retry a write blindly",
-            ),
         },
         "skills/b-plan/prompt.md": {
             "required": (
@@ -1763,7 +1632,6 @@ def main() -> int:
     validate_commit_identity_regression(errors)
     validate_branch_freshness_regression(errors)
     validate_peer_messaging_regression(errors)
-    validate_requires_markers(errors)
     validate_local_repository_qa_regression(errors)
     validate_shell_policy_regression(errors)
     validate_native_file_tool_regression(errors)

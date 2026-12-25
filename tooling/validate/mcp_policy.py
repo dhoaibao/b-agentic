@@ -19,15 +19,9 @@ EXPECTED_SERVERS = {
     "playwright",
     "playwright_ext",
     "notion",
-    "excalidraw",
     "drawio",
     "shadcn",
-    "datagrip",
-    "tablepro",
 }
-IDE_MANAGED_SERVERS = {"datagrip"}
-TABLEPRO_URL = "http://127.0.0.1:23508/mcp"
-TABLEPRO_AUTHORIZATION = "Bearer ${TABLEPRO_MCP_TOKEN}"
 EXPECTED_CLASSES = {
     "read-only",
     "conditional-read",
@@ -643,10 +637,6 @@ def main() -> int:
         "mcp__drawio__open_drawio_csv",
         "mcp__drawio__open_drawio_mermaid",
         "mcp__drawio__create_drawio_file",
-        "mcp__excalidraw__create_view",
-        "mcp__excalidraw__export_to_excalidraw",
-        "mcp__excalidraw__save_checkpoint",
-        "mcp__excalidraw__read_checkpoint",
     ):
         if name not in ask:
             errors.append(f"{name} must ask before mutation")
@@ -677,28 +667,6 @@ def main() -> int:
             errors.append(f"{name} is private-read and must not be auto-allowed")
         if name not in ask:
             errors.append(f"{name} is private-read and must ask")
-    for name in (
-        "mcp__datagrip__preview_table_data",
-        "mcp__datagrip__fetch_query_result",
-        "mcp__datagrip__list_recent_sql_queries",
-        "mcp__datagrip__execute_sql_query",
-        "mcp__datagrip__cancel_sql_query",
-        "mcp__datagrip__create_database_connection",
-        "mcp__datagrip__edit_database_connection",
-    ):
-        if name not in ask:
-            errors.append(f"{name} returns database rows or changes database state and must ask")
-    if "mcp__datagrip__execute_tool" in allow or "mcp__datagrip__execute_tool" in ask:
-        errors.append("mcp__datagrip__execute_tool is unclassified and must keep the runtime approval prompt")
-    for name in ("connect", "browse_table", "count_rows", "export_data", "execute_query"):
-        if f"mcp__tablepro__{name}" in allow or f"mcp__tablepro__{name}" not in ask:
-            errors.append(f"mcp__tablepro__{name} opens a connection, returns database rows, or runs SQL and must ask")
-    metadata = ("list_connections", "list_databases", "list_schemas", "list_tables", "describe_table", "get_table_ddl")
-    tablepro = servers.get("tablepro", {}).get("tools", {})
-    if {tool for tool, classification in tablepro.items() if classification == "conditional-read"} != set(metadata):
-        errors.append("exactly the TablePro metadata tools must be classed conditional-read")
-    if any(classification == "read-only" for classification in tablepro.values()):
-        errors.append("no TablePro tool may be classed read-only: that class feeds the specialist profiles")
     for pattern in (
         "Bash(git push *)",
         "Bash(rtk git push *)",
@@ -824,10 +792,6 @@ def main() -> int:
                 errors.append(f"{agent} lists {tool}, which the MCP policy does not class as read-only")
         if any(tool.startswith("mcp__notion__") for tool in tools):
             errors.append(f"{agent} must not receive private Notion workspace tools")
-        if any(tool.startswith("mcp__datagrip__") for tool in tools):
-            errors.append(f"{agent} must not receive private DataGrip database tools")
-        if any(tool.startswith("mcp__tablepro__") for tool in tools):
-            errors.append(f"{agent} must not receive private TablePro database tools")
         errors.extend(playwright_child_errors(agent, tools))
         if any(tool in ask or tool in deny for tool in tools if tool.startswith("mcp__")):
             errors.append(f"{agent} must not list a tool that asks or is denied")
@@ -851,8 +815,8 @@ def main() -> int:
         errors.append("b-worker must expose the CodeGraph explore tool")
     if WORKER_FORBIDDEN_TOOLS & set(worker):
         errors.append("b-worker must not receive a notebook, prompt, skill, or delegation tool")
-    if any(tool.startswith(("mcp__notion__", "mcp__datagrip__", "mcp__tablepro__")) for tool in worker):
-        errors.append("b-worker must not receive private Notion, DataGrip, or TablePro tools")
+    if any(tool.startswith("mcp__notion__") for tool in worker):
+        errors.append("b-worker must not receive private Notion tools")
     errors.extend(playwright_child_errors("b-worker", worker))
     if any(tool in ask or tool in deny for tool in worker_mcp):
         errors.append("b-worker must not list a tool that asks or is denied")
@@ -860,14 +824,12 @@ def main() -> int:
         errors.append("b-worker must not inherit researcher-only Firecrawl tools")
 
     mcp = json.loads((ROOT / "claude" / "configs" / "mcp.base.json").read_text())
-    if set(mcp.get("mcpServers", {})) != EXPECTED_SERVERS - IDE_MANAGED_SERVERS:
+    if set(mcp.get("mcpServers", {})) != EXPECTED_SERVERS:
         errors.append("Claude Code base MCP config must configure all required servers only")
     for server, entry in mcp.get("mcpServers", {}).items():
         kind = entry.get("type")
         if kind == "http":
-            # TablePro serves its MCP endpoint from the local application, over loopback only.
-            local = server == "tablepro" and entry.get("url") == TABLEPRO_URL
-            if not local and not str(entry.get("url", "")).startswith("https://"):
+            if not str(entry.get("url", "")).startswith("https://"):
                 errors.append(f"{server} must use an https URL")
         elif kind == "stdio":
             if not isinstance(entry.get("command"), str) or not isinstance(entry.get("args"), list):
@@ -878,10 +840,6 @@ def main() -> int:
             for key, value in entry.get(field, {}).items():
                 if key.endswith(("_KEY", "_TOKEN", "_ID")) and not ENV_REFERENCE.fullmatch(str(value)):
                     errors.append(f"{server}.{field}.{key} must reference an environment variable, not store a value")
-        if server == "tablepro" and (
-            entry.get("url") != TABLEPRO_URL or entry.get("headers") != {"Authorization": TABLEPRO_AUTHORIZATION}
-        ):
-            errors.append("tablepro must use its loopback URL and only the TABLEPRO_MCP_TOKEN environment reference")
         retired = {"directTools", "lifecycle", "description"} & set(entry)
         if retired:
             errors.append(f"{server} carries retired adapter fields: {sorted(retired)}")

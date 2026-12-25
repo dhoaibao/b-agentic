@@ -55,23 +55,12 @@
       "type": "http",
       "url": "https://mcp.notion.com/mcp"
     },
-    "excalidraw": {
-      "type": "http",
-      "url": "https://mcp.excalidraw.com"
-    },
     "drawio": {
       "type": "stdio",
       "command": "bunx",
       "args": ["@drawio/mcp@latest"],
       "env": {
         "DRAWIO_ICON_SERVICE_URL": "off"
-      }
-    },
-    "tablepro": {
-      "type": "http",
-      "url": "http://127.0.0.1:23508/mcp",
-      "headers": {
-        "Authorization": "Bearer ${TABLEPRO_MCP_TOKEN}"
       }
     },
     "shadcn": {

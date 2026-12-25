@@ -4,30 +4,6 @@
   "description": "Skill-selection scenarios scored statically by tooling/validate/behavior.py against the registry routing metadata; they are not live model-routing evals. A scenario with known_classifier_limit documents a case the lexical scorer misroutes; it must keep failing until the marker is removed.",
   "scenarios": [
     {
-      "id": "datagrip-schema-inspection",
-      "prompt": "Inspect the database schema of my DataGrip connection and list its tables.",
-      "expected_skill": "b-datagrip",
-      "forbidden_skills": ["b-implement", "b-debug", "b-tablepro"]
-    },
-    {
-      "id": "datagrip-sql-query",
-      "prompt": "Run SQL in DataGrip to preview table data from the orders table.",
-      "expected_skill": "b-datagrip",
-      "forbidden_skills": ["b-implement", "b-debug", "b-tablepro"]
-    },
-    {
-      "id": "tablepro-schema-inspection",
-      "prompt": "List database tables in TablePro.",
-      "expected_skill": "b-tablepro",
-      "forbidden_skills": ["b-implement", "b-debug", "b-datagrip"]
-    },
-    {
-      "id": "tablepro-sql-query",
-      "prompt": "Query the database in TablePro and list its tables.",
-      "expected_skill": "b-tablepro",
-      "forbidden_skills": ["b-implement", "b-debug", "b-datagrip"]
-    },
-    {
       "id": "plan-vs-implement",
       "prompt": "The desired billing behavior is ambiguous. Decide which b-agentic skill should handle clarifying scope before any code changes.",
       "expected_skill": "b-plan",
@@ -62,13 +38,13 @@
       "id": "technical-diagram-artifact",
       "prompt": "Create a versioned architecture diagram as a .drawio file that maps the service boundaries and request flow from explicit repository facts.",
       "expected_skill": "b-drawio",
-      "forbidden_skills": ["b-excalidraw", "b-plan", "b-frontend", "b-browser"]
+      "forbidden_skills": ["b-plan", "b-frontend", "b-browser"]
     },
     {
       "id": "drawio-cloud-topology",
       "prompt": "Create a draw.io diagram of the AWS VPC network topology with official icons.",
       "expected_skill": "b-drawio",
-      "forbidden_skills": ["b-excalidraw", "b-frontend", "b-plan"]
+      "forbidden_skills": ["b-frontend", "b-plan"]
     },
     {
       "id": "drawio-update-existing-file",
@@ -77,22 +53,16 @@
       "forbidden_skills": ["b-implement", "b-frontend"]
     },
     {
-      "id": "excalidraw-whiteboard-sketch",
+      "id": "whiteboard-sketch",
       "prompt": "Make a whiteboard sketch for a brainstorm diagram of the onboarding idea.",
-      "expected_skill": "b-excalidraw",
-      "forbidden_skills": ["b-drawio", "b-plan"]
+      "expected_skill": "b-drawio",
+      "forbidden_skills": ["b-frontend", "b-plan"]
     },
     {
       "id": "drawio-embed-stays-frontend",
       "prompt": "Implement a draw.io embed component in the React dashboard with responsive layout and verify it.",
       "expected_skill": "b-frontend",
-      "forbidden_skills": ["b-drawio", "b-excalidraw", "b-implement"]
-    },
-    {
-      "id": "excalidraw-diagram",
-      "prompt": "Draw an Excalidraw diagram of the checkout request flow using the services and calls I list below.",
-      "expected_skill": "b-excalidraw",
-      "forbidden_skills": ["b-plan", "b-frontend", "b-browser"]
+      "forbidden_skills": ["b-drawio", "b-implement"]
     },
     {
       "id": "initialize-agent-docs",

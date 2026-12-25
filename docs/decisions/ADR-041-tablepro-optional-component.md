@@ -1,7 +1,9 @@
 # ADR-041: TablePro returns as an optional component
 
-- Status: Accepted
+- Status: Superseded
 - Date: 2026-11-27
+- Superseded by: [ADR-069](ADR-069-datagrip-tablepro-excalidraw-removed.md). The TablePro, DataGrip, and Excalidraw
+  components were removed; the `mcp-doctor` variable rule below stays.
 - Supersedes: [ADR-008](ADR-008-claude-code-only.md) in part (the TablePro removal only)
 
 ## Context

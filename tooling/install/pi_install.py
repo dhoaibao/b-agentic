@@ -469,7 +469,6 @@ class Installer:
     def payload(self) -> dict[str, bytes]:
         rendered = self.render()
         excluded = self.excluded_skills()
-        optional = optional_components.optional_skills(self.components)
         files: dict[str, bytes] = {}
         late: dict[str, bytes] = {}
         registry = json.loads((self.source / "skills" / "registry.yaml").read_text())
@@ -482,10 +481,7 @@ class Installer:
             for relative in (f"skills/{name}/SKILL.md", f"prompts/{name}.md"):
                 if relative not in rendered:
                     raise InstallError(f"the rendered Pi tree has no {relative}")
-                try:
-                    late[relative] = optional_components.filter_skill(rendered[relative], excluded, optional).encode()
-                except ValueError as exc:
-                    raise InstallError(f"{relative}: {exc}") from exc
+                late[relative] = rendered[relative].encode()
         for relative, text in sorted(rendered.items()):
             if relative.startswith("agents/"):
                 files[relative] = text.encode()
@@ -919,7 +915,7 @@ class Installer:
         wanted_config = self.rendered_config("permission")
         excluded = self.excluded_servers()
         # Automatic approvals apply to every selected server in the shipped template (including entries the user edited);
-        # deselected optional components and servers without a shipped template (DataGrip) keep the catch-all verdict.
+        # deselected optional components and servers without a shipped template keep the catch-all verdict.
         approved = set(self.rendered_config("mcp")["mcpServers"]) - excluded
 
         def keeps(rule: Triple) -> bool:

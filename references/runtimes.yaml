@@ -80,8 +80,6 @@
           "from": "start each as its own harness background command (`run_in_background`), edit nothing while one runs, wait for every completion notification, then record them one at a time",
           "to": "issue one `bash` tool call per check, all in one assistant message with no other tool call (Pi runs the tool calls of one message at the same time), edit nothing while they run, then record them one at a time"
         },
-        {"from": "Claude Code asks for approval before it runs", "to": "the permission system asks for approval before it runs"},
-        {"from": "Claude Code entry configured", "to": "Pi MCP entry configured"},
         {"from": "~/.claude/b-agentic/", "to": "~/.pi/agent/b-agentic/"},
         {"from": "named `Agent` subagent type", "to": "named agent via the `subagent` tool"},
         {"from": "its named `Agent` call", "to": "its named `subagent` call"},

@@ -21,17 +21,14 @@ SERVERS = (
     "playwright",
     "playwright_ext",
     "notion",
-    "excalidraw",
     "drawio",
     "shadcn",
-    "datagrip",
-    "tablepro",
 )
 
 
 def optional_servers() -> set[str]:
-    """Servers a user may leave uninstalled: DataGrip (user-managed) and every optional component's."""
-    names = {"datagrip"}
+    """Servers a user may leave uninstalled: every optional component's."""
+    names: set[str] = set()
     try:
         registry = json.loads((Path(__file__).resolve().parents[2] / "skills" / "registry.yaml").read_text())
     except (OSError, json.JSONDecodeError):
@@ -135,7 +132,7 @@ def main() -> int:
     blocked = shutil.which("claude") is None
     print("claude: " + ("configured: CLI found" if not blocked else f"blocked: {label} CLI not found"))
     deselected = deselected_servers(args.home)
-    optional = {"datagrip"} | (optional_servers() if deselected is None else deselected)
+    optional = optional_servers() if deselected is None else deselected
     for server in SERVERS:
         detail = status(server, servers.get(server), optional)
         print(f"{server}: {detail}")

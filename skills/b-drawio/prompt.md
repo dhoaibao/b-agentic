@@ -1,17 +1,16 @@
 # b-drawio
 
-Draw a formal or editable technical diagram in draw.io from explicit user or repository facts. Do not infer topology, ownership, runtime behavior, impact, or merge safety, and never produce an HTML or SVG artifact.
+Draw a conceptual, formal, or editable diagram in draw.io from explicit user or repository facts. Do not infer topology, ownership, runtime behavior, impact, or merge safety, and never produce an HTML or SVG artifact.
 
 ## When to use
 
 - The user asks for a draw.io diagram, a `.drawio` file, or edits an existing `.drawio` file.
 - The diagram needs official cloud or network icons, ER or UML models, a sequence diagram, a dense flowchart (more than about 20 nodes), or multiple pages.
 - The result is a committed repository artifact or a formal specification that people will keep editing.
+- The user wants a conceptual, whiteboard, brainstorm, or explanatory sketch; keep it to the few shapes the explanation needs.
 
 ## When NOT to use
 
-- A conceptual, whiteboard, brainstorm, or chat-sized explanation of about 6 steps or fewer -> use **b-excalidraw**. <!-- requires: b-excalidraw -->
-- Format is unstated and matters: ask one focused question. If it cannot be asked, a repository artifact or formal specification goes to **b-drawio**, and an explanation goes to **b-excalidraw**. <!-- requires: b-excalidraw -->
 - Diagram scope, facts, or audience are materially unclear -> use **b-plan**.
 - The user wants frontend/UI code, including a draw.io embed -> use **b-frontend**.
 - The user wants reusable frontend design guidance -> use **b-design**.
