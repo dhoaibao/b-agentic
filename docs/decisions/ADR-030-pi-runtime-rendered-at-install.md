@@ -210,7 +210,7 @@ Results recorded:
 - **2026-12-13** (maintenance gate, [ADR-032](ADR-032-equal-runtimes-three-tier-support.md)): **failed**. `pi-subagents`
   0.90.0 on Pi 1.10.0 cannot start agents that select MCP tools, as recorded in commit `666907e4`; every specialist and
   `b-worker` selects one. `tests/pi/spike.sh` now starts an agent that selects an MCP tool and fails when it sees the
-  defect; [the upstream wait](../specs/pi-subagents-mcp-wait.md) records what ends it. Pi main-flow parity is not
+  defect; the 2026-12-22 entry below records its end. Pi main-flow parity is not
   claimed until this is fixed. [ADR-059](ADR-059-opencode-replaces-pi.md) decided to replace Pi, and
   [ADR-060](ADR-060-three-supported-runtimes.md) reversed that part.
 - **2026-12-22** (maintenance gate, [ADR-032](ADR-032-equal-runtimes-three-tier-support.md)): passed, so Pi main-flow

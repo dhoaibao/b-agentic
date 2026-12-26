@@ -48,8 +48,7 @@ parameters through only because the installed file list depended on the selectio
 - A diagram request has no routing line. Writing a Mermaid block is an ordinary documentation change.
 - `b-init` changes the architecture README text of another repository at its next refresh. Existing `.drawio` files
   are neither converted nor removed.
-- A future optional skill needs the filters back from git history. The implemented
-  [run-first entry spec](../specs/b-flow-run-first-entry.md) still describes them in its AC-8, as history.
+- A future optional skill needs the filters back from git history.
 
 Rejected: keeping the filters with synthetic tests only; keeping `skills` as an empty registry field, which looks
 supported; keeping `.drawio` files as the naming convention without a tool that writes them; and making

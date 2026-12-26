@@ -135,7 +135,9 @@ Recording stats also remembers this checkout's path in `~/.pi/agent/b-agentic/ru
 Because Pi and its four npm packages stay unpinned, run `tests/pi/spike.sh` by hand after every Pi or package upgrade
 ([ADR-032](../docs/decisions/ADR-032-equal-runtimes-three-tier-support.md)). Any failure blocks claiming Pi main-flow
 parity until fixed; demoting or removing Pi requires a new ADR. The spike failed on the published `pi-subagents` 0.90.0
-and passes on 0.91.0 since 2026-12-22 ([the upstream wait](../docs/specs/pi-subagents-mcp-wait.md)); a locally patched
-copy does not count as a fix. Known
-limits and accepted Pi safety divergences are recorded in [ADR-030](../docs/decisions/ADR-030-pi-runtime-rendered-at-install.md#consequences) and
+and passes on 0.91.0 since 2026-12-22 ([ADR-030](../docs/decisions/ADR-030-pi-runtime-rendered-at-install.md#acceptance)).
+After such a failure, claim parity again only when the spike passes in two runs on published, unpatched releases (for
+example a folder filled with `npm install --prefix DIR` and the four package names): one pass can mean that the MCP
+server had already connected when the child checked. Known limits and accepted Pi safety divergences are recorded in
+[ADR-030](../docs/decisions/ADR-030-pi-runtime-rendered-at-install.md#consequences) and
 [ADR-032](../docs/decisions/ADR-032-equal-runtimes-three-tier-support.md#consequences).

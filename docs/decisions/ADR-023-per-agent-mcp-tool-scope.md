@@ -80,10 +80,9 @@ A read-only audit of the agent profiles found that this costs context on every s
   `mcp_tools` or `conditional_tools`, and `tooling/validate/mcp_policy.py` refuses one in a
   generated profile; each has a regression.
 - The 2026-12-09 audit (F2) found two grants that contradicted their agent's text. The
-  worker's Context7 grant is dropped, which reverses the choice to keep it that
-  [`docs/specs/audit-followups.md`](../specs/audit-followups.md) recorded on 2026-12-08 on a
-  planner's recommendation. New evidence: the worker body forbids external facts, and in the
-  local subagent transcripts 0 of 9 worker runs called a Context7 or CodeGraph tool. The
+  worker's Context7 grant is dropped, which reverses the choice to keep it made on
+  2026-12-08 on a planner's recommendation (commit `60e59579`). New evidence: the worker body
+  forbids external facts, and in the local subagent transcripts 0 of 9 worker runs called a Context7 or CodeGraph tool. The
   Context7 server's own instructions still reach every child, so a granted tool could pull the
   worker toward a call its text forbids. `b-researcher` keeps CodeGraph, as every agent must;
   `skills/b-research/prompt.md` now limits it to local source the user asked for (0 of 21

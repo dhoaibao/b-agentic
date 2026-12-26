@@ -5,7 +5,7 @@
 # the chain entry and its config file) against the real packages and, only when asked, shows what the classifier
 # decides with a real model. Eligible is not the same as deciding: only a person reading real verdicts shows that.
 # Last, it starts an agent that selects an MCP tool against the slow local server tests/pi/mcp-fixture.mjs, and exits
-# non-zero when it sees the recorded upstream defect (docs/specs/pi-subagents-mcp-wait.md).
+# non-zero when it sees the upstream defect of pi-subagents 0.90.0 (PR 3489, fixed in 0.91.0; ADR-030, Acceptance).
 # Everything runs under a temporary HOME and agent folder: the real ~/.pi is never read or written. Nothing is
 # pinned: the versions it prints are the ones under test, for the upgrade log.
 #
@@ -106,7 +106,7 @@ else
   note "classifier check skipped (set PI_SPIKE_CLASSIFIER=1 and PI_SPIKE_MODEL to run it)"
 fi
 
-# --- 5. an agent that selects an MCP tool (docs/specs/pi-subagents-mcp-wait.md) -------------------------------------
+# --- 5. an agent that selects an MCP tool (pi-subagents PR 3489) ------------------------------------------------------
 # The defect needs a server that is still connecting when the child checks, so the fixture holds its initialize reply.
 # The delay is fixed: a tunable one could let a broken version pass. pi-subagents prints the same message when a server
 # never connects, so every control below must pass before that message is read as the upstream defect.
@@ -178,7 +178,7 @@ note "agent without an MCP tool started"
 mcp_run mcp-child '{"PARENT-RUN":[{"name":"subagent","arguments":{"agent":"spike-mcp","task":"SPIKE-MCP probe","async":false}},"text"],"SPIKE-MCP":[{"name":"mcp__spike__echo","arguments":{}},"text"]}'
 launch=$(mcp_result mcp-child subagent)
 if grep -Fq "$defect" <<<"$launch"; then
-  fail "known upstream defect: \"$defect\". Pi main-flow parity stays unclaimed; see docs/specs/pi-subagents-mcp-wait.md"
+  fail "known upstream defect: \"$defect\". It was fixed in pi-subagents 0.91.0 and blocks the Pi main-flow parity claim; see ADR-030, Acceptance"
 fi
 # The child's second model call ends with the result of its own tool call.
 echoed=$(child_calls mcp-child SPIKE-MCP | jq -r 'map(select(.n == 1)) | .[0].messages // [] | last | .text // ""')

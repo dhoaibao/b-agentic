@@ -1,6 +1,5 @@
 // A minimal stdio MCP server for tests/pi/spike.sh: one `echo` tool that returns a fixed marker, Node built-ins
-// only. `--delay-ms N` holds back the initialize reply, so the server is still connecting when an agent starts
-// (docs/specs/pi-subagents-mcp-wait.md).
+// only. `--delay-ms N` holds back the initialize reply, so the server is still connecting when an agent starts.
 import { createInterface } from "node:readline";
 
 const at = process.argv.indexOf("--delay-ms");
