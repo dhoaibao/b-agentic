@@ -229,6 +229,12 @@ Results recorded:
   `@gotgenes/pi-permission-system` files match the published ones. The limits listed for 2026-12-22 still hold. The
   breaking changes in the 58.0.0 notes concern skill rules, which the spike does not exercise; the shipped config only
   sets `skill` to `allow`.
+- **2026-12-26** (maintenance gate, [ADR-032](ADR-032-equal-runtimes-three-tier-support.md)): passed after Pi moved to
+  1.12.0 and `@gotgenes/pi-permission-system` to 58.1.0; the other three packages are unchanged. `tests/pi/spike.sh`
+  exited 0 in one run against the maintainer's installed packages. In a separate live session on the installed setup,
+  the model's `bash` call of `sudo true` returned `Denied by policy: 'bash' (rule 'sudo *')`. The limits listed for
+  2026-12-22 still hold. The installed files were not compared with the published ones, and the Pi 1.12.0 notes were not
+  read.
 
 Optional (still unverified, not required for acceptance): settle the billing and terms of a Claude Pro or Max login in
 Pi through `b-research` (listed under Consequences above).
