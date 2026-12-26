@@ -172,8 +172,14 @@ GH_DECISIONS = {
         "agent": ("create",),
         "agents": ("create",),
         "auth": ("setup-git",),
-        "codespace": ("create", "edit", "rebuild", "stop", "ssh", "cp", "ports visibility"),
-        "cs": ("create", "delete", "edit", "rebuild", "stop", "ssh", "cp", "ports visibility"),
+        "codespace": (
+            *("create", "edit", "rebuild", "stop", "ssh", "cp", "jupyter", "logs"),
+            *("ports", "ports forward", "ports visibility"),
+        ),
+        "cs": (
+            *("create", "delete", "edit", "rebuild", "stop", "ssh", "cp", "jupyter", "logs"),
+            *("ports", "ports forward", "ports visibility"),
+        ),
         "discussion": ("create", "comment", "edit"),
         "event": ("subscription create", "subscription delete"),
         "extension": ("upgrade",),
@@ -206,8 +212,8 @@ GH_DECISIONS = {
     "allow": {
         "agent-task": ("list", "view"),
         "alias": ("list", "delete"),
-        "codespace": ("list", "view", "logs", "ports"),
-        "cs": ("list", "view", "logs", "ports"),
+        "codespace": ("list", "view", "code"),
+        "cs": ("list", "view", "code"),
         "config": ("get", "set"),
         "discussion": ("list", "view"),
         "event": ("listen", "subscription list"),

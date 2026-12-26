@@ -199,7 +199,7 @@ Code. Pi gets the same command rules through its permission package; see
 | Push to a named remote and branch                                                                                                                                                                                                                                                                                                                        | Asks    |
 | Change an issue, project, discussion, label, or gist with `gh`, or change a pull request other than merging it                                                                                                                                                                                                                                           | Asks    |
 | `gh release create`, `upload`, `edit`; `gh variable set`, `delete`; `gh repo create`, `fork`, `sync`, `unarchive`, `autolink create`, `autolink delete`; `gh workflow run`, `enable`, `disable`; `gh run cancel`, `rerun`, `delete`; `gh cache delete`; `gh event subscription create`, `delete`; `gh agent-task create`; `gh api` with a body or method | Asks    |
-| `gh codespace create`, `edit`, `rebuild`, `stop`, `delete`, `ssh`, `cp`, `ports visibility`; `gh auth switch`, `setup-git`; `gh extension upgrade`; `gh skill install`, `update`, `publish`                                                                                                                                                              | Asks    |
+| `gh codespace create`, `edit`, `rebuild`, `stop`, `delete`, `ssh`, `cp`, `jupyter`, `logs`, `ports`; `gh auth switch`, `setup-git`; `gh extension upgrade`; `gh skill install`, `update`, `publish`                                                                                                                                                      | Asks    |
 | Set the commit author, stage everything (`git add -A`, `git add .`), or amend a commit                                                                                                                                                                                                                                                                   | Asks    |
 | Use an MCP tool that changes other outside data, uploads a file, reads a calendar or contacts, or signs in                                                                                                                                                                                                                                               | Asks    |
 | Run a Firecrawl crawl, extraction, batch, job, agent, monitor, or page interaction (`firecrawl_interact`), or a people, job, shopping, or Alexandria lookup (`alexandria_library_read`)                                                                                                                                                                  | Asks    |
@@ -214,7 +214,8 @@ Code. Pi gets the same command rules through its permission package; see
 The rows give the common cases; the exact patterns are under `permissions` in `~/.claude/settings.json`. A refused
 command gives no prompt. Run it yourself if you want it. The short names built into `gh` (`gh pr new`, `gh cs delete`,
 `gh ext install`) get the same answer as the full names. The rules see the command, not what its options do, so
-`gh issue develop --list` and `gh skill publish --dry-run` ask too.
+`gh issue develop --list` and `gh skill publish --dry-run` ask too. A command name inside a title or search text can
+also match: `gh search issues "fix ext install path"` is refused.
 
 The rules do not catch these, so only the kernel's instruction covers them:
 

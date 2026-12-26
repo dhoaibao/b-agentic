@@ -119,10 +119,12 @@ DENY_READ_GLOBS = (
 # (a trailing `:*` is the legacy prefix form) and default branches not named main
 # or master also stay at the ask prompt.
 # Other `gh` commands are grouped below: the destructive, credential, and extension or alias
-# install ones are denied. A command asks when it changes GitHub, publishes content, uses a
-# codespace remotely, sets up git login, or installs code or instructions from others. Commands
-# that only read (`gh pr view`, a plain `gh api <path>`) or only change local files or settings
-# stay allowed. `gh_forms` adds the built-in short names and the global-option form of each.
+# install ones are denied. A command asks when it changes GitHub, publishes content, changes or
+# connects to a codespace (even `logs` and `ports` can start a stopped one), sets up git login, or
+# installs code or instructions from others. Commands that only read (`gh pr view`, a plain
+# `gh api <path>`), only change local files or settings, or only open an editor
+# (`gh codespace code`) stay allowed. `gh_forms` adds the built-in short names and the
+# global-option form of each.
 # The lists cover gh 2.108.0; after a gh upgrade, compare them with `gh help reference`.
 DENIED_GH_COMMANDS = (
     "gh pr merge",
@@ -231,7 +233,9 @@ ASKED_GH_COMMANDS = (
     "gh codespace delete",
     "gh codespace ssh",
     "gh codespace cp",
-    "gh codespace ports visibility",
+    "gh codespace jupyter",
+    "gh codespace logs",
+    "gh codespace ports",
     "gh extension upgrade",
     "gh skill install",
     "gh skill update",
