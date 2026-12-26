@@ -13,31 +13,21 @@ rendered from the same sources as the Claude Code files when you install, and th
 
 ## Install and remove
 
-Install Pi yourself (`@earendil-works/pi-coding-agent`, 1.6.0 or newer; nothing is pinned) or accept the post-sync
-`[y/N]` prompt (`curl -fsSL https://pi.dev/install.sh | sh`). Without an explicit `y` on an interactive terminal
-(skipped under `-y`, `--dry-run`, `--uninstall`, non-terminal stdout, or no `/dev/tty`), the installer never installs Pi
-or contacts the network, and runs `pi --version` only, to warn below the floor; it never installs npm packages itself
-(Pi installs the packages named in `settings.json` on its next start). b-agentic's own sync writes only under
-`~/.pi/agent`; interactively after sync, `[y/N]` prompts offer missing `pi` (`curl -fsSL https://pi.dev/install.sh | sh`),
-`rtk` (`curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh`), `codegraph`
-(`curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh`), and the Herdr desktop
-app (`curl -fsSL https://releases.herdr.dev/app/install.sh | sh`), then—every interactive run, once the app and its
-config home (`~/.config/herdr-app`, or a non-empty `HERDR_APP_HOME`) exist—`herdr-mods`
-(`curl -fsSL https://raw.githubusercontent.com/dhoaibao/herdr-mods/main/install.sh | sh`); a missing
-config home only warns to open Herdr once and re-run, and approved vendor installers write outside `~/.pi/agent`.
-When `rtk` is found and `~/.pi/agent/extensions/rtk.ts` is absent, a `[y/N]` prompt before `herdr-mods` also offers
-RTK's Pi hook (`rtk init -g --agent pi --hook-only --auto-patch`). That extension rewrites `bash` commands to their
-`rtk` form and is yours: b-agentic never records or removes it; `rtk init -g --agent pi --uninstall` does
-([ADR-056](../docs/decisions/ADR-056-pi-rtk-hook-prompt.md)).
+The commands, options, refusals, and what an uninstall leaves are in the
+[operational reference](../REFERENCE.md#pi-runtime). The vendor commands that the installer offers are in
+[install prerequisites](../docs/runbooks/install-prerequisites.md).
 
-```bash
-./install.sh --runtime=pi [--dry-run] [--force] [-y] [--with=ID[,ID]] [--without=ID[,ID]]
-./install.sh --runtime=pi --uninstall
-./install.sh --runtime=all [--dry-run] [--force] [-y] [--with=ID[,ID]] [--without=ID[,ID]]
-./install.sh --runtime=all --uninstall
-```
+Under `~/.pi/agent` the installer owns:
 
-`--runtime=pi` installs only from a local checkout (no `--update`, `--ref` or clone) and writes under `~/.pi/agent`; `--runtime=all` syncs Claude Code and Pi from a local checkout (preflighting both before writing either, and deduplicating post-sync vendor prompts; see [ADR-032](../docs/decisions/ADR-032-equal-runtimes-three-tier-support.md) and [ADR-034](../docs/decisions/ADR-034-all-runtimes-install.md)). On a terminal without `-y`, `--dry-run`, or `--uninstall` it shows the timeline, optional-component checklist, summary, and confirm prompt (declining leaves `~/.pi/agent` untouched, and non-terminal or plain flags keep plain output); a config file there that is a symlink is written through to its target, wherever that is. See the [operational reference](../REFERENCE.md#pi-runtime) for the layout, ownership rules and refusals.
+- the folders `extensions/b-agentic/` and `b-agentic/` (its record is `b-agentic/install.json`), and its own files in
+  `skills/`, `prompts/`, `agents/`, and `themes/`;
+- the kernel block in `AGENTS.md`;
+- the entries it adds to `settings.json`, `mcp.json`, `extensions/pi-permission-system/config.json`, and
+  `extensions/subagent/config.json`;
+- `extensions/pi-permission-classifier/config.json`, only while it is still the `{}` that it created.
+
+RTK's `extensions/rtk.ts` rewrites `bash` commands to their `rtk` form and is yours: b-agentic never records or
+removes it ([ADR-056](../docs/decisions/ADR-056-pi-rtk-hook-prompt.md)).
 
 ## What ships from this folder
 

@@ -9,10 +9,10 @@ installs an always-loaded kernel, skills (also `/b-*` commands in Claude Code),
 read-only specialist agents, safety hooks, and managed MCP configuration.
 Changed-code review runs in the read-only `b-reviewer` subagent.
 
-- [Operational reference](REFERENCE.md) — install, lifecycle, safety, review gate, MCP, and validation.
+- [Operational reference](REFERENCE.md) — install, lifecycle, safety, review gate, MCP, and `b-flow` runs.
 - [Configuration layout](claude/configs/README.md) for Claude Code — managed paths and ownership boundaries.
-- [Project guidance](AGENTS.md), the [ADR-001 design record](docs/decisions/ADR-001-b-agentic-design-record.md), and [ADR-020 Claude Code only again](docs/decisions/ADR-020-claude-code-only-again.md) (Claude Code is the default runtime).
-- [Pi runtime](pi/README.md) — `./install.sh --runtime=pi`; main-flow parity claimed since 2026-12-22, with limits ([ADR-030](docs/decisions/ADR-030-pi-runtime-rendered-at-install.md#acceptance), [ADR-032](docs/decisions/ADR-032-equal-runtimes-three-tier-support.md)).
+- [Pi runtime](pi/README.md) — install with `./install.sh --runtime=pi`, packages, and limits.
+- [Project guidance](AGENTS.md) and [decision records](docs/decisions/README.md) — for changing b-agentic itself.
 
 ## Install
 
@@ -37,9 +37,8 @@ and `~/.claude.json`, preserving everything else. Restart the agent afterwards. 
 - **CodeGraph:** with an existing `.codegraph` index, session hooks run a background incremental `codegraph sync`;
   they never run `init`.
 
-See [REFERENCE.md](REFERENCE.md) for flags, vendor prompts, lifecycle, and CodeGraph sync rules, and
-[pi/README.md](pi/README.md) for the Pi runtime ([ADR-030](docs/decisions/ADR-030-pi-runtime-rendered-at-install.md),
-[ADR-031](docs/decisions/ADR-031-pi-worker-steps.md), [ADR-034](docs/decisions/ADR-034-all-runtimes-install.md)).
+See [REFERENCE.md](REFERENCE.md) for flags and lifecycle, [install prerequisites](docs/runbooks/install-prerequisites.md)
+for vendor tools and CodeGraph sync, and [pi/README.md](pi/README.md) for the Pi runtime.
 
 ## How it works
 
@@ -57,10 +56,10 @@ research, diagnosis, audits, and changed-code review to read-only subagents, and
 frozen as a fingerprinted candidate (`b-snapshot`) and reviewed by the read-only `b-reviewer` in a fresh context; the
 review is void if the fingerprint changes afterward.
 
-Each finished run leaves one numbers-only line (counts, durations, outcomes; no text, paths, or commands) in a local
-`run-stats.jsonl` under `~/.claude/b-agentic/` (Pi: `~/.pi/agent/b-agentic/`). It never leaves your machine, and
-creating `run-stats.off` beside it turns it off. See [REFERENCE.md](REFERENCE.md) for review records, run-stats
-commands, and what they expose.
+Each finished run leaves one line of numbers (counts, durations, outcomes; no request text, paths, or commands) in a
+local `run-stats.jsonl`, and each checkout's path once in `run-stats-repos.jsonl`, both under `~/.claude/b-agentic/`
+(Pi: `~/.pi/agent/b-agentic/`). Nothing uploads them, but what a `b-run stats` command prints to an agent reaches its
+model provider. Create `run-stats.off` beside them to stop both; see [REFERENCE.md](REFERENCE.md#run-stats).
 
 ## Skills
 
@@ -87,12 +86,4 @@ commands, and what they expose.
 | `b-pr` | Ship | Push the current branch and open a draft PR from its commits |
 <!-- generated:skills-table:end -->
 
-Claude Code discovers the installed `SKILL.md` files as `/b-*` commands (`/b-plan`, `/b-flow`, `/b-research`, `/b-implement`, `/b-test`, `/b-review`, and so on); Pi installs them as skills and prompt templates.
-
-## Learn more
-
-- [Operational reference](REFERENCE.md) — lifecycle, permissions, review gate, MCP, and verification.
-- [Configuration layout](claude/configs/README.md) — Claude Code installed paths and ownership boundaries.
-- [Pi runtime](pi/README.md) — Pi install (`--runtime=pi`), packages, theme, maintenance gate, and checks.
-- [Project guidance](AGENTS.md) — repository architecture, canonical sources, and verification.
-- [ADR-001 design record](docs/decisions/ADR-001-b-agentic-design-record.md) — evidence-backed architecture decisions.
+In Claude Code each skill is also a `/b-*` command. Pi installs them as skills and prompt templates.
