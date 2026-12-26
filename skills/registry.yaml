@@ -213,7 +213,7 @@
         ]
       },
       "prompt": {
-        "description": "Initialize or refresh repo-local agent instruction docs: canonical AGENTS.md plus a minimal CLAUDE.md shim that routes readers to AGENTS.md, grounded in repo evidence with user-owned content preserved. Also sets up the docs/ structure: a docs/README.md index and a README in each docs folder for agent-authored docs."
+        "description": "Initialize or refresh repo-local agent instruction docs: canonical AGENTS.md plus a minimal CLAUDE.md shim that routes readers to AGENTS.md, grounded in repo evidence with user-owned content preserved. Also writes docs/README.md, one short index of what deserves a doc (decisions, backlog, runbooks) and where it goes."
       }
     },
     {

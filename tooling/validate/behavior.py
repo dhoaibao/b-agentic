@@ -1369,11 +1369,14 @@ def validate_cross_skill_contracts(errors: list[str]) -> None:
         },
         "skills/b-init/prompt.md": {
             "required": (
-                "Create or refresh `docs/README.md` and one `README.md` in each of",
-                "creating the five folders even when they hold no other doc",
-                "add no `.gitkeep` or other placeholder",
+                "It is the only docs file b-init writes: create no docs folder, folder README, `.gitkeep`, or other placeholder",
+                "Write a doc only for what those cannot hold.",
+                "only for a choice that is hard to reverse and that a comment or commit body cannot explain",
+                "Aim for at most about 300 words",
+                "a backlog file is not approved work",
+                "`runbooks/`: `<verb>-<object>.md`",
+                "Offer their removal as a separate explicit choice",
                 "`ADR-NNN-<kebab-title>.md`",
-                "a `Source` URL and a `Retrieved` date",
                 "search for an existing doc and update it in place",
                 "do not copy its folder roles, naming, or templates into `AGENTS.md`",
                 "`docs/DESIGN.md` stays at the docs root",
@@ -1381,6 +1384,7 @@ def validate_cross_skill_contracts(errors: list[str]) -> None:
                 "the heading `# Claude Code Instructions` followed by the line `@AGENTS.md` on its own line (not in backticks or a code block)",
                 "is replaced by the import on refresh",
             ),
+            "forbidden": ("creating the five folders", "one `README.md` in each of"),
         },
         "skills/b-refactor/prompt.md": {
             "required": ("Map the target's callers and dependents with CodeGraph when an index is available",),
