@@ -192,38 +192,47 @@ before anything destructive or external, but that is an instruction, not enforce
 Code. Pi gets the same command rules through its permission package; see
 [pi/README.md](pi/README.md#packages-and-subagent-config) for the differences.
 
-| The agent wants to                                                                                                                                                                                                                                                                                                                                      | Result  |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| Read, edit, or run a command that no row below names, inside or outside the project                                                                                                                                                                                                                                                                     | Runs    |
-| Search, scrape, or read through MCP tools (Firecrawl may bill for it), use a Playwright browser, page JavaScript included, create or update a Notion page                                                                                                                                                                                               | Runs    |
-| Push to a named remote and branch                                                                                                                                                                                                                                                                                                                       | Asks    |
-| `gh pr create`, `close`, `edit`, `review`, `comment`; `gh issue close`, `edit`, `delete`; `gh release create`, `upload`, `edit`; `gh gist create`, `delete`; `gh variable set`, `delete`; `gh repo create`, `fork`; `gh workflow run`, `disable`; `gh auth switch`; `gh api` with a body or method; `gh run`, `cache`, `label`, or `codespace` `delete` | Asks    |
-| Set the commit author, stage everything (`git add -A`, `git add .`), or amend a commit                                                                                                                                                                                                                                                                  | Asks    |
-| Use an MCP tool that changes other outside data, runs a Firecrawl crawl, extraction, batch, agent, monitor, or people, job, or shopping lookup, uploads a file, runs Playwright code (`browser_run_code_unsafe`), reads a calendar or contacts, or signs in                                                                                             | Asks    |
-| Load a skill that a managed MCP server offers (Claude Code 2.1.331 or later)                                                                                                                                                                                                                                                                            | Asks    |
-| `git pull`, `git reset --hard`, `git clean -f`, `git branch -D`, `rm -rf`, `sudo`, `doas`, `docker system prune`, a bare `bash` or `sh`, `bash -s`, `sh -s`                                                                                                                                                                                             | Refused |
-| Force, delete, mirror, prune, or all-branch push, push to `main` or `master`, a bare `git push` or `git push origin`                                                                                                                                                                                                                                    | Refused |
-| Merge a pull request, delete, archive, rename, or reconfigure a repository, delete a release, install a `gh` extension or alias, change secrets or keys, log `gh` in or out, print a token, `gh api` with `DELETE`, `PUT`, or `PATCH`                                                                                                                   | Refused |
-| Open or edit a likely-secret file with a file tool: `*.env`, `*.env.*`, `*.pem`, `*credentials.*`, `*secrets.*` (not `*.env.example`)                                                                                                                                                                                                                   | Refused |
-| Edit anything under `.b-agentic/` with a file tool                                                                                                                                                                                                                                                                                                      | Refused |
+| The agent wants to                                                                                                                                                                                                                                                                                                                                       | Result  |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| Read, edit, or run a command that no row below names, inside or outside the project                                                                                                                                                                                                                                                                      | Runs    |
+| Search, scrape, or read through MCP tools (Firecrawl may bill for it), use a Playwright browser, page JavaScript included, create or update a Notion page                                                                                                                                                                                                | Runs    |
+| Push to a named remote and branch                                                                                                                                                                                                                                                                                                                        | Asks    |
+| Change an issue, project, discussion, label, or gist with `gh`, or change a pull request other than merging it                                                                                                                                                                                                                                           | Asks    |
+| `gh release create`, `upload`, `edit`; `gh variable set`, `delete`; `gh repo create`, `fork`, `sync`, `unarchive`, `autolink create`, `autolink delete`; `gh workflow run`, `enable`, `disable`; `gh run cancel`, `rerun`, `delete`; `gh cache delete`; `gh event subscription create`, `delete`; `gh agent-task create`; `gh api` with a body or method | Asks    |
+| `gh codespace create`, `edit`, `rebuild`, `stop`, `delete`, `ssh`, `cp`, `ports visibility`; `gh auth switch`, `setup-git`; `gh extension upgrade`; `gh skill install`, `update`, `publish`                                                                                                                                                              | Asks    |
+| Set the commit author, stage everything (`git add -A`, `git add .`), or amend a commit                                                                                                                                                                                                                                                                   | Asks    |
+| Use an MCP tool that changes other outside data, uploads a file, reads a calendar or contacts, or signs in                                                                                                                                                                                                                                               | Asks    |
+| Run a Firecrawl crawl, extraction, batch, job, agent, monitor, or page interaction (`firecrawl_interact`), or a people, job, shopping, or Alexandria lookup (`alexandria_library_read`)                                                                                                                                                                  | Asks    |
+| Run Playwright code (`browser_run_code_unsafe`), or use the Playwright extension to trace, record actions, annotate, highlight, or resume a paused page                                                                                                                                                                                                  | Asks    |
+| Load a skill that a managed MCP server offers (Claude Code 2.1.331 or later)                                                                                                                                                                                                                                                                             | Asks    |
+| `git pull`, `git reset --hard`, `git clean -f`, `git branch -D`, `rm -rf`, `sudo`, `doas`, `docker system prune`, a bare `bash` or `sh`, `bash -s`, `sh -s`                                                                                                                                                                                              | Refused |
+| Force, delete, mirror, prune, or all-branch push, push to `main` or `master`, a bare `git push` or `git push origin`                                                                                                                                                                                                                                     | Refused |
+| Merge a pull request, delete, archive, rename, or reconfigure a repository, delete a release, install a `gh` extension or alias, change secrets or keys, log `gh` in or out, print a token, `gh api` with `DELETE`, `PUT`, or `PATCH`                                                                                                                    | Refused |
+| Open or edit a likely-secret file with a file tool: `*.env`, `*.env.*`, `*.pem`, `*credentials.*`, `*secrets.*` (not `*.env.example`)                                                                                                                                                                                                                    | Refused |
+| Edit anything under `.b-agentic/` with a file tool                                                                                                                                                                                                                                                                                                       | Refused |
 
 The rows give the common cases; the exact patterns are under `permissions` in `~/.claude/settings.json`. A refused
-command gives no prompt. Run it yourself if you want it.
+command gives no prompt. Run it yourself if you want it. The short names built into `gh` (`gh pr new`, `gh cs delete`,
+`gh ext install`) get the same answer as the full names. The rules see the command, not what its options do, so
+`gh issue develop --list` and `gh skill publish --dry-run` ask too.
 
 The rules do not catch these, so only the kernel's instruction covers them:
 
 - Commands with global options (`git -C <dir> clean -fd`), unlisted flag groups (`rm -Irf`), or wrappers (`command rm`,
   `/bin/rm`, `xargs rm -rf`, `bash -c '…'`).
-- Other `gh` changes, such as `gh issue create`, `gh issue comment`, `gh pr ready`, and `gh run cancel`. They run
-  without a prompt, and some publish text on GitHub.
+- `gh` with an option between the group and the command: `gh pr -R OWNER/REPO merge 12` runs, although
+  `gh pr merge 12` and `gh -R OWNER/REPO pr merge 12` are refused.
+- `gh auth git-credential get`, which git uses to read the login token.
+- `gh copilot`, `gh` extensions run by name, `gh` aliases you made, and commands added after `gh` 2.108.0. After a `gh`
+  upgrade, compare `gh help reference` with the `gh` lists in `tooling/generate/registry_sync.py`.
 - Other destructive commands, such as `git checkout -- .`, `git restore`, and `find -delete`.
 - A commit author set through a script, an alias, `HOME=`, or an edit of `.git/config`
   ([ADR-050](docs/decisions/ADR-050-commit-identity-guard.md)).
 - Searches for secret files on Linux and macOS, where Claude Code runs its search tools through Bash.
 
-Some dangerous pushes only ask: `git -C <dir> push`, `git -c KEY=VALUE push` with `--delete`, `--mirror`, `--all`, or
-`--prune`, combined flags such as `-uf`, a `:branch` deletion, and a default branch that is not `main` or `master`.
-Read the command before you approve a push.
+Some dangerous pushes only ask: `git -C <dir> push`, `git -c KEY=VALUE push` with `--delete`, `-d`, `--mirror`, `--all`,
+`--branches`, or `--prune`, combined flags such as `-uf`, a `:branch` deletion, and a default branch that is not `main`
+or `master`. Read the command before you approve a push.
 
 For a real process and file barrier, turn on Claude Code's own sandbox (`/sandbox`, off by default). b-agentic does not
 set it up or test it, so run `b-snapshot` and one review afterwards to see that the hooks and helpers still work.
@@ -289,7 +298,8 @@ installed skills, agents, and kernel.
 with your real keys, and only lists their tools. It skips CodeGraph and Notion, and it does not check your own edited
 entries. `b-agentic-audit` runs it once without asking. After a server update, use it to find changes, then:
 
-1. Classify each new tool in `references/mcp_operations.yaml`. Until then it needs your approval.
+1. Classify each new tool in `references/mcp_operations.yaml`. Until then, a rule asks on Pi; on Claude Code only the
+   kernel's instruction tells the agent to ask.
 2. Read the new arguments of tools that run without a prompt: the rules cannot match arguments.
 3. In `skills/registry.yaml`, remove an agent's tool that the server no longer lists. Pi does not start an agent that
    names a missing tool.

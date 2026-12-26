@@ -118,10 +118,12 @@ DENY_READ_GLOBS = (
 # where force and main or master pushes are denied too. `:branch` delete refspecs
 # (a trailing `:*` is the legacy prefix form) and default branches not named main
 # or master also stay at the ask prompt.
-# Other `gh` commands that change GitHub state are grouped below: the destructive,
-# credential, and code-execution ones are denied, the reversible ones ask, and read
-# commands (`gh pr view`, a plain `gh api <path>`) stay allowed. Each command also gets
-# its `gh * <group> <verb>` global-option form (for example `gh -R o/r release delete`).
+# Other `gh` commands are grouped below: the destructive, credential, and extension or alias
+# install ones are denied. A command asks when it changes GitHub, publishes content, uses a
+# codespace remotely, sets up git login, or installs code or instructions from others. Commands
+# that only read (`gh pr view`, a plain `gh api <path>`) or only change local files or settings
+# stay allowed. `gh_forms` adds the built-in short names and the global-option form of each.
+# The lists cover gh 2.108.0; after a gh upgrade, compare them with `gh help reference`.
 DENIED_GH_COMMANDS = (
     "gh pr merge",
     "gh repo delete",
@@ -152,7 +154,14 @@ ASKED_GH_COMMANDS = (
     "gh pr edit",
     "gh pr review",
     "gh pr comment",
+    "gh pr ready",
+    "gh pr reopen",
+    "gh pr lock",
+    "gh pr unlock",
+    "gh pr revert",
+    "gh pr update-branch",
     "gh auth switch",
+    "gh auth setup-git",
     "gh release create",
     "gh release upload",
     "gh release edit",
@@ -160,26 +169,106 @@ ASKED_GH_COMMANDS = (
     "gh variable delete",
     "gh repo create",
     "gh repo fork",
+    "gh repo sync",
+    "gh repo unarchive",
+    "gh repo autolink create",
+    "gh repo autolink delete",
     "gh gist create",
     "gh gist delete",
+    "gh gist edit",
+    "gh gist rename",
+    "gh issue create",
+    "gh issue comment",
     "gh issue close",
+    "gh issue reopen",
     "gh issue delete",
     "gh issue edit",
+    "gh issue lock",
+    "gh issue unlock",
+    "gh issue pin",
+    "gh issue unpin",
+    "gh issue transfer",
+    "gh issue develop",
+    "gh issue artifact create",
+    "gh issue artifact edit",
+    "gh issue artifact delete",
+    "gh discussion create",
+    "gh discussion comment",
+    "gh discussion edit",
+    "gh project close",
+    "gh project copy",
+    "gh project create",
+    "gh project delete",
+    "gh project edit",
+    "gh project field-create",
+    "gh project field-delete",
+    "gh project item-add",
+    "gh project item-archive",
+    "gh project item-create",
+    "gh project item-delete",
+    "gh project item-edit",
+    "gh project link",
+    "gh project unlink",
+    "gh project mark-template",
+    "gh event subscription create",
+    "gh event subscription delete",
     "gh workflow run",
+    "gh workflow enable",
     "gh workflow disable",
+    "gh run cancel",
+    "gh run rerun",
     "gh run delete",
     "gh cache delete",
+    "gh label create",
+    "gh label clone",
+    "gh label edit",
     "gh label delete",
+    "gh agent-task create",
+    "gh codespace create",
+    "gh codespace edit",
+    "gh codespace rebuild",
+    "gh codespace stop",
     "gh codespace delete",
+    "gh codespace ssh",
+    "gh codespace cp",
+    "gh codespace ports visibility",
+    "gh extension upgrade",
+    "gh skill install",
+    "gh skill update",
+    "gh skill publish",
 )
+# Short names built into `gh`. Only commands in the two lists above need an entry.
+GH_GROUP_ALIASES = {
+    "agent-task": ("agent-tasks", "agent", "agents"),
+    "codespace": ("cs",),
+    "extension": ("extensions", "ext"),
+    "skill": ("skills",),
+}
+GH_COMMAND_ALIASES = {
+    "gh gist create": "gh gist new",
+    "gh issue create": "gh issue new",
+    "gh issue artifact create": "gh issue artifact new",
+    "gh pr create": "gh pr new",
+    "gh release create": "gh release new",
+    "gh repo create": "gh repo new",
+    "gh repo autolink create": "gh repo autolink new",
+    "gh secret delete": "gh secret remove",
+    "gh variable delete": "gh variable remove",
+    "gh skill install": "gh skill add",
+}
 # `gh api` mutates through a method or request-body flag; a plain `gh api <path>` read stays allowed.
 GH_API_DENIED_METHODS = ("DELETE", "PUT", "PATCH")
 GH_API_ASKED_FLAGS = ("-f", "-F", "--field", "--raw-field", "--input", "-X", "--method")
 
 
-def gh_forms(command: str) -> tuple[str, str]:
-    """A `gh` command and its global-option form, such as `gh -R o/r pr merge`."""
-    return command, command.replace("gh ", "gh * ", 1)
+def gh_forms(command: str) -> tuple[str, ...]:
+    """A `gh` command under each of its built-in names, plain and in its global-option form (`gh -R o/r pr merge`)."""
+    names = [command, *([GH_COMMAND_ALIASES[command]] if command in GH_COMMAND_ALIASES else [])]
+    group = command.split()[1]
+    names += [
+        name.replace(f"gh {group} ", f"gh {alias} ", 1) for name in names for alias in GH_GROUP_ALIASES.get(group, ())
+    ]
+    return tuple(form for name in names for form in (name, name.replace("gh ", "gh * ", 1)))
 
 
 ASKED_COMMANDS = (

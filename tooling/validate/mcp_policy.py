@@ -163,6 +163,73 @@ PUSH_DECISIONS = {
     "gh gpg-key delete 1": "deny",
 }
 
+# `gh` commands by verdict and group, with the short names gh builds in (`gh pr new`, `gh cs delete`). Written out by
+# hand so that a name missing from the generator's lists fails here. Each runs plain and with an option after `gh`.
+GH_DECISIONS = {
+    "ask": {
+        "agent-task": ("create",),
+        "agent-tasks": ("create",),
+        "agent": ("create",),
+        "agents": ("create",),
+        "auth": ("setup-git",),
+        "codespace": ("create", "edit", "rebuild", "stop", "ssh", "cp", "ports visibility"),
+        "cs": ("create", "delete", "edit", "rebuild", "stop", "ssh", "cp", "ports visibility"),
+        "discussion": ("create", "comment", "edit"),
+        "event": ("subscription create", "subscription delete"),
+        "extension": ("upgrade",),
+        "extensions": ("upgrade",),
+        "ext": ("upgrade",),
+        "gist": ("new", "edit", "rename"),
+        "issue": (
+            *("create", "new", "comment", "reopen", "lock", "unlock", "pin", "unpin", "transfer", "develop"),
+            *("artifact create", "artifact new", "artifact edit", "artifact delete"),
+        ),
+        "label": ("create", "edit", "clone"),
+        "pr": ("new", "ready", "reopen", "lock", "unlock", "revert", "update-branch"),
+        "project": (
+            *("close", "copy", "create", "delete", "edit", "field-create", "field-delete", "item-add"),
+            *("item-archive", "item-create", "item-delete", "item-edit", "link", "unlink", "mark-template"),
+        ),
+        "release": ("new",),
+        "repo": ("new", "sync", "unarchive", "autolink create", "autolink new", "autolink delete"),
+        "run": ("cancel", "rerun"),
+        "skill": ("install", "add", "update", "publish"),
+        "skills": ("install", "add", "update", "publish"),
+        "variable": ("remove",),
+        "workflow": ("enable",),
+    },
+    "deny": {
+        "ext": ("install",),
+        "extensions": ("install",),
+        "secret": ("remove",),
+    },
+    "allow": {
+        "agent-task": ("list", "view"),
+        "alias": ("list", "delete"),
+        "codespace": ("list", "view", "logs", "ports"),
+        "cs": ("list", "view", "logs", "ports"),
+        "config": ("get", "set"),
+        "discussion": ("list", "view"),
+        "event": ("listen", "subscription list"),
+        "extension": ("list", "search", "create", "exec", "remove"),
+        "ext": ("list", "remove"),
+        "gist": ("list", "view", "clone"),
+        "issue": ("list", "status", "view", "artifact list", "artifact view", "artifact download"),
+        "label": ("list",),
+        "pr": ("checkout", "co", "checks", "diff", "list", "status", "view"),
+        "project": ("list", "view", "field-list", "item-list"),
+        "release": ("list", "view", "download", "verify"),
+        "repo": ("clone", "list", "view", "set-default", "read-file", "autolink list"),
+        "run": ("list", "view", "watch", "download"),
+        "search": ("issues", "prs", "code"),
+        "secret": ("list",),
+        "skill": ("list", "search", "preview"),
+        "skills": ("list",),
+        "variable": ("list", "get"),
+        "workflow": ("list", "view"),
+    },
+}
+
 # Destructive spellings the option-placement and combined-flag deny rules must catch, and their
 # safe neighbours that must stay allowed. Each runs plain and under `rtk`.
 DESTRUCTIVE_DECISIONS = {
@@ -282,7 +349,19 @@ STAGING_DECISIONS = {
     "git commit -am x": "allow",
 }
 
-SHELL_DECISIONS = {**PUSH_DECISIONS, **DESTRUCTIVE_DECISIONS, **IDENTITY_DECISIONS, **STAGING_DECISIONS}
+SHELL_DECISIONS = {
+    **PUSH_DECISIONS,
+    **{
+        f"{gh} {group} {verb} 1": verdict
+        for verdict, groups in GH_DECISIONS.items()
+        for group, verbs in groups.items()
+        for verb in verbs
+        for gh in ("gh", "gh -R o/r")
+    },
+    **DESTRUCTIVE_DECISIONS,
+    **IDENTITY_DECISIONS,
+    **STAGING_DECISIONS,
+}
 
 
 def bash_patterns(rules: set[str]) -> list[str]:

@@ -33,9 +33,9 @@ also ran without a permission prompt, while `gh pr merge` was already denied.
 ## Consequences
 
 - The no-execution and no-posting limits on the reviewer child are prompt-enforced, as for
-  every read-only child. The new prompts are a second check for the two `gh` commands
-  only: `gh issue comment`, tracker writes through a shell, and wrappers or scripts are
-  not matched, so the kernel's approval rule is what stops them.
+  every read-only child. The prompts for `gh` commands that post, `gh issue comment`
+  included, are a second check only: tracker writes through a shell, and wrappers or
+  scripts are not matched, so the kernel's approval rule is what stops them.
 - Every use of `gh pr review` or `gh pr comment` now prompts, also outside this skill.
 - A PR whose base repository is not `origin` is reviewed through the API, with less
   surrounding context.

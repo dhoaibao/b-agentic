@@ -168,8 +168,10 @@ Evidence: [`references/kernel.template.md`](../../references/kernel.template.md)
 
 The generated settings template allows repository-local tools and named
 read-only, conditional-read, and trusted-mutation MCP tools, asks before other
-classified mutations, uploads, lifecycle, and auth tools, asks before a `git push` that names its remote and branch and before `gh` commands that change reversible GitHub
-state (`gh pr create`, `gh auth switch`, `gh release create`, `gh api` with a body or method flag),
+classified mutations, uploads, lifecycle, and auth tools, asks before a `git push` that names its remote and branch and before `gh` commands that change
+GitHub, publish content, use a codespace remotely, set up git login, or install code or instructions from others
+(`gh pr create`, `gh issue comment`, `gh auth switch`, `gh codespace ssh`, `gh skill install`, `gh api` with a body or
+method flag; a short name built into `gh`, such as `gh pr new`, gets the verdict of the full name),
 and denies named dangerous commands (`git pull`, `git reset --hard`, `git clean -f`,
 `git branch -D`, `rm -rf`, destructive, credential, or code-installing `gh` commands such as
 `gh pr merge`, `gh repo delete`/`archive`/`edit`, `gh release delete`, `gh extension install`,
