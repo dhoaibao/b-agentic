@@ -37,7 +37,7 @@ Direction proposed, not decided:
 - Write only on the user's request. The agent may suggest a report, and the
   user confirms the text before it is stored.
 - Agent guidance for "record this problem" lives in `REFERENCE.md` or the
-  audit skill, not the kernel, which is at its 100-line limit.
+  audit skill, not the kernel, which is close to its 12,000-byte limit.
 - The store is a different trust level from run-stats (free text instead of
   numbers), so it gets its own ADR instead of an edit to ADR-035.
 

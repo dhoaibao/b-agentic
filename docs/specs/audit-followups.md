@@ -30,8 +30,8 @@ b-test lookup rule, the worker profile, and the Playwright exclusion for special
 - **L3 (dedupe-fix-loop-align-b-test).** The `NEEDS FIXES` fix loop is restated in
   `references/kernel.template.md`, `skills/b-review/prompt.md` (twice), `skills/b-implement/prompt.md`
   (step 7 and Rules), and `skills/b-flow/prompt.md` (twice). Point b-implement's copies at
-  b-review's Rules and steps instead, keeping the kernel line; the kernel is at its 12,000-byte and
-  100-line limit, so any kernel edit must not grow it.
+  b-review's Rules and steps instead, keeping the kernel line; the kernel is close to its
+  12,000-byte limit, so any kernel edit must not grow it.
 - **L1 (dedupe-fix-loop-align-b-test).** `skills/b-test/prompt.md` allows one main-session Context7
   lookup, while b-implement and b-frontend send every external fact to `b-research`. Chosen fix:
   align b-test so external framework facts go to `b-research`.

@@ -177,7 +177,6 @@ Store and run key ([ADR-035](../decisions/ADR-035-local-run-stats.md)):
 
 Summary and evidence:
 
-- The repository-key git lookup allows lazy fetch and has no timeout.
 - The shared store reader keeps the first store's lines while it parses the
   second.
 - Offset paging of `--evidence` can skip blockers if a run folder is removed
