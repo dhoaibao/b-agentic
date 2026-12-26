@@ -75,6 +75,8 @@ for help_arg in --help -h help; do
   grep -Fq 'Usage: b-state <command>' <<<"$out" || fail "help ($help_arg) must name b-state alone: $out"
   ! grep -Fq 'b-agentic/bin' <<<"$out" || fail "help ($help_arg) must name no wrapper folder: $out"
   grep -Fq 'lock [--takeover] | unlock' <<<"$out" || fail "help ($help_arg) must list every command: $out"
+  grep -Fq 'record check --cmd C --exit N [--from FINGERPRINT] [--include-ignored P]...' <<<"$out" || fail "help ($help_arg) must list every record check option: $out"
+  grep -Fq 'parallel_checks needs --from' <<<"$out" || fail "help ($help_arg) must say when record check needs --from: $out"
   ! grep -Fq 'worktree add' <<<"$out" || fail "help ($help_arg) must list no worktree command: $out"
 done
 state_hash() { sha256sum "$(sfile "$repo")" | cut -d' ' -f1; }
