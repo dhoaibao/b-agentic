@@ -29,7 +29,11 @@ pending check, and `b-review` accepts that one check as pending, only there.
   in the run folder, gets no verdict, and does not count toward the three `NEEDS FIXES`. The three
   failed verify attempts bound the loop.
 - An edit before the round is recorded discards both results, so the prompt forbids one.
-- The check must write nothing that changes the fingerprint.
+- The check must write nothing that changes the fingerprint, and ignored artifacts the candidate
+  includes must already be recorded, so a plan with one check and such artifacts does not start
+  early.
+- Blockers fixed from a discarded report are kept as follow-ups, so their invariant and sweep
+  reach the next review.
 - Pi issues both calls in one message. Whether it runs them at the same time was not tried; if it
   does not, only the saving is lost.
 - Revisit if reports lost to failed checks become frequent.

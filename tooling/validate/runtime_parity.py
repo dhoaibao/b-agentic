@@ -161,6 +161,16 @@ SCENARIOS = (
         "A failed check or `recorded: false` leaves the run in `verify` and that report gets no verdict",
     ),
     (
+        "early review conditions",
+        "b-flow",
+        "That check must write nothing that moves the fingerprint, and every ignored artifact the candidate includes must already be recorded with an earlier check",
+    ),
+    (
+        "early review discarded blockers",
+        "b-flow",
+        "record each fixed blocker as a `kind: blocker` `F-<n>` follow-up",
+    ),
+    (
         "early review pending check",
         "b-review",
         "only in a `b-flow` run whose review packet names exactly one `No passing result yet` check",

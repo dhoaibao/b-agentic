@@ -148,6 +148,15 @@ ok "$repoF" s1 record check --cmd "make test" --exit 1 --from "$from"
 refused "$repoF" s1 advance review --trigger "workflow policy"
 refused "$repoF" s1 record review --verdict "READY FOR PR" --gate reviewer --gate-reason "reviewer gate only" --trigger "workflow policy"
 [ "$(jq -c '[.phase, .attempts.verify]' "$(sfile "$repoF")")" = '["verify",1]' ] || fail "a failed early check must cost one verify attempt in verify"
+# The blockers fixed from the discarded report are recorded as follow-ups, and the run reaches a new review.
+jq -n '{items: [{id: "F-1", source: "review", kind: "blocker", summary: "s", disposition: "fixed", reason: "r", sweep: "w",
+  blocker_class: "correctness regression", escaped_from: "implement"}]}' | br "$repoF" s1 write followups >/dev/null || fail "write followups (repoF)"
+printf 'e3\n' >"$repoF/a.txt"
+ok "$repoF" s1 record check --cmd "make test" --exit 0
+ok "$repoF" s1 advance review --trigger "workflow policy"
+keep_report "$repoF"
+ok "$repoF" s1 record review --verdict "READY FOR PR" --gate reviewer --gate-reason "reviewer gate only" --trigger "workflow policy"
+ok "$repoF" s1 advance qa
 # The candidate moved while the check and the reviewer ran: nothing is recorded for either.
 repoG="$work/repoG"
 early_run "$repoG"
