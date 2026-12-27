@@ -74,3 +74,4 @@ its template, are in [docs/README.md](../README.md).
 - [ADR-070](ADR-070-drawio-removed.md): draw.io is removed, and skills are never optional
 - [ADR-071](ADR-071-pi-subagents-on-openai-codex.md): Pi subagents on the `openai-codex` provider
 - [ADR-072](ADR-072-quick-runs-may-be-reviewed.md): A quick run may be reviewed; only high-risk triggers need a full run
+- [ADR-073](ADR-073-review-beside-last-check.md): A b-flow review may run beside the last plan check

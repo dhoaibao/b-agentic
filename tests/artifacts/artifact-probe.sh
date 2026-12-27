@@ -900,6 +900,26 @@ done
 [ "$(grep '^## ' <<<"$out" | tr '\n' '|')" = '## Acceptance criteria|## Red evidence|## Scope|## Recorded checks|## Changed paths|## Included ignored artifacts|## Earlier follow-ups|' ] \
   || fail "the QA packet sections with recorded checks: $out"
 jq --argjson c "$saved_candidate" '.candidate = $c' "$state_file" >"$tmp" && cp "$tmp" "$state_file"
+# A review started while the run is still in verify names every plan check with no passing result (ADR-073).
+pending='No passing result yet: `pytest tests/test_export.py`'
+setphase "$repo" verify
+ok "$repo" handoff review
+grep -Fxq -- "$pending" <<<"$out" || fail "an unrecorded plan check must be named: $out"
+jq '.candidate.checks = [{cmd: "pytest tests/test_export.py", exit: 1}]' "$state_file" >"$tmp" && cp "$tmp" "$state_file"
+ok "$repo" handoff review
+grep -Fxq -- "$pending" <<<"$out" || fail "a failed plan check must be named: $out"
+jq '.candidate.checks[0].exit = 0' "$state_file" >"$tmp" && cp "$tmp" "$state_file"
+ok "$repo" handoff review
+grep -Fq 'No passing result yet' <<<"$out" && fail "a passing check is not pending: $out"
+jq '.candidate.checks = []' "$state_file" >"$tmp" && cp "$tmp" "$state_file"
+for phase_name in verify review; do
+  setphase "$repo" "$phase_name"
+  ok "$repo" handoff qa
+  grep -Fq 'No passing result yet' <<<"$out" && fail "only the review packet names a pending check: $out"
+done
+ok "$repo" handoff review
+grep -Fq 'No passing result yet' <<<"$out" && fail "a review packet rendered in review keeps its bytes: $out"
+jq --argjson c "$saved_candidate" '.candidate = $c' "$state_file" >"$tmp" && cp "$tmp" "$state_file"
 ok "$repo" handoff implement
 grep -Fq 'IMPLEMENT handoff for run' <<<"$out" || fail "implement packet header"
 grep -Fq -- '- S-1 [open]: Add a failing test for --json' <<<"$out" || fail "an unrecorded step must be open: $out"

@@ -116,6 +116,46 @@ par_plan | br "$repoKQ" s1 write plan >/dev/null || fail "write plan (repoKQ)"
 refused "$repoKQ" s1 approve --commit no --branch-target current --size quick
 grep -Fq 'parallel checks' "$work/err" || fail "a quick run with parallel checks must be refused by name: $(cat "$work/err")"
 
+# --- a review may start beside the last check (ADR-073), with the gates unchanged --------
+# The reviewer is briefed in verify and returns before anything is recorded.
+early_run() { # REPO: a full run in verify whose one plan check has no result yet; sets $from.
+  make_repo "$1"
+  ok "$1" s1 init early
+  spec_json 1 | br "$1" s1 write spec >/dev/null || fail "write spec ($1)"
+  plan_json | br "$1" s1 write plan >/dev/null || fail "write plan ($1)"
+  ok "$1" s1 approve --commit yes --branch-target current
+  ok "$1" s1 advance implement
+  printf 'e\n' >"$1/a.txt"
+  apply_steps "$1"
+  ok "$1" s1 advance verify
+  ok "$1" s1 check
+  # The state has no fingerprint before the first result: it comes from the freeze the review takes anyway.
+  from=$(cd "$1" && node "$root/claude/bin/b-candidate-snapshot.mjs" --fingerprint)
+  grep -Fxq "No passing result yet: \`make test\`" <<<"$(br "$1" s1 handoff review)" || fail "the early packet must name the pending check ($1)"
+}
+repoE="$work/repoE"
+early_run "$repoE"
+refused "$repoE" s1 advance review --trigger "workflow policy"
+ok "$repoE" s1 record check --cmd "make test" --exit 0 --from "$from"
+ok "$repoE" s1 advance review --trigger "workflow policy"
+keep_report "$repoE"
+ok "$repoE" s1 record review --verdict "READY FOR PR" --gate reviewer --gate-reason "reviewer gate only" --trigger "workflow policy"
+ok "$repoE" s1 advance qa
+# The check fails: the run stays in verify, so no report or verdict can be recorded.
+repoF="$work/repoF"
+early_run "$repoF"
+ok "$repoF" s1 record check --cmd "make test" --exit 1 --from "$from"
+refused "$repoF" s1 advance review --trigger "workflow policy"
+refused "$repoF" s1 record review --verdict "READY FOR PR" --gate reviewer --gate-reason "reviewer gate only" --trigger "workflow policy"
+[ "$(jq -c '[.phase, .attempts.verify]' "$(sfile "$repoF")")" = '["verify",1]' ] || fail "a failed early check must cost one verify attempt in verify"
+# The candidate moved while the check and the reviewer ran: nothing is recorded for either.
+repoG="$work/repoG"
+early_run "$repoG"
+printf 'e2\n' >"$repoG/a.txt"
+ok "$repoG" s1 record check --cmd "make test" --exit 0 --from "$from"
+[ "$(jq -r .recorded <<<"$out")" = false ] || fail "an early check of a moved candidate must not be recorded: $out"
+refused "$repoG" s1 advance review --trigger "workflow policy"
+
 # --- one command at a time per run; a dead holder is never recovered automatically
 repo13="$work/repo13"
 make_repo "$repo13"

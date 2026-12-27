@@ -67,6 +67,8 @@ User arguments for the bounded task: $ARGUMENTS
 
 ## Steps
 
+Exception, only in a `b-flow` run whose review packet names exactly one `No passing result yet` check: it runs beside this review, so report it as pending, do not run it, and do not count it missing or failed; the verdict counts only after it passes on F0.
+
 Main session, before the handoff: confirm the baseline, acceptance, exact candidate paths, and fresh passing required checks. Freeze the candidate with the snapshot CLI and record its `fingerprint` as F0; pass each check result with the fingerprint of the tree it ran on, and a check run before the last change is not fresh. Pass every relevant ignored/derived artifact with `--include-ignored <path>` at every checkpoint. Step 1's snapshot blocks (an ignored artifact that cannot be named, `complete: false`, uncheckable protected content, a missing CLI) apply to this freeze too: block the handoff with no verdict and report the gap. Do not claim requirements coverage without a baseline.
 
 Reviewer steps (`b-reviewer` child):

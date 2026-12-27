@@ -151,6 +151,26 @@ SCENARIOS = (
         "settle the candidate first: every edit, docs included, done and its related checks passed",
     ),
     (
+        "early review start",
+        "b-flow",
+        "Start the review beside the last check when the run is full, a kernel review trigger applies, and exactly one plan check has no passing result",
+    ),
+    (
+        "early review failed check",
+        "b-flow",
+        "A failed check or `recorded: false` leaves the run in `verify` and that report gets no verdict",
+    ),
+    (
+        "early review pending check",
+        "b-review",
+        "only in a `b-flow` run whose review packet names exactly one `No passing result yet` check",
+    ),
+    (
+        "early review verdict",
+        "kernel",
+        "the last plan check may run beside the review; no verdict counts until it passes",
+    ),
+    (
         "flow check order",
         "b-flow",
         "cheapest first and the heaviest last (a batch listed to run together counts as one check; `next` names what is owed, not the order to run it in)",

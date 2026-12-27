@@ -1648,6 +1648,10 @@ def _packet_review_qa(which: str, root: Path, state: dict, data: dict) -> list[s
         # The state drops recorded checks when the candidate changes, so they ran on this fingerprint.
         out.append(f"Checks ran on fingerprint: {candidate.get('fingerprint') or 'not recorded'}")
     out += [f"- `{c['cmd']}` exit {c['exit']}" for c in checks] or ["- none"]
+    if which == "review" and state["phase"] == "verify":
+        # A review may start beside the last check (ADR-073), so the reviewer is told which result is missing.
+        passed = {c["cmd"] for c in checks if c["exit"] == 0}
+        out += [f"No passing result yet: `{c}`" for c in plan["checks"] if c not in passed]
     out += ["", *_tree_lines(root, state, None)]
     ignored = candidate.get("include_ignored") or []
     out += ["", "## Included ignored artifacts", *([f"- {p}" for p in ignored] or ["- none"])]
