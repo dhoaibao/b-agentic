@@ -88,4 +88,4 @@ Policy: `~/.claude/b-agentic/references/mcp_operations.yaml`. Generated settings
 
 ## Shell commands
 
-Use `rtk` for every command family it supports, except rule 6 file I/O; if `rtk` is missing for one, stop and report. Prefix every part of a compound command with `rtk`, but not a command whose exact output another command or a file needs, such as JSON: `rtk` may shorten it. Call `b-run`, `b-state`, and `b-snapshot` by name (on `PATH`). On `command not found`, stop and report; never guess a path.
+Use `rtk` for every command family it supports, except rule 6 file I/O; if `rtk` is missing for one, stop and report. In a compound command, prefix every part `rtk` supports, but not a command whose exact output another command or a file needs, such as JSON: `rtk` may shorten it. Call `b-run`, `b-state`, and `b-snapshot` by name (on `PATH`). On `command not found`, stop and report; never guess a path.

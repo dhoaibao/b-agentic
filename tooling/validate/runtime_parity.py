@@ -133,7 +133,7 @@ SCENARIOS = (
     (
         "compound commands",
         "kernel",
-        "Prefix every part of a compound command with `rtk`, but not a command whose exact output another command or a file needs, such as JSON",
+        "In a compound command, prefix every part `rtk` supports, but not a command whose exact output another command or a file needs, such as JSON",
     ),
     ("plan line limit", "b-plan", "Keep every `line` value within 300 characters"),
     (

@@ -160,6 +160,9 @@ Workflow friction seen in run state:
     list, with the user's recorded answer, kept in state beside the spec scope, a few per run). It
     adds a second source for an approval boundary and needs an ADR. Revisit if such blocks still
     come about twice per 70 runs.
+  - On 2026-12-28 this repository's 51 local run folders held two such blocks, both in one run on
+    a kit with the warning, and neither test sat beside its source file, a case the warning misses.
+    That rate meets the revisit condition on a small sample.
   - To judge the warning, compare such blocks in runs on a kit at or after `af5a2f7b` with the two
     in 33. That needs the block reasons; ask the user before reading another repository's.
 - **Carried-over follow-ups.** `record review` refuses a re-review's `READY WITH FOLLOW-UPS` when the

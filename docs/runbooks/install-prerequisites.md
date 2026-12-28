@@ -173,6 +173,8 @@ not start servers or read secret values.
   fails with "gave no verdict ... a hook changed this call's input", and can take the other calls of that response
   with it. A command that already has `rtk` in front of every part the hook would rewrite is left unchanged. To drop
   the hook, run `rtk init -g --uninstall` and restart Claude Code; an interactive install offers it again (default No).
+  That command also removes RTK's other global integrations, such as its OpenCode plugin. Preview it with
+  `rtk init -g --uninstall --dry-run`; adding `-v` prints the whole settings file to the terminal.
 - **Optional rtk hook on Pi:** `rtk init -g --agent pi --hook-only` writes RTK's
   extension to `~/.pi/agent/extensions/rtk.ts`, which rewrites `bash` commands to
   their `rtk` form. It is user-owned: the installer offers it when the file is
