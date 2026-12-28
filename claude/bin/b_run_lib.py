@@ -329,6 +329,11 @@ def check_rules(kind: str, data: dict, ctx: dict, schema: dict, previous: dict |
             _command_or_source(criterion, f"criteria[{i}]", schema)
             if "red" in criterion and criterion["evidence"] != "automated":
                 raise Invalid(f"criteria[{i}].red: only an automated criterion carries red")
+            if "covered_by" in criterion:
+                if criterion["evidence"] != "automated":
+                    raise Invalid(f"criteria[{i}].covered_by: only an automated criterion carries covered_by")
+                if criterion["covered_by"] == criterion["command"]:
+                    raise Invalid(f"criteria[{i}].covered_by: must differ from the command")
         for i, glob in enumerate(data["scope_paths"]):
             _scope_glob_ok(glob, f"scope_paths[{i}]")
         program = data.get("program")
@@ -361,11 +366,12 @@ def check_rules(kind: str, data: dict, ctx: dict, schema: dict, previous: dict |
                 if not in_scope(step_path, spec["scope_paths"]):
                     raise Invalid(f"steps[{i}].paths[{j}]: outside the spec scope")
         for criterion in spec["criteria"]:
-            if (
-                criterion["evidence"] in schema["enums"]["command_evidence"]
-                and criterion["command"] not in data["checks"]
-            ):
-                raise Invalid(f"checks: missing the command of {criterion['id']}")
+            if criterion["evidence"] not in schema["enums"]["command_evidence"]:
+                continue
+            field = "covered_by" if "covered_by" in criterion else "command"
+            if criterion[field] not in data["checks"]:
+                name = "covered_by command" if field == "covered_by" else "command"
+                raise Invalid(f"checks: missing the {name} of {criterion['id']}")
         return True
     if kind == "qa":
         spec, plan = ctx.get("spec"), ctx.get("plan")
@@ -388,6 +394,9 @@ def check_rules(kind: str, data: dict, ctx: dict, schema: dict, previous: dict |
             if row["evidence"] != criterion["evidence"]:
                 raise Invalid(f"rows[{i}].evidence: differs from the spec")
             if "command" in row:
+                # A covered command need not run on the candidate, so only the check that covers it is evidence.
+                if "covered_by" in criterion and row["command"] != criterion["covered_by"]:
+                    raise Invalid(f"rows[{i}].command: {row['ac']} is covered, so its row names its covered_by command")
                 if row["command"] != criterion.get("command") and row["command"] not in plan["checks"]:
                     raise Invalid(f"rows[{i}].command: not the spec command or a plan check")
             elif row["source"] != criterion.get("source"):
@@ -455,6 +464,8 @@ def render(kind: str, data: dict) -> str:
             out.append(f"- {c['id']}: WHEN {c['when']} THEN {c['then']}")
             out.append(f"  - Evidence: {c['evidence']}")
             out.append(f"  - Command: `{c['command']}`" if "command" in c else f"  - Source: {c['source']}")
+            if "covered_by" in c:
+                out.append(f"  - Covered by: `{c['covered_by']}`")
             if "red" in c:
                 out.append(f"  - Red: {c['red']}")
         out += [
@@ -827,9 +838,14 @@ def summary(data: dict) -> dict:
         out["reviews"] = [{k: r[k] for k in ("n", "round", "fingerprint", "final")} for r in data["reviews"]]
     if "spec" in data:
         out["spec"] = {
-            # b-state gates a pass on `red`, and compares a red run's command with `command`.
+            # b-state gates a pass on `red`, compares a red run's command with `command`, and refuses
+            # `covered_by` where no user reads it.
             "criteria": [
-                {k: c[k] for k in ("id", "evidence", *(("red", "command") if "red" in c else ()))}
+                {
+                    k: c[k]
+                    for k in ("id", "evidence", *(("red", "command") if "red" in c else ()), "covered_by")
+                    if k in c
+                }
                 for c in data["spec"]["criteria"]
             ],
             "scope_paths": data["spec"]["scope_paths"],
@@ -1397,8 +1413,9 @@ def _criteria_lines(spec: dict) -> list[str]:
     out = []
     for c in spec["criteria"]:
         ref = f"command `{c['command']}`" if "command" in c else f"source {c['source']}"
+        covered = f"; covered by `{c['covered_by']}`" if "covered_by" in c else ""
         red = f"; red {c['red']}" if "red" in c else ""
-        out.append(f"- {c['id']}: WHEN {c['when']} THEN {c['then']} ({c['evidence']}; {ref}{red})")
+        out.append(f"- {c['id']}: WHEN {c['when']} THEN {c['then']} ({c['evidence']}; {ref}{covered}{red})")
     return out
 
 

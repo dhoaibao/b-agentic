@@ -589,6 +589,62 @@ br "$repo" lint followups --run absent < <(example followups | jq -c 'del(.items
 [ "$rc" -eq 0 ] || fail "a schema without the fields must not require them: $(cat "$work/err")"
 cli=$shipped_cli
 
+# --- covered_by: the broader command that runs a criterion's test (ADR-065) ---------------------
+cov_repo="$work/covered"
+make_repo "$cov_repo"
+newrun "$cov_repo"
+narrow='pytest tests/test_export.py'
+cov_spec() { example spec | jq -c '.criteria[0].covered_by = "make test"'; }
+cov_plan() { example plan | jq -c --argjson checks "$1" '.checks = $checks'; }
+ok "$cov_repo" lint spec < <(cov_spec)
+ok "$cov_repo" write spec < <(cov_spec)
+ok "$cov_repo" write plan < <(cov_plan "[\"$narrow\",\"make test\"]")
+ok "$cov_repo" write plan < <(cov_plan '["make test"]')
+cov_dir=$(rundir "$cov_repo")
+grep -Fxq -- "  - Command: \`$narrow\`" "$cov_dir/spec.md" || fail "a covered criterion keeps rendering its command"
+grep -Fxq -- '  - Covered by: `make test`' "$cov_dir/spec.md" || fail "spec.md must render covered_by"
+ok "$cov_repo" handoff review
+grep -Fq -- "(automated; command \`$narrow\`; covered by \`make test\`; red required)" <<<"$out" \
+  || fail "the packet must show both commands: $out"
+ok "$cov_repo" validate
+[ "$(jq -r '.artifacts.spec.criteria[0].covered_by' <<<"$out")" = 'make test' ] \
+  || fail "the summary must give b-state the covered_by command: $out"
+# Refused: not automated, equal to the command, or missing from the plan checks.
+cov_bad() { # JQ-EDIT MESSAGE
+  br "$cov_repo" lint spec < <(example spec | jq -c "$1")
+  [ "$rc" -eq 2 ] || fail "lint must reject: $2 (rc=$rc out=$out)"
+  grep -Fq -- "$2" "$work/err" || fail "the refusal must say '$2': $(cat "$work/err")"
+}
+cov_bad '.criteria[1].covered_by = "make test"' 'criteria[1].covered_by: only an automated criterion'
+cov_bad '.criteria[0] |= (.evidence = "ci" | del(.red) | .covered_by = "make test")' 'criteria[0].covered_by: only an automated criterion'
+cov_bad '.criteria[0].covered_by = .criteria[0].command' 'criteria[0].covered_by: must differ from the command'
+cov_bad '.criteria[0].covered_by = "run `x`"' 'criteria[0].covered_by'
+br "$cov_repo" write plan < <(cov_plan "[\"$narrow\"]")
+[ "$rc" -eq 2 ] || fail "the checks must include the covered_by command (rc=$rc)"
+grep -Fq -- 'checks: missing the covered_by command of AC-1' "$work/err" || fail "the refusal must name AC-1 and covered_by: $(cat "$work/err")"
+# The QA row of a covered criterion names the check that ran on the candidate.
+ok "$cov_repo" write plan < <(cov_plan "[\"$narrow\",\"make test\",\"make lint\"]")
+setphase "$cov_repo" qa
+ok "$cov_repo" write qa < <(example qa | jq -c '.rows[0].command = "make test"')
+for other in "$narrow" "make lint"; do
+  br "$cov_repo" write qa < <(example qa | jq -c --arg c "$other" '.rows[0].command = $c')
+  [ "$rc" -eq 2 ] || fail "a covered row must name covered_by, not '$other' (rc=$rc)"
+  grep -Fq -- 'covered_by' "$work/err" || fail "the row refusal must name covered_by: $(cat "$work/err")"
+done
+# Without covered_by nothing changes: no new text in spec.md or the packets.
+plain_repo="$work/uncovered"
+make_repo "$plain_repo"
+newrun "$plain_repo"
+ok "$plain_repo" write spec < <(example spec)
+ok "$plain_repo" write plan < <(example plan)
+grep -Fq 'Covered by' "$(rundir "$plain_repo")/spec.md" && fail "a spec without covered_by must render none"
+ok "$plain_repo" handoff review
+grep -Fq 'covered by' <<<"$out" && fail "a packet without covered_by must show none: $out"
+ok "$plain_repo" write spec < <(example spec | jq -c '.criteria[0] |= (.evidence = "ci" | del(.red))')
+br "$plain_repo" write plan < <(example plan | jq -c '.checks = ["make lint"]')
+[ "$rc" -eq 2 ] || fail "the checks must include the command of a ci criterion (rc=$rc)"
+grep -Fq -- 'checks: missing the command of AC-1' "$work/err" || fail "the refusal must name the ci criterion: $(cat "$work/err")"
+
 # --- validate detects every bypass ---------------------------------------------------------
 ok "$repo" validate
 printf '\nhand edit\n' >>"$run_dir/plan.md"

@@ -346,6 +346,10 @@ export function voidEvidence(state) {
   }
 }
 
+// A claim the helper cannot verify, so only a run whose spec a user approves may make it.
+export const hasCoveredBy = (spec) =>
+  spec.criteria.some((c) => c.covered_by !== undefined);
+
 // What keeps a run small enough for the request to be its approval.
 export function quickProblems(art) {
   const { spec, plan } = art.artifacts;
@@ -363,6 +367,8 @@ export function quickProblems(art) {
   if (spec.answers > 0) problems.push("clarifying answers");
   // Nobody approves a quick run's claim that its checks can run together.
   if (parallelChecks(art).length > 0) problems.push("parallel checks");
+  // Nor its claim that a broader check runs a criterion's test.
+  if (hasCoveredBy(spec)) problems.push("a criterion with covered_by");
   if (workerSteps(art).length > 0) problems.push("worker steps");
   if (spec.consent.commit !== "no" || spec.consent.branch_target !== "current")
     problems.push("a consent other than commit no, current");

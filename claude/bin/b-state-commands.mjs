@@ -36,6 +36,7 @@ import {
   newStepBase,
   planHash,
   quickProblems,
+  hasCoveredBy,
   requireSpecUnchanged,
   reviewCovers,
   scopeOk,
@@ -141,6 +142,8 @@ async function requireProgramChain(root, state, spec, baseline, from) {
     no("that run committed nothing");
   const { program } = spec;
   if (!program) no("this spec has no program");
+  if (hasCoveredBy(spec))
+    no("nobody reads a later run's criteria, so none may carry covered_by");
   if (program.id !== before.id) no("the program id differs");
   if (before.runs[0] !== runSlug(state.run_id))
     no(`the next run of the program is ${before.runs[0] ?? "none"}`);

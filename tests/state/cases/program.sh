@@ -141,6 +141,18 @@ refuse_chain "$first" 'the branch differs'
 git -C "$repoP" switch -q feat/shop
 git -C "$repoP" branch -qD elsewhere
 
+# A later run has no approval round, so nobody would read a covered_by claim.
+prog_spec '["billing"]' current "" '.criteria[0].covered_by = "make all"' | br "$repoP" s1 write spec >/dev/null || fail "write a covered later-run spec"
+prog_plan | jq '.checks = ["make all"]' | br "$repoP" s1 write plan >/dev/null || fail "write a covered later-run plan"
+refuse_chain "$first" 'covered_by'
+# The user approves run 1, so the same claim is accepted there.
+repoC="$work/repoC"
+make_repo "$repoC"
+ok "$repoC" s1 init scaffold
+prog_spec '["auth"]' current "" '.criteria[0].covered_by = "make all"' | br "$repoC" s1 write spec >/dev/null || fail "write a covered run 1 spec"
+prog_plan | jq '.checks = ["make all"]' | br "$repoC" s1 write plan >/dev/null || fail "write a covered run 1 plan"
+ok "$repoC" s1 approve --commit yes --branch-target current
+
 # --- the chain approves run 2, and run 2 hands on to run 3 ----------------------------------
 prog_write '["billing"]' current "[\"src/auth/**\",\"$record\"]"
 ok "$repoP" s1 "${chain[@]}" "$first"

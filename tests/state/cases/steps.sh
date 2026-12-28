@@ -464,6 +464,50 @@ ok "$repoQ" s1 record ac AC-1 waived
 # A kept record that cannot be a failing run makes the state invalid.
 jq '.red["AC-1"].exit = 0' "$(sfile "$repoQ")" >"$tmp" && cp "$tmp" "$(sfile "$repoQ")"
 invalid "$repoQ" s1 show
+# --- covered_by: the failing run is of the narrow command, the pass is of the broad check ---
+covered_write() { # REPO: AC-1 runs "make test", covered by the only plan check "make all"
+  make_repo "$1"
+  ok "$1" s1 init covered
+  CONSENT_COMMIT=no spec_json 1 "${2:-**}" | jq '.criteria[0].red = "required" | .criteria[0].covered_by = "make all"' \
+    | br "$1" s1 write spec >/dev/null || fail "write covered spec ($1)"
+  plan_json | jq '.checks = ["make all"]' | br "$1" s1 write plan >/dev/null || fail "write covered plan ($1)"
+}
+covered_to_qa() { # REPO: from implement to phase qa with the broad check passed and a QA row that names it
+  printf 'change\n' >"$1/a.txt"
+  apply_steps "$1"
+  ok "$1" s1 advance verify
+  red_refused "$1" 'not one of the approved plan checks' record check --cmd "make test" --exit 0
+  ok "$1" s1 record check --cmd "make all" --exit 0
+  ok "$1" s1 record review --low-risk "probe"
+  ok "$1" s1 advance qa
+  jq -n '{rows: [{ac: "AC-1", evidence: "automated", command: "make all", result: "pass"}],
+    regression_scope: "all", not_covered: [], verdict: "QA PASS"}' | br "$1" s1 write qa >/dev/null || fail "write covered qa ($1)"
+  ok "$1" s1 record qa --verdict "QA PASS"
+}
+repoCv="$work/repoCv"
+covered_write "$repoCv"
+ok "$repoCv" s1 approve --commit no --branch-target current
+ok "$repoCv" s1 advance implement
+red_refused "$repoCv" 'not the approved command of AC-1' record red AC-1 --cmd "make all" --exit 1
+ok "$repoCv" s1 record red AC-1 --cmd "make test" --exit 1
+covered_to_qa "$repoCv"
+ok "$repoCv" s1 record ac AC-1 pass
+ok "$repoCv" s1 advance "done"
+repoCw="$work/repoCw"
+covered_write "$repoCw"
+ok "$repoCw" s1 approve --commit no --branch-target current
+ok "$repoCw" s1 advance implement
+covered_to_qa "$repoCw"
+red_refused "$repoCw" 'AC-1 has no failing run of its command recorded before the change' record ac AC-1 pass
+# A quick run has no approval round, so nobody would read the covered_by claim.
+repoCx="$work/repoCx"
+covered_write "$repoCx" a.txt
+CONSENT_COMMIT=no spec_json 1 a.txt | jq '.size = "quick" | .criteria[0].covered_by = "make all"' \
+  | br "$repoCx" s1 write spec >/dev/null || fail "write a quick covered spec"
+plan_json | jq '.checks = ["make all"]' | br "$repoCx" s1 write plan >/dev/null || fail "write a quick covered plan"
+red_refused "$repoCx" 'covered_by' approve --commit no --branch-target current --size quick
+grep -Fq 'needs a full run with an approval round' "$work/err" || fail "a quick covered run must ask for a full run: $(cat "$work/err")"
+
 # A run whose spec and state were made before criteria carried red loads and finishes as before.
 repoL="$work/repoL"
 make_repo "$repoL"

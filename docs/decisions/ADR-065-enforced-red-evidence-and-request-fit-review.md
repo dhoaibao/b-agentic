@@ -3,8 +3,10 @@
 - Status: Accepted
 - Date: 2026-12-18
 - Supersedes: none. Refines [ADR-009](ADR-009-b-flow-automatic-run.md) (what QA needs),
-  [ADR-010](ADR-010-run-artifact-cli.md) (the spec criterion and the review packet), and
-  [ADR-014](ADR-014-checked-plan-steps.md) (what is recorded in `implement`).
+  [ADR-010](ADR-010-run-artifact-cli.md) (the spec criterion and the review packet),
+  [ADR-012](ADR-012-run-first-entry.md) (the quick limits),
+  [ADR-014](ADR-014-checked-plan-steps.md) (what is recorded in `implement`), and
+  [ADR-048](ADR-048-b-flow-program-mode.md) (what a chain approval refuses).
 
 ## Context
 
@@ -29,6 +31,9 @@ A run could end with `READY FOR PR` and `QA PASS` and still not hold a good chan
    outlives later edits, fix rounds, and a new approval, and counts while the criterion's command is unchanged.
 4. `record ac AC-n pass` is refused for a `red: required` criterion without such a record. `gap` and a user-waived row
    still record.
+5. An automated criterion may carry `covered_by`: the broader command that runs its test. The plan checks then list it
+   in place of `command`, the QA row names it, and `record red` still takes `command`. It is a claim the user approves,
+   not one the helper verifies, so approval refuses it in a quick run and in a later program run, where no user reads it.
 
 ## Consequences
 
@@ -41,6 +46,9 @@ A run could end with `READY FOR PR` and `QA PASS` and still not hold a good chan
   it, and QA treats a wrong one as a gap by instruction only); `ci` criteria carry no red evidence; and an install that
   keeps an older `artifacts.yaml` is asked for nothing. The `Request gap:` question is prompt guidance.
 - The review packet grows by the request and at most 20 answers.
+- A wrong `covered_by` claim gives a QA pass for a test that never ran on the candidate; the approval round is the only
+  safeguard. A run that recorded one cannot continue after a downgrade, and an install that keeps an older
+  `artifacts.yaml` refuses the field.
 
 Rejected:
 
@@ -49,6 +57,9 @@ Rejected:
   permission checks, which auto-allow `b-state record`.
 - Running the test in a base worktree at QA: it writes `.git`, dependencies are often absent there, and a test that
   imports a new symbol fails for the wrong reason.
+- The broader command as `command`: the failing run would need the whole suite.
+- `record red` accepting the broader command: its failure does not show that this criterion's test failed.
+- A coverage map in the plan: the claim belongs beside the criterion the user approves.
 - A new blocker class for a request gap: it would still end in a question to the user, and a `NEEDS FIXES` verdict would
   spend fix rounds on something a fix cannot change.
 

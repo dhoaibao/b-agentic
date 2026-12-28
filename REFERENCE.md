@@ -331,6 +331,8 @@ command that you type yourself. A large or still-open request is discussed first
 - No run pushes or opens a pull request.
 - Changes that were already in the tree stay yours, and a run that starts on them does not commit.
 - A checkout has one unfinished run at a time. The agent asks whether to resume or leave the old one.
+- A criterion may name a broader check that runs its test (`covered_by`), so the narrow command does not run again at
+  the end. You approve that claim; nothing verifies it, so quick runs and later program runs cannot make it.
 - A full run may hand a step to the `b-worker` subagent, only when you confirmed that step in the approval round.
 
 | Command               | Effect                                                                                    |

@@ -131,6 +131,21 @@ SCENARIOS = (
         "Do not list a check whose work another listed check already covers, unless an `AC-n` or a repository rule needs that exact command",
     ),
     (
+        "plan covered criterion",
+        "b-plan",
+        "declare it only after reading that the broader command runs that test, and name that basis in the returned plan",
+    ),
+    (
+        "flow covered approval",
+        "b-flow",
+        "each `covered_by` claim with its basis (confirm or drop it; a dropped one puts the narrower command back in `checks`, and the helper never verifies the claim)",
+    ),
+    (
+        "qa covered evidence",
+        "b-qa",
+        "its row names `covered_by`, and its narrower command is not rerun; a `red: required` one still needs its recorded failing run",
+    ),
+    (
         "flow settled candidate",
         "b-flow",
         "settle the candidate first: every edit, docs included, done and its related checks passed",
