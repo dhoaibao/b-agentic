@@ -871,6 +871,22 @@ scope_out=$(sed -n '/^## Out of scope/,/^## Scope/p' <<<"$out")
 grep -Fxq -- '- CSV output' <<<"$scope_out" || fail "the review packet must carry the spec's out of scope: $out"
 grep -Fxq -- '- No new output formats' <<<"$scope_out" || fail "the review packet must carry the non-goals: $out"
 grep -Fq 'Checks ran on fingerprint' <<<"$out" && fail "with no recorded check there is no fingerprint line: $out"
+# Nobody approved a quick run's criteria or plan, and its packet says so; a full run's says neither.
+unapproved='no user approved the acceptance criteria or the plan'
+unnamed='kernel review trigger that the Review trigger line does not name'
+grep -Fq "$unapproved" <<<"$out" && fail "a full run packet must not claim an unapproved spec: $out"
+setphase "$repo" clarify
+ok "$repo" write spec < <(example spec | jq -c '.size = "quick"')
+setphase "$repo" review
+ok "$repo" handoff review
+grep -Fq "$unapproved" <<<"$out" || fail "a quick run packet must say nobody approved the spec: $out"
+grep -Fq "$unnamed" <<<"$out" || fail "a quick run packet must ask for unnamed triggers: $out"
+grep -Fxq '## Plan (not approved by the user)' <<<"$out" || fail "a quick run plan must not be titled approved: $out"
+grep -Fxq '## Approved plan' <<<"$out" && fail "a quick run has no approved plan: $out"
+setphase "$repo" clarify
+ok "$repo" write spec < <(example spec)
+setphase "$repo" review
+ok "$repo" handoff review
 # Recorded checks belong to the candidate fingerprint, and both packets say so beside them.
 saved_candidate=$(jq -c '.candidate' "$state_file")
 check_fp=$(printf 'c%.0s' {1..64})

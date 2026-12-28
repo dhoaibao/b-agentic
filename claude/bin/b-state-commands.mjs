@@ -13,9 +13,12 @@ import {
   CONSENT_DRIFT,
   countedSeconds,
   invalid,
+  needsFullRun,
   NEXT,
   now,
+  outgrown,
   PHASES,
+  quickTrigger,
   refuse,
   secondsBetween,
   SIZE_DRIFT,
@@ -275,17 +278,19 @@ export async function cmdAdvance(root, dir, state, args) {
     // quick run into a full one.
     if (!sizeMatches(state, art)) throw refuse(SIZE_DRIFT);
   }
-  // A quick run was approved by the request alone, which cannot cover a change
-  // that needs review: it stops for the approval round of a full run. The
+  // A quick run was approved by the request alone, which cannot cover a
+  // high-risk change: it stops for the approval round of a full run. The
   // trigger is recorded as the run's review obligation, so no later step can
-  // record a low-risk exception instead.
+  // record a low-risk exception instead. Other triggers go on to the reviewer.
   if (target === "review" && state.size === "quick") {
-    const trigger = text(args.trigger, "--trigger");
-    state.review.trigger = trigger;
-    state.review.required = true;
-    block(state, "a quick run met a review trigger", "full-run approval");
-    saveState(dir, state, "advance", { trigger });
-    return { phase: state.phase, blocked: state.blocked };
+    const trigger = quickTrigger(text(args.trigger, "--trigger"));
+    if (needsFullRun(trigger)) {
+      state.review.trigger = trigger;
+      state.review.required = true;
+      block(state, "a quick run met a review trigger", "full-run approval");
+      saveState(dir, state, "advance", { trigger });
+      return { phase: state.phase, blocked: state.blocked };
+    }
   }
   // A run without commit consent ends at QA; one with it ends through commit.
   const finishing = target === "done" && state.phase === "qa";
@@ -581,10 +586,9 @@ export async function cmdUnblock(root, dir, state, args) {
   }
   const reason = text(args.reason, "--reason");
   if (target === "continue") return continueStopped(root, dir, state, reason);
-  // A quick run that met a review trigger has outgrown the request that
+  // A quick run that met a high-risk trigger has outgrown the request that
   // approved it: the only way on is a new approval, as a full run.
-  const outgrown = state.size === "quick" && state.review.trigger !== "";
-  if (outgrown && target !== "clarify") {
+  if (outgrown(state) && target !== "clarify") {
     throw refuse(
       "a quick run that met a review trigger continues only through unblock clarify and a full-run approval",
     );

@@ -215,7 +215,7 @@ export const MAX_DIRTY_BYTES = 64 << 20;
 export const DIRTY_DIGEST = /^((x:)?[0-9a-f]{64}|link:[0-9a-f]{64}|absent)$/;
 
 // A quick run is small enough that the request itself is the approval: it
-// never commits and never enters review. Anything larger is a full run.
+// never commits. Anything larger is a full run.
 export const SIZES = ["quick", "full"];
 
 export const QUICK_LIMITS = { steps: 3, criteria: 3, scope_paths: 5 };
@@ -238,6 +238,46 @@ export const sha256 = (value) =>
   createHash("sha256").update(value).digest("hex");
 
 export const now = () => new Date().toISOString();
+
+// A review trigger on a quick run is `CLASS[,CLASS][: note]` (ADR-072). The session picks the
+// classes; the helper only enforces what follows from them.
+export const FULL_RUN_CLASSES = ["security", "data", "policy", "installer"];
+export const TRIGGER_CLASSES = [
+  ...FULL_RUN_CLASSES,
+  "user-request",
+  "config",
+  "subsystem",
+  "risk",
+  "contract",
+];
+
+const triggerClasses = (trigger) => {
+  const classes = trigger
+    .split(":")[0]
+    .split(",")
+    .map((name) => name.trim());
+  return classes.every((name) => TRIGGER_CLASSES.includes(name))
+    ? classes
+    : null;
+};
+
+// Text with no known classes (an older run, an edited state) counts as high risk.
+export const needsFullRun = (trigger) =>
+  triggerClasses(trigger)?.some((name) => FULL_RUN_CLASSES.includes(name)) ??
+  true;
+
+export const outgrown = (state) =>
+  state.size === "quick" &&
+  state.review.trigger !== "" &&
+  needsFullRun(state.review.trigger);
+
+export function quickTrigger(trigger) {
+  if (!triggerClasses(trigger))
+    throw invalid(
+      `a quick run's --trigger is CLASS[,CLASS][: note], with classes ${TRIGGER_CLASSES.join(", ")}`,
+    );
+  return trigger;
+}
 
 export function block(state, reason, needs) {
   if (state.phase !== "blocked") state.blocked.from = state.phase;

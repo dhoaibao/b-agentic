@@ -1599,6 +1599,14 @@ MISSING_WAY_REQUEST = (
 )
 
 
+# A quick run has no approval round, so the reviewer is the first to read its criteria (ADR-072).
+QUICK_REVIEW_REQUEST = (
+    "This is a quick run: no user approved the acceptance criteria or the plan, so judge them against the request first. "
+    "Report a kernel review trigger that the Review trigger line does not name as a follow-up whose summary starts "
+    "`Request gap:`."
+)
+
+
 def _packet_review_qa(which: str, root: Path, state: dict, data: dict) -> list[str]:
     out: list[str] = []
     candidate = state.get("candidate") or {}
@@ -1616,7 +1624,10 @@ def _packet_review_qa(which: str, root: Path, state: dict, data: dict) -> list[s
             "Review gate: " + _review_gate(review),
         ]
     spec, plan = data["spec"], data["plan"]
+    quick = spec.get("size") == "quick"
     if which == "review":
+        if quick:
+            out.append(QUICK_REVIEW_REQUEST)
         # The criteria were written from the request: without the user's own words a reviewer can only grade the
         # candidate against the planner's reading of them.
         out += ["", "## Request", *(f"> {line}" for line in spec["request"].split("\n"))]
@@ -1627,7 +1638,8 @@ def _packet_review_qa(which: str, root: Path, state: dict, data: dict) -> list[s
         out += _red_lines(state, spec)
     if which == "review":
         # The approved plan is the reviewer's quality criteria; the implementer's rationale never travels here.
-        out += ["", "## Approved plan", *(f"- {s['id']}: {s['action']}" for s in plan["steps"])]
+        title = "## Plan (not approved by the user)" if quick else "## Approved plan"
+        out += ["", title, *(f"- {s['id']}: {s['action']}" for s in plan["steps"])]
         out += ["", "## Invariants", *_bullets(plan["invariants"], "none")]
         out += ["", "## Out of scope", *_bullets([*spec["out_of_scope"], *spec["behavior"]["non_goals"]], "none")]
     out += ["", "## Scope", *(f"- {p}" for p in spec["scope_paths"]), "", "## Recorded checks"]

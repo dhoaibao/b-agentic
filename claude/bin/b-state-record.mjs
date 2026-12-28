@@ -12,7 +12,9 @@ import {
   isRedExit,
   MAX_CMD,
   MAX_ROUNDS,
+  outgrown,
   QA_VERDICTS,
+  quickTrigger,
   redRecord,
   refuse,
   REVIEW_VERDICTS,
@@ -222,6 +224,8 @@ export async function cmdRecord(
           "--gate reviewer needs --gate-reason (why the reviewer gate ran)",
         );
       const gateReason = text(args["gate-reason"], "--gate-reason");
+      const added = args.trigger ? text(args.trigger, "--trigger") : "";
+      if (added && state.size === "quick") quickTrigger(added);
       // A verdict binds to the current candidate, which must have fresh passing checks.
       if (
         !checksPass(state, art.artifacts.plan) ||
@@ -273,9 +277,7 @@ export async function cmdRecord(
       state.review.ref_key = refKey;
       state.review.trees[round] = tree;
       state.review.required = true;
-      state.review.trigger = args.trigger
-        ? text(args.trigger, "--trigger")
-        : state.review.trigger;
+      state.review.trigger = added || state.review.trigger;
       state.review.low_risk_exception = "";
       state.review.gate = gate;
       state.review.gate_reason = gateReason;
@@ -294,6 +296,9 @@ export async function cmdRecord(
       } else {
         state.attempts.review_needs_fixes = 0;
       }
+      // The verdict is kept; a high-risk class it added still needs the full run.
+      if (state.phase !== "blocked" && outgrown(state))
+        block(state, "a quick run met a review trigger", "full-run approval");
     }
     saveState(
       dir,

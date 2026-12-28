@@ -5,6 +5,7 @@
 - Supersedes: none; refines [ADR-009](ADR-009-b-flow-automatic-run.md) (the bounds of a run) and [ADR-035](ADR-035-local-run-stats.md) (the stored fields)
 - Superseded in part by [ADR-042](ADR-042-remove-parallel-worker-steps.md): the time
   stop no longer waits for a worktree of the run, and no longer reads the worktree list.
+- Note: since [ADR-072](ADR-072-quick-runs-may-be-reviewed.md) only a high-risk trigger blocks a quick run.
 
 ## Context
 

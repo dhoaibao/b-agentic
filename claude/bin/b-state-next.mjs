@@ -4,6 +4,7 @@ import {
   BUDGET_REASON,
   BUDGET_WINDOW_S,
   countedSeconds,
+  outgrown,
   redRecord,
 } from "./b-state-core.mjs";
 import {
@@ -57,11 +58,10 @@ export async function nextSteps(root, state, art, fingerprint = "") {
     ];
   }
   if (state.phase === "blocked") {
-    const outgrown = state.size === "quick" && state.review.trigger !== "";
     return [
       `ask the user: ${state.blocked.reason} (needs: ${state.blocked.needs})`,
       stateCmd(
-        outgrown
+        outgrown(state)
           ? "unblock clarify --reason R, then write the spec without size quick and run the approval round of a full run"
           : "unblock <clarify|implement|fix|verify> --reason R (a changed spec needs clarify and a new approval)",
       ),
@@ -166,7 +166,7 @@ export async function nextSteps(root, state, art, fingerprint = "") {
     return [
       `classify risk per the kernel: with a trigger ${stateCmd("advance review --trigger T")}${
         state.size === "quick"
-          ? " (it blocks a quick run for a full-run approval)"
+          ? " (quick run: T is CLASS[,CLASS][: note]; security, data, policy or installer blocks a quick run for a full-run approval)"
           : ""
       }; without one ${stateCmd("record review --low-risk REASON")} then ${stateCmd("advance qa")}`,
     ];

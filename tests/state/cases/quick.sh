@@ -38,11 +38,11 @@ ok "$repoQ" s1 record check --cmd "make test" --exit 0
 ok "$repoQ" s1 check
 grep -Fq 'blocks a quick run' <<<"$(jq -r '.next[0]' <<<"$out")" || fail "a quick run must be told what a trigger does: $out"
 # A review trigger is more than the request approved: the run stops for a full-run approval.
-ok "$repoQ" s1 advance review --trigger "workflow policy"
+ok "$repoQ" s1 advance review --trigger "policy: workflow"
 [ "$(phase "$repoQ")" = blocked ] || fail "a review trigger must block a quick run: $(phase "$repoQ")"
-[ "$(jq -c '.history[-1] | [.op, .detail.trigger, .detail.needs]' "$(sfile "$repoQ")")" = '["advance","workflow policy","full-run approval"]' ] \
+[ "$(jq -c '.history[-1] | [.op, .detail.trigger, .detail.needs]' "$(sfile "$repoQ")")" = '["advance","policy: workflow","full-run approval"]' ] \
   || fail "the block must record the trigger and what it needs"
-[ "$(jq -c '[.review.trigger, .review.required]' "$(sfile "$repoQ")")" = '["workflow policy",true]' ] \
+[ "$(jq -c '[.review.trigger, .review.required]' "$(sfile "$repoQ")")" = '["policy: workflow",true]' ] \
   || fail "the trigger a quick run met must become its review obligation"
 # The only way on is a new approval as a full run: the review cannot be unblocked away.
 refused "$repoQ" s1 unblock verify --reason "keep going"
@@ -54,7 +54,7 @@ refused "$repoQ" s1 check
 grep -Fq 'unblock clarify --reason R, then write the spec without size quick' <<<"$(jq -r '.next[1]' <<<"$out")" || fail "the block must owe a full-run approval: $out"
 # Promotion is a new approval of a full spec; the run's own edit stays the run's change.
 ok "$repoQ" s1 unblock clarify --reason "the user approved a full run"
-[ "$(jq -r .review.trigger "$(sfile "$repoQ")")" = "workflow policy" ] || fail "the met trigger must survive the return to clarify"
+[ "$(jq -r .review.trigger "$(sfile "$repoQ")")" = "policy: workflow" ] || fail "the met trigger must survive the return to clarify"
 refused "$repoQ" s1 "${quick_approve[@]}" # the spec is still quick
 grep -Fq 'a review trigger this run already met' "$work/err" || fail "a run that met a trigger cannot be approved as quick again: $(cat "$work/err")"
 CONSENT_COMMIT=no write_artifacts "$repoQ" 1 a.txt
@@ -69,13 +69,13 @@ refused "$repoQ" s1 record review --low-risk "small change"
 grep -Fq 'review was already' "$work/err" || fail "a promoted run must not skip its review: $(cat "$work/err")"
 refused "$repoQ" s1 advance qa
 ok "$repoQ" s1 check
-[ "$(jq -c .next <<<"$out")" = "[\"b-state advance review --trigger 'workflow policy'\"]" ] || fail "a promoted run must owe its review: $out"
-ok "$repoQ" s1 advance review --trigger "workflow policy"
+[ "$(jq -c .next <<<"$out")" = "[\"b-state advance review --trigger 'policy: workflow'\"]" ] || fail "a promoted run must owe its review: $out"
+ok "$repoQ" s1 advance review --trigger "policy: workflow"
 [ "$(phase "$repoQ")" = review ] || fail "a full run enters review: $(phase "$repoQ")"
 # A second return to clarify does not drop the obligation either: not as a quick run, not as a full one.
 ok "$repoQ" s1 advance blocked --reason "the user wants a narrower spec" --needs "re-approval"
 ok "$repoQ" s1 unblock clarify --reason "narrower spec"
-[ "$(jq -c '[.review.trigger, .review.required]' "$(sfile "$repoQ")")" = '["workflow policy",true]' ] \
+[ "$(jq -c '[.review.trigger, .review.required]' "$(sfile "$repoQ")")" = '["policy: workflow",true]' ] \
   || fail "a met trigger must survive every return to clarify"
 write_quick "$repoQ"
 refused "$repoQ" s1 "${quick_approve[@]}"
@@ -130,13 +130,117 @@ apply_steps "$repoT"
 ok "$repoT" s1 advance verify
 ok "$repoT" s1 record check --cmd "make test" --exit 0
 jq '.size = "full"' "$(sfile "$repoT")" >"$tmp" && cp "$tmp" "$(sfile "$repoT")"
-refused "$repoT" s1 advance review --trigger "workflow policy"
+refused "$repoT" s1 advance review --trigger "policy: workflow"
 grep -Fq 'size differs from the approved spec' "$work/err" || fail "an edited size must be named: $(cat "$work/err")"
 [ "$(phase "$repoT")" = verify ] || fail "an edited size must not enter review: $(phase "$repoT")"
 refused "$repoT" s1 record review --low-risk "small change"
 refused "$repoT" s1 check
 [ "$(jq -c '[.phase, .blocked.reason, .blocked.needs]' <<<"$out")" = '["blocked","recorded run size differs from the approved spec","re-approval"]' ] \
   || fail "check must block a run whose size differs from the approved spec: $out"
+
+# --- a quick run's trigger names a class, and only high-risk classes need a full run ------------------
+quick_to_verify() { # REPO: a quick run with passing checks, in phase verify
+  make_repo "$1"
+  ok "$1" s1 init classes
+  write_quick "$1"
+  ok "$1" s1 "${quick_approve[@]}"
+  ok "$1" s1 advance implement
+  printf 'c\n' >"$1/a.txt"
+  apply_steps "$1"
+  ok "$1" s1 advance verify
+  ok "$1" s1 record check --cmd "make test" --exit 0
+}
+review_args=(record review --verdict "READY FOR PR" --gate reviewer --gate-reason "reviewer gate")
+
+repoC="$work/repoC"
+quick_to_verify "$repoC"
+ok "$repoC" s1 check
+grep -Fq 'security, data, policy or installer' <<<"$(jq -r '.next[0]' <<<"$out")" || fail "a quick run must be told which classes block: $out"
+# Free text, an unknown class, or an empty one is refused and records nothing.
+before=$(snap "$repoC")
+for bad in "workflow policy" "nope" "config,workflow" "config," ",config" ": note" "Config"; do
+  invalid "$repoC" s1 advance review --trigger "$bad"
+  grep -Fq 'security, data, policy, installer, user-request, config, subsystem, risk, contract' "$work/err" \
+    || fail "a bad class must name the classes ($bad): $(cat "$work/err")"
+done
+[ "$before" = "$(snap "$repoC")" ] || fail "a refused trigger must not change the state"
+# Ordinary classes keep the run quick and send it to the reviewer.
+ok "$repoC" s1 advance review --trigger "config,risk: Pi models"
+[ "$(phase "$repoC")" = review ] || fail "an ordinary trigger must enter review: $(phase "$repoC")"
+[ "$(jq -c '[.size, .review.trigger, .review.required]' "$(sfile "$repoC")")" = '["quick","config,risk: Pi models",true]' ] \
+  || fail "the trigger must be recorded on the quick run"
+keep_report "$repoC"
+# A bad class on the verdict records nothing either.
+before=$(snap "$repoC")
+invalid "$repoC" s1 "${review_args[@]}" --trigger "workflow policy"
+[ "$before" = "$(snap "$repoC")" ] || fail "a refused verdict trigger must not change the state"
+ok "$repoC" s1 "${review_args[@]}"
+ok "$repoC" s1 advance qa
+write_qa "$repoC" 1 "QA PASS" pass
+ok "$repoC" s1 record qa --verdict "QA PASS"
+ok "$repoC" s1 record ac AC-1 pass
+ok "$repoC" s1 advance "done"
+[ "$(git -C "$repoC" rev-list --count HEAD)" = 1 ] || fail "a reviewed quick run must not commit"
+
+# Every high-risk class blocks, alone or beside an ordinary one.
+n=0
+for high in "security: token" "data" "policy" "installer" "config,policy: approval rule"; do
+  n=$((n + 1))
+  repoK="$work/repoK$n"
+  quick_to_verify "$repoK"
+  ok "$repoK" s1 advance review --trigger "$high"
+  [ "$(phase "$repoK")" = blocked ] || fail "$high must block a quick run: $(phase "$repoK")"
+  refused "$repoK" s1 unblock verify --reason "keep going"
+  ok "$repoK" s1 unblock clarify --reason "full run"
+  refused "$repoK" s1 "${quick_approve[@]}"
+done
+
+# A class the verdict adds counts too: the verdict is kept, then the run blocks.
+repoV="$work/repoV"
+quick_to_verify "$repoV"
+ok "$repoV" s1 advance review --trigger "config"
+keep_report "$repoV"
+ok "$repoV" s1 "${review_args[@]}" --trigger "config,security: reviewer found it"
+[ "$(jq -c '[.phase, .review.verdict, .review.round, .blocked.needs]' "$(sfile "$repoV")")" = '["blocked","READY FOR PR",1,"full-run approval"]' ] \
+  || fail "a high-risk class on the verdict must block the run: $(jq -c '[.phase,.review,.blocked]' "$(sfile "$repoV")")"
+refused "$repoV" s1 unblock verify --reason "keep going"
+
+# An ordinary trigger stays owed: a fix round cannot record a low-risk exception, and a block for
+# another reason keeps the normal ways out.
+repoF="$work/repoF"
+quick_to_verify "$repoF"
+ok "$repoF" s1 advance review --trigger "subsystem"
+ok "$repoF" s1 advance blocked --reason "the reviewer is unavailable" --needs "user decision"
+ok "$repoF" s1 unblock verify --reason "the reviewer is back"
+ok "$repoF" s1 record check --cmd "make test" --exit 0
+refused "$repoF" s1 record review --low-risk "small change"
+ok "$repoF" s1 check
+[ "$(jq -c .next <<<"$out")" = "[\"b-state advance review --trigger 'subsystem'\"]" ] || fail "a reviewed quick run must owe its review: $out"
+
+# A real fix round keeps the review owed.
+repoX2="$work/repoX2"
+quick_to_verify "$repoX2"
+ok "$repoX2" s1 advance review --trigger "config"
+jq -n '{items: [{id: "R1-1", source: "review", summary: "wrong value", disposition: "open", kind: "blocker", blocker_class: "correctness regression", escaped_from: "implement"}]}' \
+  | br "$repoX2" s1 write followups >/dev/null || fail "write followups (quick fix round)"
+keep_report "$repoX2"
+ok "$repoX2" s1 record review --verdict "NEEDS FIXES" --gate reviewer --gate-reason "reviewer gate"
+ok "$repoX2" s1 advance fix
+printf 'fixed\n' >"$repoX2/a.txt"
+ok "$repoX2" s1 advance verify
+ok "$repoX2" s1 record check --cmd "make test" --exit 0
+refused "$repoX2" s1 record review --low-risk "fixed it"
+refused "$repoX2" s1 advance qa
+ok "$repoX2" s1 advance review --trigger "config"
+[ "$(phase "$repoX2")" = review ] || fail "a quick fix round must return to review: $(phase "$repoX2")"
+
+# A free-text trigger recorded by an older helper still needs the full run.
+repoO="$work/repoO"
+quick_to_verify "$repoO"
+ok "$repoO" s1 advance review --trigger "policy"
+jq '.review.trigger = "workflow policy"' "$(sfile "$repoO")" >"$tmp" && cp "$tmp" "$(sfile "$repoO")"
+refused "$repoO" s1 unblock verify --reason "keep going"
+ok "$repoO" s1 unblock clarify --reason "full run"
 
 # --- a run without commit consent ends at QA; one unfinished run per worktree ---------------
 repoN="$work/repoN"

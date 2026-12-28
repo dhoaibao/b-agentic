@@ -325,7 +325,7 @@ command that you type yourself. A large or still-open request is discussed first
 | ------------- | ------------------------------------------------------------ | ---------------------------------------------------------- |
 | For           | A clear change: at most 3 steps, 3 criteria, and 5 files     | Everything else                                            |
 | Your approval | The request itself                                           | One round: scope, criteria, commit consent, and the branch |
-| Review        | Stops and asks for a full run when the change needs a review | When the change touches a [review](#review-gate) risk      |
+| Review        | On a review risk, by `b-reviewer`; a high one stops for full | When the change touches a [review](#review-gate) risk      |
 | Commit        | Never                                                        | Only with your recorded consent                            |
 
 - No run pushes or opens a pull request.
@@ -333,6 +333,10 @@ command that you type yourself. A large or still-open request is discussed first
 - A checkout has one unfinished run at a time. The agent asks whether to resume or leave the old one.
 - A criterion may name a broader check that runs its test (`covered_by`), so the narrow command does not run again at
   the end. You approve that claim; nothing verifies it, so quick runs and later program runs cannot make it.
+- A quick run names its review trigger by class. `security` (permissions, auth, secrets, privacy), `data`, `policy`
+  (approval, safety, delegation, review, commit, routing), and `installer` stop for a full run. `user-request`,
+  `config`, `subsystem`, `risk`, and `contract` stay quick and go to the reviewer
+  ([ADR-072](docs/decisions/ADR-072-quick-runs-may-be-reviewed.md)). The session picks the class.
 - A full run may hand a step to the `b-worker` subagent, only when you confirmed that step in the approval round.
 
 | Command               | Effect                                                                                    |
