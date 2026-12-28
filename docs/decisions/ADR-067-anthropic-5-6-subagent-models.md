@@ -7,6 +7,7 @@
   subagents).
 - Superseded in part by [ADR-068](ADR-068-opencode-runtime-removed.md): the OpenCode subagent model defaults are removed
   with the runtime; the Pi defaults stay.
+- Superseded in part by [ADR-071](ADR-071-pi-subagents-on-openai-codex.md): the Pi subagent models.
 
 ## Context
 

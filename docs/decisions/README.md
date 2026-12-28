@@ -68,7 +68,8 @@ its template, are in [docs/README.md](../README.md).
 - [ADR-064](ADR-064-notion-page-writes-without-prompt.md): Notion page create and update run without a prompt
 - [ADR-065](ADR-065-enforced-red-evidence-and-request-fit-review.md): Enforced red evidence and a request-fit review
 - [ADR-066](ADR-066-direct-single-fact-lookup.md): The main session looks up a single external fact itself
-- [ADR-067](ADR-067-anthropic-5-6-subagent-models.md): Anthropic 5.6 models for Pi and OpenCode subagents (superseded in part by ADR-068)
+- [ADR-067](ADR-067-anthropic-5-6-subagent-models.md): Anthropic 5.6 models for Pi and OpenCode subagents (superseded by ADR-068 and ADR-071)
 - [ADR-068](ADR-068-opencode-runtime-removed.md): The OpenCode runtime is removed
 - [ADR-069](ADR-069-datagrip-tablepro-excalidraw-removed.md): DataGrip, TablePro, and Excalidraw are removed
 - [ADR-070](ADR-070-drawio-removed.md): draw.io is removed, and skills are never optional
+- [ADR-071](ADR-071-pi-subagents-on-openai-codex.md): Pi subagents on the `openai-codex` provider

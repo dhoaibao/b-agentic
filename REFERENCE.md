@@ -108,7 +108,7 @@ rules above for your own settings, backups, vendor tools, and uninstall apply to
 - **Before you start.** Install Pi 1.6.0 or newer, or accept the offer after the install. Pi downloads four npm
   packages at its next start, and no version is pinned. After an upgrade of Pi or a package, do the
   [maintenance check](pi/README.md#maintenance-gate).
-- **Model access.** The subagents use Claude models through Pi's `anthropic` provider, which you set up yourself,
+- **Model access.** The subagents use OpenAI models through Pi's `openai-codex` provider, which you set up yourself,
   whatever model your session uses. Without it, change the models: see [Agents and models](#agents-and-models).
 - **Where it writes.** Only `~/.pi/agent`, never `~/.claude`; the [Pi README](pi/README.md#install-and-remove)
   lists every path. If that folder or a config file in it is a symlink, the target is changed.
@@ -138,14 +138,14 @@ each request to one skill; you can also type `/b-<name>`. The [README](README.md
 
 Some skills run in a separate agent with its own model:
 
-| Agent          | Runs                            | Claude Code        | Pi                                      |
-| -------------- | ------------------------------- | ------------------ | --------------------------------------- |
-| `b-planner`    | `b-plan`                        | `opus`, `high`     | `anthropic/claude-opus-5-6`, `high`     |
-| `b-debugger`   | `b-debug`                       | `opus`, `high`     | `anthropic/claude-opus-5-6`, `high`     |
-| `b-auditor`    | `b-audit`, `b-agentic-audit`    | `opus`, `high`     | `anthropic/claude-opus-5-6`, `high`     |
-| `b-reviewer`   | `b-review`, `b-peer-review`     | `opus`, `high`     | `anthropic/claude-opus-5-6`, `high`     |
-| `b-researcher` | `b-research`                    | `sonnet`, `medium` | `anthropic/claude-sonnet-5-6`, `medium` |
-| `b-worker`     | one approved step of a full run | `sonnet`, `medium` | `anthropic/claude-sonnet-5-6`, `medium` |
+| Agent          | Runs                            | Claude Code        | Pi                                     |
+| -------------- | ------------------------------- | ------------------ | -------------------------------------- |
+| `b-planner`    | `b-plan`                        | `opus`, `high`     | `openai-codex/gpt-6.2-sol`, `high`     |
+| `b-debugger`   | `b-debug`                       | `opus`, `high`     | `openai-codex/gpt-6.2-sol`, `high`     |
+| `b-auditor`    | `b-audit`, `b-agentic-audit`    | `opus`, `high`     | `openai-codex/gpt-6.2-sol`, `high`     |
+| `b-reviewer`   | `b-review`, `b-peer-review`     | `opus`, `high`     | `openai-codex/gpt-6.2-sol`, `high`     |
+| `b-researcher` | `b-research`                    | `sonnet`, `medium` | `openai-codex/gpt-6.1-terra`, `medium` |
+| `b-worker`     | one approved step of a full run | `sonnet`, `medium` | `openai-codex/gpt-6.1-terra`, `medium` |
 
 - **Read-only is an instruction, not a sandbox.** All agents except `b-worker` have no edit tools, but their shell
   can still change files.
@@ -181,7 +181,7 @@ What you may be asked, or need to know:
 - **What it can miss.** The reviewer may be the same model family as the author and share its blind spots. A change
   to a git-ignored file, or to a file outside the repository, is not noticed unless it was named.
 - **What leaves your machine.** The review uses no other vendor on Claude Code. On Pi it sends the code to the
-  reviewer's model provider, `anthropic` by default, even when your session uses another one.
+  reviewer's model provider, `openai-codex` by default, even when your session uses another one.
 - A review never commits or pushes.
 
 ## Permission boundary
