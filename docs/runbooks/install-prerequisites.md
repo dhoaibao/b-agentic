@@ -169,6 +169,10 @@ not start servers or read secret values.
   recorded it. Preview with `rtk -v init -g --hook-only --dry-run` (`-v` is only recognized before the subcommand), install it
   yourself, restart Claude Code, then check `rtk init --show` and `rtk verify`.
   The verify gate treats `rtk read` as a file read, not a check.
+  **Auto mode conflict:** when the hook rewrites a command that Claude Code's auto mode has already reviewed, the call
+  fails with "gave no verdict ... a hook changed this call's input", and can take the other calls of that response
+  with it. A command that already has `rtk` in front of every part the hook would rewrite is left unchanged. To drop
+  the hook, run `rtk init -g --uninstall` and restart Claude Code; an interactive install offers it again (default No).
 - **Optional rtk hook on Pi:** `rtk init -g --agent pi --hook-only` writes RTK's
   extension to `~/.pi/agent/extensions/rtk.ts`, which rewrites `bash` commands to
   their `rtk` form. It is user-owned: the installer offers it when the file is

@@ -351,6 +351,18 @@ br "$repo" lint followups < <(example followups | jq -c '.items[0].source = "qa"
 [ "$rc" -eq 0 ] || fail "a qa blocker may name an unknown stage: $(cat "$work/err")"
 br "$repo" lint followups < <(example followups | jq -c '.items[0].source = "qa" | .items[0].escaped_from = "review"')
 [ "$rc" -eq 0 ] || fail "a qa item may have escaped review: $(cat "$work/err")"
+# Every limit violation of a draft is named in one line, each with its actual size.
+lint_bad spec '.request = "  " | .answers = [range(21) | {q: "q", a: "a"}] | .criteria[0].when = ("a" * 342)
+  | .criteria[1].then = ("a" * 310) | .scope_paths = []' "several limit violations"
+[ "$(wc -l <"$work/err")" -eq 1 ] || fail "limit refusals must stay one line: $(cat "$work/err")"
+for want in \
+  'spec.request: expected 1-2000 characters, got a blank value' \
+  'spec.answers: expected 0-20 items, got 21' \
+  'spec.criteria[0].when: expected 1-300 characters, got 342' \
+  'spec.criteria[1].then: expected 1-300 characters, got 310' \
+  'spec.scope_paths: expected 1-50 items, got 0'; do
+  grep -Fq "$want" "$work/err" || fail "a limit refusal must name '$want': $(cat "$work/err")"
+done
 br "$repo" lint spec < <(printf 'not json')
 [ "$rc" -eq 2 ] || fail "non-JSON input must be invalid"
 [ -z "$(ls -A "$repo/.b-agentic" 2>/dev/null)" ] || fail "lint must not create run files"

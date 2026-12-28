@@ -246,59 +246,68 @@ def load_schema() -> dict:
 
 
 def check_value(spec: dict, value: object, path: str, schema: dict) -> None:
+    problems: list[str] = []
+    _value_problems(spec, value, path, schema, problems)
+    if problems:
+        # One line: callers read only the first stderr line.
+        raise Invalid("; ".join(problems))
+
+
+def _value_problems(spec: dict, value: object, path: str, schema: dict, problems: list[str]) -> None:
+    """Append every bad value under `path`, at most one problem per value."""
     kind = spec["type"]
     limits = schema["limits"]
 
-    def bad(why: str) -> Invalid:
-        return Invalid(f"{path}: {why}")
+    def bad(why: str) -> None:
+        problems.append(f"{path}: {why}")
 
     if kind in ("line", "text", "id", "enum"):
         if not isinstance(value, str):
-            raise bad("expected a string")
-        if kind == "enum":
+            bad("expected a string")
+        elif kind == "enum":
             values = spec.get("values") or schema["enums"][spec["enum"]]
             if value not in values:
-                raise bad(f"expected one of {values}")
-            return
-        if kind == "id":
+                bad(f"expected one of {values}")
+        elif kind == "id":
             if not re.fullmatch(spec["pattern"], value):
-                raise bad(f"does not match {spec['pattern']}")
-            return
-        maximum = spec.get("max", limits["line"] if kind == "line" else limits["text"])
-        if not value.strip() or len(value) > maximum:
-            raise bad(f"expected 1-{maximum} characters")
-        if CONTROL.search(value) or (kind == "line" and ("\n" in value or "\r" in value)):
-            raise bad("contains control characters" if kind == "text" else "must be one printable line")
-        if value != value.strip():
-            raise bad("has leading or trailing whitespace")
-        html = HTML_MARKUP.search(value)
-        if html:
-            raise bad(
-                f"must not contain HTML markup (found {html.group(0)!r}); write a placeholder as FILE or {{file}}"
-            )
-        if spec.get("no_backtick") and "`" in value:
-            raise bad("must not contain a backtick")
+                bad(f"does not match {spec['pattern']}")
+        else:
+            maximum = spec.get("max", limits["line"] if kind == "line" else limits["text"])
+            html = HTML_MARKUP.search(value)
+            if not value.strip() or len(value) > maximum:
+                got = len(value) if value.strip() else "a blank value"
+                bad(f"expected 1-{maximum} characters, got {got}")
+            elif CONTROL.search(value) or (kind == "line" and ("\n" in value or "\r" in value)):
+                bad("contains control characters" if kind == "text" else "must be one printable line")
+            elif value != value.strip():
+                bad("has leading or trailing whitespace")
+            elif html:
+                bad(f"must not contain HTML markup (found {html.group(0)!r}); write a placeholder as FILE or {{file}}")
+            elif spec.get("no_backtick") and "`" in value:
+                bad("must not contain a backtick")
     elif kind == "list":
         if not isinstance(value, list):
-            raise bad("expected a list")
+            bad("expected a list")
+            return
         low, high = spec.get("min", 0), min(spec.get("max", limits["list_items"]), limits["list_items"])
         if not low <= len(value) <= high:
-            raise bad(f"expected {low}-{high} items")
-        for index, item in enumerate(value):
-            check_value(spec["items"], item, f"{path}[{index}]", schema)
+            bad(f"expected {low}-{high} items, got {len(value)}")
+        # An over-long list is checked only up to its maximum, which bounds the message.
+        for index, item in enumerate(value[:high]):
+            _value_problems(spec["items"], item, f"{path}[{index}]", schema, problems)
     elif kind == "object":
         if not isinstance(value, dict):
-            raise bad("expected an object")
+            bad("expected an object")
+            return
         fields = spec["fields"]
         for key in value:
             if key not in fields:
-                raise bad(f"unknown field {key!r}")
+                bad(f"unknown field {key!r}")
         for key, sub in fields.items():
-            if key not in value:
-                if not sub.get("optional"):
-                    raise Invalid(f"{path}.{key}: required")
-                continue
-            check_value(sub, value[key], f"{path}.{key}", schema)
+            if key in value:
+                _value_problems(sub, value[key], f"{path}.{key}", schema, problems)
+            elif not sub.get("optional"):
+                problems.append(f"{path}.{key}: required")
     else:
         raise Invalid(f"artifacts.yaml: unknown type {kind!r}")
 

@@ -128,8 +128,14 @@ SCENARIOS = (
     (
         "flow follow-up on request",
         "b-flow",
-        "Fix one only when the user asks: before the commit, inside the approved scope, after which `check` returns the run to `verify` for fresh checks and a new review; later, as a new request",
+        "Fix one only when the user asks: before the commit and while the run is not `done`, inside the approved scope, after which `check` returns the run to `verify` for fresh checks and a new review; later, as a new request",
     ),
+    (
+        "compound commands",
+        "kernel",
+        "Prefix every part of a compound command with `rtk`, but not a command whose exact output another command or a file needs, such as JSON",
+    ),
+    ("plan line limit", "b-plan", "Keep every `line` value within 300 characters"),
     (
         "review follow-up default",
         "b-review",

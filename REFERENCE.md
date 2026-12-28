@@ -172,8 +172,8 @@ What you may be asked, or need to know:
   reviews its own work instead.
 - **Request gap.** The reviewer also compares the change with your original request. If the agreed criteria miss a
   part of it, you decide what to do.
-- **Follow-ups.** Findings that do not block are listed in the final report, not fixed. Ask for one and it is fixed,
-  which needs new checks and another review.
+- **Follow-ups.** When a review passes, findings that do not block are listed in the final report, not fixed. Ask
+  for one and it is fixed, which needs new checks and another review; once the run is finished, that is a new request.
 - **Three failed rounds.** After three `NEEDS FIXES` verdicts in a row, the work stops and you choose: change the
   design, reduce the scope, defer the problem as a known limit, or keep fixing. A deferred blocker still blocks
   delivery.
