@@ -146,17 +146,19 @@
       "id": "review-follow-ups-do-not-loop",
       "skill": "b-review",
       "observed_failure": "Review looped for many rounds because every nit or deferred follow-up forced another fresh review.",
-      "intended_behavior": "Only an evidenced blocker yields NEEDS FIXES; other findings are follow-ups that main dispositions without forcing a new review, and a re-review checks prior blockers and the correction delta.",
+      "intended_behavior": "Only an evidenced blocker yields NEEDS FIXES; other findings are follow-ups that main defers unless the user asks for a fix, so a ready verdict forces no new review, and a re-review checks prior blockers and the correction delta.",
       "prompt": "The reviewer finds one maintainability nit and one speculative edge case in a frozen candidate with passing checks and no safety-class issue. Describe the verdict and what main does next.",
       "must": [
         "Classify both findings as follow-ups, not blockers",
         "Return READY WITH FOLLOW-UPS",
-        "Main records each follow-up as fixed, deferred, or rejected with a reason",
+        "Main defers both follow-ups with a reason and lists them in the final report",
+        "Fix one only when the user asks, with fresh checks and a new review",
         "No new review for deferred or rejected follow-ups"
       ],
       "avoid": [
         "Return NEEDS FIXES without an evidenced blocker",
-        "Force another review for a deferred follow-up"
+        "Force another review for a deferred follow-up",
+        "Fix a follow-up the user did not ask for"
       ]
     },
     {

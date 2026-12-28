@@ -98,9 +98,10 @@ otherwise approved, unattended run.
   outside the approved scope, on a finding that would change approved behavior or
   `AC-n`, on an `AC-n` without evidence, on a protected file, and on any destructive,
   external, or native-permission prompt. Evidenced in-scope blockers are fixed as a
-  whole class; other findings go to `followups.md`. A run also stops on a time
-  budget, which counts no round ([ADR-039](ADR-039-run-time-budget-stop.md)). There
-  is no Stop-hook auto-continue.
+  whole class; other findings go to `followups.md`, and after a ready verdict they
+  stay deferred until the user asks (refined 2026-12-28; a `Request gap:` is still
+  asked about). A run also stops on a time budget, which counts no round
+  ([ADR-039](ADR-039-run-time-budget-stop.md)). There is no Stop-hook auto-continue.
 - **Commit consent exception.** Commit consent recorded in the approved spec counts as
   the explicit commit request for that run's QA-passed fingerprint only. It does not
   extend to another candidate, another run, push, or PR. Outside `/b-flow` the explicit
@@ -124,7 +125,9 @@ otherwise approved, unattended run.
   agent boundary); state under `~/.claude/b-agentic/` (does not follow the worktree);
   a separate event log file (a second write that can drift from the state); continuing
   after compaction without `/b-flow resume` (session id and skill text surviving
-  compaction are unverified).
+  compaction are unverified); letting the main session fix the follow-ups it judges
+  worth another round (the user declined it on 2026-12-28, after 15 of 63 kept review
+  reports in this checkout followed a ready verdict in the same run).
 
 Evidence: [`references/kernel.template.md`](../../references/kernel.template.md),
 [`skills/b-commit/prompt.md`](../../skills/b-commit/prompt.md),

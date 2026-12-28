@@ -121,6 +121,21 @@ SCENARIOS = (
         "from round 2, first state `b-review`'s patch-or-design judgment",
     ),
     (
+        "flow follow-up default",
+        "b-flow",
+        "Every other follow-up of a ready verdict is deferred, not fixed: record it with disposition `deferred` and a reason (the write before the verdict may already do so), edit nothing for it, and list it in the final report",
+    ),
+    (
+        "flow follow-up on request",
+        "b-flow",
+        "Fix one only when the user asks: before the commit, inside the approved scope, after which `check` returns the run to `verify` for fresh checks and a new review; later, as a new request",
+    ),
+    (
+        "review follow-up default",
+        "b-review",
+        "On `READY WITH FOLLOW-UPS`, defer every follow-up but a `Request gap:`, list each in the final report, and fix one only when the user asks",
+    ),
+    (
         "flow stop resume",
         "b-flow",
         "`unblock` works only on a `blocked` run: after a stop that left the run in its phase, continue there as the user's answer allows",
