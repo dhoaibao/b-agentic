@@ -165,6 +165,145 @@ ok "$repoG" s1 record check --cmd "make test" --exit 0 --from "$from"
 [ "$(jq -r .recorded <<<"$out")" = false ] || fail "an early check of a moved candidate must not be recorded: $out"
 refused "$repoG" s1 advance review --trigger "workflow policy"
 
+# --- a ready verdict needs every plan check, even for a run already in review -------------
+repoI="$work/repoI"
+early_run "$repoI"
+ok "$repoI" s1 record check --cmd "make test" --exit 0
+ok "$repoI" s1 advance review --trigger "workflow policy"
+keep_report "$repoI"
+jq '.candidate.checks = []' "$(sfile "$repoI")" >"$tmp" && cp "$tmp" "$(sfile "$repoI")"
+for verdict in "READY FOR PR" "READY WITH FOLLOW-UPS"; do
+  refused "$repoI" s1 record review --verdict "$verdict" --gate reviewer --gate-reason "reviewer gate only"
+  grep -Fq 'make test' "$work/err" || fail "$verdict must name the missing check: $(cat "$work/err")"
+done
+refused "$repoI" s1 advance qa
+
+# --- a check run before verify counts when the tree is still the one it started on ---------
+reuse_run() { # REPO: a run in implement whose plan check starts after the last edit; sets $from.
+  make_repo "$1"
+  ok "$1" s1 init reuse
+  write_artifacts "$1" 1
+  ok "$1" s1 approve --commit yes --branch-target current
+  ok "$1" s1 advance implement
+  printf 'r\n' >"$1/a.txt"
+  from=$(fingerprint_of "$1")
+  apply_steps "$1"
+  ok "$1" s1 advance verify
+}
+repoJ="$work/repoJ"
+reuse_run "$repoJ"
+ok "$repoJ" s1 record check --cmd "make test" --exit 0 --from "$from"
+[ "$(jq -c .candidate.checks "$(sfile "$repoJ")")" = '[{"cmd":"make test","exit":0}]' ] || fail "a check started in implement must be recorded: $out"
+repoJ2="$work/repoJ2"
+reuse_run "$repoJ2"
+printf 'edited\n' >"$repoJ2/a.txt"
+ok "$repoJ2" s1 record check --cmd "make test" --exit 0 --from "$from"
+[ "$(jq -r .recorded <<<"$out")" = false ] || fail "a check started before an edit must not be recorded: $out"
+
+# --- NEEDS FIXES can be recorded with the last check stopped (ADR-074) --------------------
+# stop_run REPO: verify with `make lint` passed and `make test` still running; sets $from.
+stop_run() {
+  make_repo "$1"
+  ok "$1" s1 init stop
+  spec_json 1 | br "$1" s1 write spec >/dev/null || fail "write spec ($1)"
+  plan_json | jq '.checks += ["make lint"]' | br "$1" s1 write plan >/dev/null || fail "write plan ($1)"
+  ok "$1" s1 approve --commit yes --branch-target current
+  ok "$1" s1 advance implement
+  printf 's\n' >"$1/a.txt"
+  apply_steps "$1"
+  ok "$1" s1 advance verify
+  ok "$1" s1 record check --cmd "make lint" --exit 0
+  from=$(fingerprint_of "$1")
+}
+stopped=(advance review --trigger "workflow policy" --stopped-check "make test" --from)
+needs_fixes=(record review --verdict "NEEDS FIXES" --gate reviewer --gate-reason "reviewer gate only")
+repoS="$work/repoS"
+stop_run "$repoS"
+ok "$repoS" s1 "${stopped[@]}" "$from"
+[ "$(jq -c '[.phase, .review.stopped_check]' "$(sfile "$repoS")")" = '["review","make test"]' ] || fail "the stopped check must be recorded: $out"
+keep_report "$repoS" "NEEDS FIXES"
+blocker_followup "$repoS"
+ok "$repoS" s1 "${needs_fixes[@]}"
+[ "$(jq -c '[.review.verdict, .review.round, .attempts.review_needs_fixes, [.candidate.checks[].cmd], .attempts.verify]' "$(sfile "$repoS")")" \
+  = '["NEEDS FIXES",1,1,["make lint"],0]' ] || fail "the round counts and the stopped check has no result: $(jq -c . "$(sfile "$repoS")")"
+ok "$repoS" s1 check
+[ "$(phase "$repoS")" = review ] || fail "a recorded NEEDS FIXES must stay in review: $out"
+[ "$(jq -c .next <<<"$out")" = '["b-state advance fix"]' ] || fail "NEEDS FIXES must owe the fix: $out"
+ok "$repoS" s1 advance fix
+printf 's2\n' >"$repoS/a.txt"
+ok "$repoS" s1 advance verify
+ok "$repoS" s1 check
+for cmd in "make test" "make lint"; do
+  grep -Fq "record check --cmd '$cmd'" <<<"$(jq -r '.next | join("\n")' <<<"$out")" || fail "the next verify must owe $cmd: $out"
+done
+# The third such round in a row blocks like any other.
+repoS3="$work/repoS3"
+stop_run "$repoS3"
+jq '.attempts.review_needs_fixes = 2' "$(sfile "$repoS3")" >"$tmp" && cp "$tmp" "$(sfile "$repoS3")"
+ok "$repoS3" s1 "${stopped[@]}" "$from"
+keep_report "$repoS3" "NEEDS FIXES"
+blocker_followup "$repoS3"
+ok "$repoS3" s1 "${needs_fixes[@]}"
+[ "$(jq -c '[.phase, .blocked.reason]' "$(sfile "$repoS3")")" = '["blocked","3 consecutive NEEDS FIXES rounds"]' ] || fail "the third round must block: $out"
+# A plan whose only check was stopped still binds the review to the candidate.
+repoS1="$work/repoS1"
+early_run "$repoS1"
+ok "$repoS1" s1 "${stopped[@]}" "$from"
+[ "$(jq -r .candidate.fingerprint "$(sfile "$repoS1")")" = "$from" ] || fail "the stopped check's fingerprint is the candidate"
+keep_report "$repoS1" "NEEDS FIXES"
+blocker_followup "$repoS1"
+ok "$repoS1" s1 "${needs_fixes[@]}"
+
+# Only the one pending check can be stopped, and only NEEDS FIXES follows it.
+repoT1="$work/repoT1"
+stop_run "$repoT1"
+before=$(snap "$repoT1")
+refused "$repoT1" s1 advance review --trigger "workflow policy" --stopped-check "make docs" --from "$from"
+refused "$repoT1" s1 advance review --trigger "workflow policy" --stopped-check "make lint" --from "$from" # it has a result
+refused "$repoT1" s1 advance review --trigger "workflow policy" --stopped-check "make test"
+invalid "$repoT1" s1 "${stopped[@]}" nope
+refused "$repoT1" s1 "${stopped[@]}" "$(printf '0%.0s' {1..64})"
+[ "$before" = "$(snap "$repoT1")" ] || fail "a refused stop must not change the state"
+ok "$repoT1" s1 record check --cmd "make test" --exit 1
+before=$(snap "$repoT1")
+refused "$repoT1" s1 "${stopped[@]}" "$from" # a failed check is not a stopped one
+[ "$before" = "$(snap "$repoT1")" ] || fail "a failed check must not be stopped"
+repoT2="$work/repoT2"
+stop_run "$repoT2"
+jq '.candidate.checks = []' "$(sfile "$repoT2")" >"$tmp" && cp "$tmp" "$(sfile "$repoT2")"
+refused "$repoT2" s1 "${stopped[@]}" "$from" # two checks have no pass
+repoT3="$work/repoT3"
+stop_run "$repoT3"
+ok "$repoT3" s1 "${stopped[@]}" "$from"
+keep_report "$repoT3" "NEEDS FIXES"
+blocker_followup "$repoT3"
+before=$(snap "$repoT3")
+for verdict in "READY FOR PR" "READY WITH FOLLOW-UPS"; do
+  refused "$repoT3" s1 record review --verdict "$verdict" --gate reviewer --gate-reason "reviewer gate only"
+done
+refused "$repoT3" s1 advance qa
+[ "$before" = "$(snap "$repoT3")" ] || fail "a ready verdict after a stopped check must not change the state"
+
+# A session lost before the verdict: only a kept NEEDS FIXES report holds the run in review.
+repoU="$work/repoU"
+stop_run "$repoU"
+ok "$repoU" s1 "${stopped[@]}" "$from"
+ok "$repoU" s1 check
+[ "$(jq -c '[.phase, .review.stopped_check]' "$(sfile "$repoU")")" = '["verify",""]' ] || fail "with no report the run returns to verify: $out"
+ok "$repoU" s1 record check --cmd "make lint" --exit 0
+ok "$repoU" s1 "${stopped[@]}" "$from"
+keep_report "$repoU" # a ready report cannot use a stopped check
+ok "$repoU" s1 check
+[ "$(phase "$repoU")" = verify ] || fail "a ready report must send the run back to verify: $out"
+ok "$repoU" s1 record check --cmd "make lint" --exit 0
+ok "$repoU" s1 "${stopped[@]}" "$from"
+keep_report "$repoU" "NEEDS FIXES"
+ok "$repoU" s1 check
+[ "$(phase "$repoU")" = review ] || fail "a kept NEEDS FIXES report must keep the run in review: $out"
+jq -e '.next | (any(contains("write followups")) and any(contains("record review --verdict \"NEEDS FIXES\"")))' <<<"$out" >/dev/null \
+  || fail "next must lead to the NEEDS FIXES verdict: $out"
+jq -e '.next | (any(contains("run b-review")) | not)' <<<"$out" >/dev/null || fail "a kept report must not ask for another review: $out"
+
 # --- one command at a time per run; a dead holder is never recovered automatically
 repo13="$work/repo13"
 make_repo "$repo13"

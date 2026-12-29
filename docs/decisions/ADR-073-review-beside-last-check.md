@@ -6,6 +6,9 @@
   [ADR-009](ADR-009-b-flow-automatic-run.md) and
   [ADR-013](ADR-013-concurrent-plan-checks.md))
 
+- Note: [ADR-074](ADR-074-needs-fixes-without-the-stopped-check.md) lets a `NEEDS FIXES` be
+  recorded with the check stopped, and lets quick runs start early too.
+
 ## Context
 
 A `b-flow` run started the review only after every plan check had passed, so a review round cost

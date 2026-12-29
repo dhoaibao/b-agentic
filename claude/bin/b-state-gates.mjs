@@ -274,6 +274,32 @@ export function checksPass(state, plan) {
   return plan.checks.length > 0 && missingChecks(state, plan).length === 0;
 }
 
+// The one plan check a review may go ahead without (ADR-074): stopped before it
+// had a result, with every other check passed.
+export function onlyPending(state, plan, cmd) {
+  const missing = missingChecks(state, plan);
+  return (
+    missing.length === 1 &&
+    missing[0] === cmd &&
+    !state.candidate.checks.some((c) => c.cmd === cmd)
+  );
+}
+
+// Such a review holds without that result only for a NEEDS FIXES: recorded, or
+// in this round's kept report and still to be recorded.
+export function stoppedRoundHolds(state, art) {
+  const { stopped_check: stopped, verdict, round } = state.review;
+  if (state.phase !== "review" || !stopped) return false;
+  if (!onlyPending(state, art.artifacts.plan, stopped)) return false;
+  if (verdict) return verdict === "NEEDS FIXES";
+  return (art.artifacts.reviews ?? []).some(
+    (report) =>
+      report.round === round + 1 &&
+      report.fingerprint === state.candidate.fingerprint &&
+      report.final === "NEEDS FIXES",
+  );
+}
+
 // The plan checks the approval allows to run at the same time.
 export const parallelChecks = (art) =>
   art.artifacts.plan?.parallel_checks ?? [];
@@ -338,6 +364,7 @@ export function voidEvidence(state) {
   state.review.fingerprint = "";
   state.review.gate = "";
   state.review.gate_reason = "";
+  state.review.stopped_check = "";
   state.qa.verdict = "";
   state.qa.fingerprint = "";
   for (const entry of Object.values(state.ac)) {

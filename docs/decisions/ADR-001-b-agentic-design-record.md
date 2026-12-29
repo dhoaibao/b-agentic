@@ -497,7 +497,9 @@ handoff carries acceptance, triggers, check results, candidate paths, and, for a
 re-review, prior finding IDs, dispositions, and sweep and check results; every
 round is a fresh child. Main records the candidate fingerprint at the freeze, the
 reviewer confirms it at its start and end, and main recomputes it after the
-reviewer returns; any difference voids the review. Main verifies each blocker
+reviewer returns; any difference voids the review. Only a `NEEDS FIXES` may be
+recorded without the result of a stopped last check
+([ADR-074](ADR-074-needs-fixes-without-the-stopped-check.md)). Main verifies each blocker
 against the candidate before acting and disputes one only through a fresh round.
 `NEEDS FIXES` requires an evidenced blocker (acceptance, correctness, security/data/contract, check,
 snapshot, path, or generated-output class); main fixes blockers as a batch, one

@@ -12,6 +12,7 @@ import {
   BUDGET_WINDOW_S,
   CONSENT_DRIFT,
   countedSeconds,
+  FINGERPRINT,
   invalid,
   needsFullRun,
   NEXT,
@@ -37,6 +38,7 @@ import {
   currentFingerprint,
   missingSteps,
   newStepBase,
+  onlyPending,
   planHash,
   quickProblems,
   hasCoveredBy,
@@ -45,6 +47,7 @@ import {
   scopeOk,
   sizeMatches,
   specHash,
+  stoppedRoundHolds,
   voidEvidence,
 } from "./b-state-gates.mjs";
 import {
@@ -303,11 +306,38 @@ export async function cmdAdvance(root, dir, state, args) {
   if (evidenced) await scopeOk(root, state);
   const fingerprint = evidenced ? await currentFingerprint(state) : "";
   if (target === "review") {
-    if (!checksPass(state, art.artifacts.plan))
-      throw refuse(checksOwed(state, art.artifacts.plan));
-    if (state.candidate.fingerprint !== fingerprint) {
-      throw refuse("candidate changed since the checks; record fresh checks");
+    const stopped = args["stopped-check"];
+    if (stopped === undefined) {
+      if (!checksPass(state, art.artifacts.plan))
+        throw refuse(checksOwed(state, art.artifacts.plan));
+      if (state.candidate.fingerprint !== fingerprint) {
+        throw refuse("candidate changed since the checks; record fresh checks");
+      }
+    } else {
+      const { from } = args;
+      if (from === undefined) {
+        throw refuse(
+          "--stopped-check needs --from, the fingerprint it started on",
+        );
+      }
+      if (!FINGERPRINT.test(from))
+        throw invalid("--from must be a candidate fingerprint");
+      if (!onlyPending(state, art.artifacts.plan, stopped)) {
+        throw refuse(
+          `--stopped-check names the only plan check without a passing result, with no result of its own (${checksOwed(state, art.artifacts.plan)})`,
+        );
+      }
+      // With no earlier result the state holds no fingerprint to compare.
+      if (
+        from !== fingerprint ||
+        (state.candidate.checks.length > 0 &&
+          state.candidate.fingerprint !== fingerprint)
+      ) {
+        throw refuse("candidate changed since the checks; record fresh checks");
+      }
+      state.candidate.fingerprint = fingerprint;
     }
+    state.review.stopped_check = stopped ?? "";
     // The trigger is what makes the review required; the handoff carries it.
     state.review.trigger = text(args.trigger, "--trigger");
     state.review.required = true;
@@ -411,7 +441,14 @@ export async function cmdAdvance(root, dir, state, args) {
   }
   // Entering verify starts a new evidence round for a new candidate.
   if (target === "verify") voidEvidence(state);
-  if (["review", "qa"].includes(target) && state.phase === "verify") {
+  // A review without the last check's result is no passed verify: its failed
+  // attempts stay counted.
+  const stoppedCheck = target === "review" ? state.review.stopped_check : "";
+  if (
+    ["review", "qa"].includes(target) &&
+    state.phase === "verify" &&
+    !stoppedCheck
+  ) {
     state.attempts.verify = 0;
     state.attempts.verify_not_run = 0;
   }
@@ -423,6 +460,7 @@ export async function cmdAdvance(root, dir, state, args) {
   }
   saveState(dir, state, "advance", {
     trigger: target === "review" ? state.review.trigger : "",
+    cmd: stoppedCheck,
     fingerprint,
   });
   const result = { phase: state.phase };
@@ -499,8 +537,14 @@ export async function applyTimeStop(root, dir, command, result) {
   const state = loadState(dir);
   if (!state.budget || !TIME_STOPPABLE.includes(state.phase)) return result;
   // A review may be running until its verdict is recorded, and a blocked run
-  // would refuse that verdict.
-  if (command === "check" && state.phase === "review" && !state.review.verdict)
+  // would refuse that verdict. A stopped check (ADR-074) means the report is
+  // already in hand, so that advance waits for its verdict too.
+  if (
+    state.phase === "review" &&
+    !state.review.verdict &&
+    (command === "check" ||
+      (command === "advance" && state.review.stopped_check))
+  )
     return result;
   const live = BUDGET_PHASES.includes(state.phase)
     ? secondsBetween(state.updated_at, now())
@@ -798,7 +842,9 @@ export async function cmdCheck(root, dir, state, args) {
       // that rule, or an edited state, goes back for the missing ones rather
       // than being pointed at a step its guard would refuse.
       const incomplete =
-        state.phase !== "verify" && !checksPass(state, art.artifacts.plan);
+        state.phase !== "verify" &&
+        !checksPass(state, art.artifacts.plan) &&
+        !stoppedRoundHolds(state, art);
       if (
         recorded.some((f) => f !== fingerprint) ||
         (["review", "qa", "commit"].includes(state.phase) &&

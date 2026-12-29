@@ -885,7 +885,7 @@ grep -Fxq -- '- No new output formats' <<<"$scope_out" || fail "the review packe
 grep -Fq 'Checks ran on fingerprint' <<<"$out" && fail "with no recorded check there is no fingerprint line: $out"
 # Nobody approved a quick run's criteria or plan, and its packet says so; a full run's says neither.
 unapproved='no user approved the acceptance criteria or the plan'
-unnamed='kernel review trigger that the Review trigger line does not name'
+unnamed='kernel review trigger that neither the Review trigger line nor the handoff names'
 grep -Fq "$unapproved" <<<"$out" && fail "a full run packet must not claim an unapproved spec: $out"
 setphase "$repo" clarify
 ok "$repo" write spec < <(example spec | jq -c '.size = "quick"')
@@ -895,6 +895,9 @@ grep -Fq "$unapproved" <<<"$out" || fail "a quick run packet must say nobody app
 grep -Fq "$unnamed" <<<"$out" || fail "a quick run packet must ask for unnamed triggers: $out"
 grep -Fxq '## Plan (not approved by the user)' <<<"$out" || fail "a quick run plan must not be titled approved: $out"
 grep -Fxq '## Approved plan' <<<"$out" && fail "a quick run has no approved plan: $out"
+setphase "$repo" verify # the review may start beside the last check, before any trigger is recorded
+ok "$repo" handoff review
+grep -Fq "$unnamed" <<<"$out" || fail "an early quick packet must ask for unnamed triggers: $out"
 setphase "$repo" clarify
 ok "$repo" write spec < <(example spec)
 setphase "$repo" review

@@ -172,6 +172,8 @@ What you may be asked, or need to know:
   reviews its own work instead.
 - **Request gap.** The reviewer also compares the change with your original request. If the agreed criteria miss a
   part of it, you decide what to do.
+- **A stopped test run.** When the review runs beside the last check and finds blockers, the check is stopped and
+  runs again after the fix. A passing review still waits for it.
 - **Follow-ups.** When a review passes, findings that do not block are listed in the final report, not fixed. Ask
   for one and it is fixed, which needs new checks and another review; once the run is finished, that is a new request.
   The final report also proposes a next run for the follow-ups worth one; it starts only when you say yes.

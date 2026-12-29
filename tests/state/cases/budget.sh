@@ -112,6 +112,21 @@ ok "$repoBs" s1 unblock continue --reason "more time"
   || fail "continue keeps the verdict and the NEEDS FIXES count: $(get "$repoBs" .)"
 ok "$repoBs" s1 advance fix
 
+# A review entered with a stopped check is not interrupted before its verdict (ADR-074).
+repoBt="$work/repoBt"
+to_verify "$repoBt"
+from=$(fingerprint_of "$repoBt")
+expire "$repoBt"
+st "$repoBt" s1 advance review --trigger "approval policy" --stopped-check "make test" --from "$from"
+no_stop "advance review with a stopped check"
+keep_report "$repoBt" "NEEDS FIXES"
+blocker_followup "$repoBt"
+st "$repoBt" s1 record review --verdict "NEEDS FIXES" --gate reviewer --gate-reason "reviewer gate"
+time_stopped "record review after a stopped check"
+ok "$repoBt" s1 unblock continue --reason "more time"
+ok "$repoBt" s1 check
+[ "$(get "$repoBt" '[.phase, .review.verdict, .review.round]')" = '["review","NEEDS FIXES",1]' ] || fail "continue keeps the round: $(get "$repoBt" .)"
+
 # --- continue leaves only a time stop -------------------------------------------------------
 ok "$repoBs" s1 advance blocked --reason "3 consecutive NEEDS FIXES rounds" --needs "user decision"
 unchanged "$repoBs" unblock continue --reason "no"

@@ -1611,8 +1611,8 @@ MISSING_WAY_REQUEST = (
 # A quick run has no approval round, so the reviewer is the first to read its criteria (ADR-072).
 QUICK_REVIEW_REQUEST = (
     "This is a quick run: no user approved the acceptance criteria or the plan, so judge them against the request first. "
-    "Report a kernel review trigger that the Review trigger line does not name as a follow-up whose summary starts "
-    "`Request gap:`."
+    "Report a kernel review trigger that neither the Review trigger line nor the handoff names as a follow-up whose "
+    "summary starts `Request gap:`."
 )
 
 

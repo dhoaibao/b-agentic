@@ -36,6 +36,7 @@ import {
   HEAD_MOVED,
   missingSteps,
   namedPaths,
+  onlyPending,
   parallelChecks,
   requireSpecUnchanged,
   sizeMatches,
@@ -226,11 +227,19 @@ export async function cmdRecord(
       const gateReason = text(args["gate-reason"], "--gate-reason");
       const added = args.trigger ? text(args.trigger, "--trigger") : "";
       if (added && state.size === "quick") quickTrigger(added);
-      // A verdict binds to the current candidate, which must have fresh passing checks.
-      if (
-        !checksPass(state, art.artifacts.plan) ||
-        state.candidate.fingerprint !== fingerprint
-      ) {
+      // A verdict binds to the current candidate, which must have fresh passing
+      // checks. A NEEDS FIXES alone needs no result of a stopped check (ADR-074):
+      // it moves nothing toward QA or a commit.
+      const stopped = state.review.stopped_check;
+      if (stopped && verdict !== "NEEDS FIXES") {
+        throw refuse(
+          `\`${stopped}\` was stopped before its result, so only NEEDS FIXES can be recorded; b-state check returns the run to verify`,
+        );
+      }
+      const checked = stopped
+        ? onlyPending(state, art.artifacts.plan, stopped)
+        : checksPass(state, art.artifacts.plan);
+      if (!checked || state.candidate.fingerprint !== fingerprint) {
         throw refuse(
           `record passing checks for the current candidate first (${checksOwed(state, art.artifacts.plan)})`,
         );

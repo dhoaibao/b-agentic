@@ -189,7 +189,37 @@ SCENARIOS = (
     (
         "early review start",
         "b-flow",
-        "Start the review beside the last check when the run is full, a kernel review trigger applies, and exactly one plan check has no passing result",
+        "Start the review beside the last check when a kernel review trigger applies and exactly one plan check has no passing result",
+    ),
+    (
+        "early review quick run",
+        "b-flow",
+        "a quick run with a high-risk class runs `advance review` at once instead, which blocks it",
+    ),
+    (
+        "early review stopped check",
+        "b-flow",
+        "stop that check by its own task id, never by name or pattern",
+    ),
+    (
+        "early review stopped record",
+        "b-flow",
+        "`advance review --trigger T --stopped-check C --from F0`",
+    ),
+    (
+        "flow check reuse",
+        "b-flow",
+        "A plan check that already ran verbatim after the last edit, with its fingerprint taken before it started, is recorded with `--from <that fingerprint>` and not run again",
+    ),
+    (
+        "plan narrow done when",
+        "b-plan",
+        "`Done when` is the narrowest check of its own step: a whole-suite command belongs only in the final checks, so it does not run twice",
+    ),
+    (
+        "early review verdict exception",
+        "b-review",
+        "only `NEEDS FIXES` counts before it passes on F0",
     ),
     (
         "early review failed check",
@@ -214,7 +244,7 @@ SCENARIOS = (
     (
         "early review verdict",
         "kernel",
-        "the last plan check may run beside the review; no verdict counts until it passes",
+        "the last plan check may run beside the review; before it passes only `NEEDS FIXES` counts",
     ),
     (
         "flow check order",

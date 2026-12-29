@@ -442,6 +442,12 @@ function validate(state) {
     fail("review.trees");
   if (!/^([0-9a-f]{16})?$/.test(state.review.ref_key)) fail("review.ref_key");
   if (!isInt(state.review.voids)) fail("review.voids");
+  if (
+    typeof state.review.stopped_check !== "string" ||
+    state.review.stopped_check.length > MAX_CMD ||
+    CONTROL.test(state.review.stopped_check)
+  )
+    fail("review.stopped_check");
   if (state.qa.verdict && !QA_VERDICTS.includes(state.qa.verdict))
     fail("qa.verdict");
   if (
@@ -509,6 +515,8 @@ export function loadState(dir) {
       state.review.trees ??= {};
       state.review.ref_key ??= "";
       state.review.voids ??= 0;
+      // Nor does a review made before ADR-074 name a stopped check.
+      state.review.stopped_check ??= "";
     }
     // A run made before the history existed starts one from here.
     // Nor a step cursor: only `implement` asks for it, so a run already past
@@ -636,6 +644,7 @@ export function freshState(runId, root, baseline) {
       trees: {},
       ref_key: "",
       voids: 0,
+      stopped_check: "",
     },
     ac: {},
     red: {},

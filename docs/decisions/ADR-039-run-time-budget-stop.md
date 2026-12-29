@@ -51,6 +51,8 @@ time and give the review loop a fresh count.
   - a call that leaves the run in `clarify`, `blocked`, `commit`, or `done`;
   - while a worktree of the run exists, so a parallel worker's record keeps its phase;
   - `check` in `review` before a verdict, so a running review can still record one;
+  - the `advance review` with a stopped check, whose report is already in hand
+    ([ADR-074](ADR-074-needs-fixes-without-the-stopped-check.md));
   - every other command.
 
   It waits only for a worktree known to exist. When the artifacts or the worktree list

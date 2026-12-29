@@ -64,10 +64,17 @@ write_artifacts() { # REPO N [SCOPE]
 }
 # apply_steps REPO: record the one step of plan_json; verify is refused until every step is recorded.
 apply_steps() { ok "$1" s1 record step S-1; }
-# keep_report REPO: keep a reviewer report for the round under review; a verdict needs one (ADR-044).
+# keep_report REPO [VERDICT]: keep a reviewer report for the round under review; a verdict needs one (ADR-044).
 keep_report() {
-  printf 'probe findings\n\nVerdict: READY FOR PR\n' | br "$1" s1 write review >/dev/null || fail "write review ($1)"
+  printf 'probe findings\n\nVerdict: %s\n' "${2:-READY FOR PR}" | br "$1" s1 write review >/dev/null || fail "write review ($1)"
 }
+# blocker_followup REPO: the open blocker a first-round NEEDS FIXES needs before its verdict.
+blocker_followup() {
+  jq -n '{items: [{id: "R1-1", source: "review", summary: "wrong value", disposition: "open", kind: "blocker", blocker_class: "correctness regression", escaped_from: "implement"}]}' \
+    | br "$1" s1 write followups >/dev/null || fail "write followups ($1)"
+}
+# fingerprint_of REPO: the candidate fingerprint a check is about to start on.
+fingerprint_of() { (cd "$1" && node "$root/claude/bin/b-candidate-snapshot.mjs" --fingerprint); }
 write_qa() { # REPO N VERDICT RESULT
   jq -n --argjson n "$2" --arg verdict "$3" --arg result "$4" '{rows: [range(1; $n + 1) | {ac: "AC-\(.)", evidence: "automated", command: "make test", result: $result}],
     regression_scope: "all", not_covered: [], verdict: $verdict}' | br "$1" s1 write qa >/dev/null || fail "write qa ($1)"

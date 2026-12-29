@@ -242,6 +242,32 @@ jq '.review.trigger = "workflow policy"' "$(sfile "$repoO")" >"$tmp" && cp "$tmp
 refused "$repoO" s1 unblock verify --reason "keep going"
 ok "$repoO" s1 unblock clarify --reason "full run"
 
+# --- a quick run records NEEDS FIXES with its last check stopped, as a full run does (ADR-074) --------
+quick_pending() { # REPO: a quick run in verify whose check is still running; sets $from.
+  make_repo "$1"
+  ok "$1" s1 init pending
+  write_quick "$1"
+  ok "$1" s1 "${quick_approve[@]}"
+  ok "$1" s1 advance implement
+  printf 'q\n' >"$1/a.txt"
+  apply_steps "$1"
+  ok "$1" s1 advance verify
+  from=$(fingerprint_of "$1")
+}
+repoQS="$work/repoQS"
+quick_pending "$repoQS"
+ok "$repoQS" s1 advance review --trigger "config" --stopped-check "make test" --from "$from"
+keep_report "$repoQS" "NEEDS FIXES"
+blocker_followup "$repoQS"
+ok "$repoQS" s1 record review --verdict "NEEDS FIXES" --gate reviewer --gate-reason "reviewer gate"
+[ "$(jq -c '[.size, .phase, .review.round, .review.verdict, (.candidate.checks | length)]' "$(sfile "$repoQS")")" = '["quick","review",1,"NEEDS FIXES",0]' ] \
+  || fail "a quick round with a stopped check must be recorded: $(jq -c . "$(sfile "$repoQS")")"
+ok "$repoQS" s1 advance fix
+repoQB="$work/repoQB"
+quick_pending "$repoQB"
+ok "$repoQB" s1 advance review --trigger "policy" --stopped-check "make test" --from "$from"
+[ "$(jq -c '[.phase, .blocked.needs]' "$(sfile "$repoQB")")" = '["blocked","full-run approval"]' ] || fail "a high-risk class still blocks: $out"
+
 # --- a run without commit consent ends at QA; one unfinished run per worktree ---------------
 repoN="$work/repoN"
 make_repo "$repoN"
