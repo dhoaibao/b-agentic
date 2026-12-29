@@ -30,6 +30,11 @@ SCENARIOS = (
         "kernel",
         "Unclassified MCP tools require user approval even without a native prompt",
     ),
+    (
+        "repository skill delegation",
+        "kernel",
+        "except a repository skill whose Delegation boundary names a read-only specialist listed above; it is then a delegated skill",
+    ),
     ("review identity", "kernel", "A changed candidate needs fresh checks and a new review"),
     ("commit identity", "kernel", "Commit only as the existing git config identity"),
     ("reload after compaction", "b-flow", "After a compaction, invoke `b-flow` again"),

@@ -648,6 +648,11 @@ def validate_kernel_template(errors: list[str]) -> None:
         errors.append(f"{KERNEL_TEMPLATE_PATH}: exceeds {MAX_KERNEL_LINES} line kernel budget")
 
 
+def usable_names(entries: list[Any]) -> set[str]:
+    """The names of the entries that are objects with a string name; validate_skills reports the others."""
+    return {entry["name"] for entry in entries if isinstance(entry, dict) and isinstance(entry.get("name"), str)}
+
+
 def validate_skills(skills: list[dict[str, Any]], agents: dict[str, dict[str, Any]]) -> list[str]:
     errors: list[str] = []
     validate_kernel_template(errors)
@@ -734,7 +739,7 @@ def validate_skills(skills: list[dict[str, Any]], agents: dict[str, dict[str, An
     if len(names) != len(set(names)):
         errors.append("skills/registry.yaml: duplicate skill names")
     # A repository skill keeps its prompt under skills/ too, whether or not this call was handed it.
-    repository = {skill.get("name") for skill in load_repository_skills() if isinstance(skill, dict)}
+    repository = usable_names(load_repository_skills())
     missing = sorted(prompt_dirs - set(names) - repository)
     extra = sorted(set(names) - prompt_dirs)
     if missing or extra:
@@ -776,18 +781,36 @@ def validate_repository_skills(
 ) -> list[str]:
     """What sets a repository skill apart (ADR-075); validate_skills checks the shape it shares with the others."""
     errors: list[str] = []
-    shipped = {skill["name"] for skill in skills}
-    for skill in repository:
-        name = skill.get("name")
+    shipped = usable_names(skills)
+    checked: list[dict[str, Any]] = []
+    for index, skill in enumerate(repository, start=1):
+        # An entry with no usable name is reported by its position and goes no further.
+        if not isinstance(skill, dict):
+            errors.append(f"repository_skills[{index}]: expected object")
+            continue
+        name = ensure_string(skill.get("name"), f"repository_skills[{index}].name", errors)
+        if not name:
+            continue
         label = f"repository_skills.{name}"
         if name in shipped:
             errors.append(f"{label}: a skill is either shipped or repository-only, not both")
-        if skill.get("contract", {}).get("role") != "utility":
+        else:
+            checked.append(skill)
+        contract, routing = skill.get("contract"), skill.get("routing")
+        if not isinstance(contract, dict) or contract.get("role") != "utility":
             errors.append(f"{label}.contract.role: a repository skill is a utility; a b-flow run installs its phases")
-        if skill.get("routing", {}).get("entry") is True:
+        if isinstance(routing, dict) and routing.get("entry") is True:
             errors.append(f"{label}.routing.entry: the installed kernel cannot name a repository skill")
-    errors.extend(validate_skills([*skills, *(s for s in repository if s.get("name") not in shipped)], agents))
+    errors.extend(validate_skills([*skills, *checked], agents))
     return errors
+
+
+def skill_entry_errors(
+    repository: list[dict[str, Any]], skills: list[dict[str, Any]], agents: dict[str, dict[str, Any]]
+) -> list[str]:
+    """The checks over both skill arrays, shared by canonical_errors and the malformed-entry regression."""
+    # validate_repository_skills also runs validate_skills over the shipped and the repository skills together.
+    return [*validate_repository_skills(repository, skills, agents), *validate_contracts(skills)]
 
 
 def validate_workers(workers: dict[str, dict[str, Any]], agents: dict[str, dict[str, Any]]) -> list[str]:
@@ -1096,12 +1119,14 @@ def validate_contracts(skills: list[dict[str, Any]]) -> list[str]:
     covered: set[str] = set()
     orchestrators: list[str] = []
     for skill in skills:
+        if not isinstance(skill, dict):
+            continue  # validate_skills reports it
         label = f"skills.{skill.get('name')}.contract"
         contract = skill.get("contract")
-        if not isinstance(contract, dict) or contract.get("role") not in CONTRACT_ROLES:
+        role = contract.get("role") if isinstance(contract, dict) else None
+        if not isinstance(contract, dict) or not isinstance(role, str) or role not in CONTRACT_ROLES:
             errors.append(f"{label}.role: expected one of {sorted(CONTRACT_ROLES)}")
             continue
-        role = contract["role"]
         if role in ("utility", "orchestrator"):
             if set(contract) != {"role"}:
                 errors.append(f"{label}: a {role} declares only its role")
@@ -1137,17 +1162,21 @@ def validate_contracts(skills: list[dict[str, Any]]) -> list[str]:
         errors.append(f"skills/registry.yaml: no phase skill for run phase(s) {missing}")
     # Change requests enter a run through the orchestrator, and its routing line names exactly the
     # skills whose work that is: the phase skills of `implement`.
-    entries = [skill for skill in skills if isinstance(skill.get("routing"), dict) and skill["routing"].get("entry")]
+    listed = [skill for skill in skills if isinstance(skill, dict)]
+    entries = [skill for skill in listed if isinstance(skill.get("routing"), dict) and skill["routing"].get("entry")]
     if [skill.get("name") for skill in entries] != orchestrators:
         errors.append("skills/registry.yaml: the orchestrator, and only the orchestrator, is the routing entry")
     else:
-        implementers = {
-            cast(str, skill.get("name"))
-            for skill in skills
-            if isinstance(skill.get("contract"), dict)
-            and skill["contract"].get("role") == "phase"
-            and "implement" in (skill["contract"].get("phases") or [])
-        }
+        implementers = usable_names(
+            [
+                skill
+                for skill in listed
+                if isinstance(skill.get("contract"), dict)
+                and skill["contract"].get("role") == "phase"
+                and isinstance(skill["contract"].get("phases"), list)
+                and "implement" in skill["contract"]["phases"]
+            ]
+        )
         for skill in entries:
             if set(re.findall(r"b-[a-z0-9-]+", str(skill["routing"].get("intent")))) != implementers:
                 errors.append(
@@ -1369,7 +1398,8 @@ def render_delegation(skills: list[dict[str, Any]], runtime: str = "claude") -> 
     lines.extend(f"  - `{skill['name']}` -> `{skill['execution']['agent']}`." for skill in delegated)
     # A repository skill is never listed here, so its own boundary decides (ADR-075).
     lines.append(
-        "- All other skills run in the main session, except a repository skill whose Delegation boundary names an agent."
+        "- All other skills run in the main session, except a repository skill whose Delegation boundary names a"
+        " read-only specialist listed above; it is then a delegated skill."
     )
     return "\n".join(lines)
 
@@ -2651,6 +2681,45 @@ def validate_repository_skill_regressions(
     return errors
 
 
+def validate_malformed_entry_regressions(skills: list[dict[str, Any]], agents: dict[str, dict[str, Any]]) -> list[str]:
+    """A malformed entry in either skill array is a listed error, never a traceback."""
+    repository = load_repository_skills()
+    phase = next(index for index, skill in enumerate(skills) if skill["contract"]["role"] == "phase")
+    errors: list[str] = []
+    for array, entries, index in (("skills", skills, phase), ("repository_skills", repository, 0)):
+        entry = entries[index]
+        # An entry with no usable name is reported by its array and position.
+        nameless = {
+            "a string entry": "x",
+            "no name": {key: value for key, value in entry.items() if key != "name"},
+            "a list name": {**entry, "name": []},
+            "an object name": {**entry, "name": {}},
+        }
+        shapes = {
+            **nameless,
+            "a string contract": {**entry, "contract": "x"},
+            "a list role": {**entry, "contract": {**entry["contract"], "role": []}},
+            "a number of phases": {
+                **entry,
+                "contract": {"role": "phase", "phases": 5, "evidence": "x", "parallel_safe": True},
+            },
+            "a string routing": {**entry, "routing": "x"},
+            "a string execution": {**entry, "execution": "x"},
+        }
+        for shape, bad in shapes.items():
+            changed: list[Any] = [*entries[:index], bad, *entries[index + 1 :]]
+            candidates = (repository, changed) if array == "skills" else (changed, skills)
+            try:
+                found = skill_entry_errors(*candidates, agents)
+            except Exception as exc:
+                errors.append(f"malformed entry regression: {array} with {shape} raised {type(exc).__name__}")
+                continue
+            position = f"{array}[{index + 1}]"
+            if not found or (shape in nameless and not any(error.startswith(position) for error in found)):
+                errors.append(f"malformed entry regression: {array} with {shape} must be refused at {position}")
+    return errors
+
+
 def validate_regressions(
     skills: list[dict[str, Any]],
     agents: dict[str, dict[str, Any]],
@@ -2658,7 +2727,7 @@ def validate_regressions(
     policy: dict[str, Any],
     workers: dict[str, dict[str, Any]],
 ) -> list[str]:
-    errors: list[str] = []
+    errors: list[str] = validate_malformed_entry_regressions(skills, agents)
     invalid_skill = json.loads(json.dumps(skills))
     invalid_skill[0]["execution"] = {"mode": "invalid"}
     if not validate_skills(invalid_skill, agents):
@@ -3217,10 +3286,8 @@ def canonical_errors(
 ) -> list[str]:
     """Every validator over the canonical sources; --check and --render both run it before they render."""
     return [
-        # Also runs validate_skills over the shipped and the repository skills together.
-        *validate_repository_skills(load_repository_skills(), skills, agents),
+        *skill_entry_errors(load_repository_skills(), skills, agents),
         *validate_workers(workers, agents),
-        *validate_contracts(skills),
         *validate_policy(policy),
         *validate_agent_tools(agents, policy),
         *validate_optional_components(load_registry().get("optional_components", {}), policy),
@@ -3279,7 +3346,12 @@ def main() -> int:
     if args.out:
         parser.error("--out is only used with --render")
     if args.self_test:
-        errors = validate_regressions(load_skills(), load_agents(), load_capabilities(), load_policy(), load_workers())
+        skills, agents, workers = load_skills(), load_agents(), load_workers()
+        policy, capabilities = load_policy(), load_capabilities()
+        # The regressions build on a valid registry, so an invalid one is listed before any of them runs.
+        errors = canonical_errors(skills, agents, workers, policy, capabilities) or validate_regressions(
+            skills, agents, capabilities, policy, workers
+        )
         if errors:
             print("\n".join(errors), file=sys.stderr)
             return 1

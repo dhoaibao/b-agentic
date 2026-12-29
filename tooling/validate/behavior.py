@@ -11,6 +11,7 @@ the runtime's actual LLM routing.
 
 from __future__ import annotations
 
+import importlib
 import json
 import re
 import sys
@@ -172,7 +173,7 @@ SUBAGENT_DELEGATION_REGRESSION = {
         "Never do their work with main-session tools, even when a tool description invites it; if the subagent is unavailable, report the gap and ask.",
         "A missing or editing-capable agent profile, or `general-purpose` fallback, counts as unavailable.",
         "a user's external fact one primary source settles -> look it up directly and cite it",
-        "- All other skills run in the main session, except a repository skill whose Delegation boundary names an agent.",
+        "- All other skills run in the main session, except a repository skill whose Delegation boundary names a read-only specialist listed above; it is then a delegated skill.",
         "Read-only children are prompt-enforced specialists, not sandboxed by the harness.",
         "Tool lists omit edits, questions, and delegation but allow shell inspection under global permissions.",
         "They do not edit, commit, question users, delegate, or perform mutations, uploads, lifecycle, or auth actions; they report those needs to main.",
@@ -1085,47 +1086,81 @@ NO_SELF_LOOKUP = "even for a quick, small, or single-lookup request"
 RESEARCH_DIRECT_LOOKUP = "Unless another skill routed it here, a single fact that one primary source settles is not this skill's work: look it up directly and cite it."
 
 
+# The clauses of a delegation boundary that each runtime words its own way.
+BOUNDARY_WORDING = {
+    "claude": {
+        "fallback": "`general-purpose` fallback",
+        "editing tools": "refuses one that could grant `Edit`, `Write`, `NotebookEdit` (a missing or empty `tools` grants every tool)",
+        "profiles": "project `.claude/agents/` and `~/.claude/agents/`",
+        "call": "call the `Agent` tool with `subagent_type`",
+        "arguments": "$ARGUMENTS",
+    },
+    "pi": {
+        "fallback": "fallback to another agent",
+        "editing tools": "refuses one that could grant `edit`, `write` (a missing or empty `tools` grants every tool)",
+        "profiles": "project `.pi/agents/` and `~/.pi/agent/agents/`",
+        "call": "call the `subagent` tool with `agent`",
+        "arguments": "the arguments supplied with the invocation",
+    },
+}
+
+
+def boundary_clauses(name: str, agent: str, runtime: str) -> list[str]:
+    """Every clause the delegation boundary of a delegated skill must hold on one runtime."""
+    wording = BOUNDARY_WORDING[runtime]
+    return [
+        f"`{name}` runs only in the `{agent}` subagent.",
+        "never fall back to self-execution",
+        "do not delegate again",
+        wording["fallback"],
+        f"run `b-run specialist-profile {agent}`",
+        wording["editing tools"],
+        "continue only on exit 0 with `ok` true",
+        "a not-ok result, any other exit, or a missing `b-run` as the subagent being unavailable",
+        wording["profiles"],
+        f"{wording['call']} `{agent}`",
+        "return this skill's Output format to the main session",
+        wording["arguments"],
+        "discard that result",
+        # ADR-066: only b-research lets the main session answer a single fact itself.
+        RESEARCH_DIRECT_LOOKUP if name == "b-research" else NO_SELF_LOOKUP,
+    ]
+
+
+def boundary_errors(label: str, text: str, name: str, execution: dict, runtime: str) -> list[str]:
+    """What one generated skill file gets wrong about its delegation boundary, in that runtime's wording."""
+    if execution.get("mode") != "subagent":
+        if "\n## Delegation boundary\n" in text:
+            return [f"delegation boundary: main-session skill {label} must not carry a delegation boundary"]
+        return []
+    errors = [
+        f"delegation boundary: {label} missing {clause!r}"
+        for clause in boundary_clauses(name, execution["agent"], runtime)
+        if clause not in text
+    ]
+    unwanted = NO_SELF_LOOKUP if name == "b-research" else RESEARCH_DIRECT_LOOKUP
+    if unwanted in text:
+        errors.append(f"delegation boundary: {label} must not carry {unwanted!r}")
+    return errors
+
+
+def child_clause_errors(execution: dict) -> list[str]:
+    """The specialist a skill is delegated to is told that it executes the steps itself."""
+    if execution.get("mode") != "subagent":
+        return []
+    agent = f"claude/agents/{execution['agent']}.md"
+    if "you are the named child, so execute its steps" not in (ROOT / agent).read_text():
+        return [f"delegation boundary: {agent} missing the child clause"]
+    return []
+
+
 def validate_generated_delegation_boundaries(skills: list[dict], errors: list[str]) -> None:
     for skill in skills:
-        if not isinstance(skill, dict):
-            continue
-        name = skill.get("name")
-        execution = skill.get("execution", {})
-        path = ROOT / "skills" / str(name) / "SKILL.md"
+        name, execution = skill["name"], skill["execution"]
+        path = ROOT / "skills" / name / "SKILL.md"
         text = path.read_text() if path.is_file() else ""
-        has_boundary = "\n## Delegation boundary\n" in text
-        if execution.get("mode") != "subagent":
-            if has_boundary:
-                errors.append(f"delegation boundary: main-session skill {name} must not carry a delegation boundary")
-            continue
-        for clause in (
-            f"`{name}` runs only in the `{execution.get('agent')}` subagent.",
-            "never fall back to self-execution",
-            "do not delegate again",
-            "`general-purpose` fallback",
-            f"run `b-run specialist-profile {execution.get('agent')}`",
-            "refuses one that could grant `Edit`, `Write`, `NotebookEdit` (a missing or empty `tools` grants every tool)",
-            "continue only on exit 0 with `ok` true",
-            "a not-ok result, any other exit, or a missing `b-run` as the subagent being unavailable",
-            "project `.claude/agents/` and `~/.claude/agents/`",
-            "call the `Agent` tool with `subagent_type`",
-            "return this skill's Output format to the main session",
-            "$ARGUMENTS",
-            "discard that result",
-        ):
-            if clause not in text:
-                errors.append(f"delegation boundary: skills/{name}/SKILL.md missing {clause!r}")
-        # ADR-066: only b-research lets the main session answer a single fact itself.
-        wanted, unwanted = RESEARCH_DIRECT_LOOKUP, NO_SELF_LOOKUP
-        if name != "b-research":
-            wanted, unwanted = unwanted, wanted
-        if wanted not in text:
-            errors.append(f"delegation boundary: skills/{name}/SKILL.md missing {wanted!r}")
-        if unwanted in text:
-            errors.append(f"delegation boundary: skills/{name}/SKILL.md must not carry {unwanted!r}")
-        agent = (ROOT / "claude" / "agents" / f"{execution.get('agent')}.md").read_text()
-        if "you are the named child, so execute its steps" not in agent:
-            errors.append(f"delegation boundary: claude/agents/{execution.get('agent')}.md missing the child clause")
+        errors.extend(boundary_errors(f"skills/{name}/SKILL.md", text, name, execution, "claude"))
+        errors.extend(child_clause_errors(execution))
 
 
 def validate_subagent_session_regression(errors: list[str]) -> None:
@@ -1597,8 +1632,8 @@ def load_repository_skills() -> list[dict]:
 
 
 REPOSITORY_SKILL_COPIES = (
-    (".claude/skills/{name}/SKILL.md", "call the `Agent` tool with `subagent_type` `{agent}`"),
-    (".pi/skills/{name}/SKILL.md", "call the `subagent` tool with `agent` `{agent}`"),
+    (".claude/skills/{name}/SKILL.md", "claude"),
+    (".pi/skills/{name}/SKILL.md", "pi"),
 )
 
 
@@ -1622,16 +1657,22 @@ def validate_repository_skills(skills: list[dict], errors: list[str]) -> None:
         agent = execution.get("agent", "")
         if (ROOT / "skills" / name / "SKILL.md").exists():
             errors.append(f"repository skills: skills/{name}/SKILL.md would be installed")
-        for copy, delegation in REPOSITORY_SKILL_COPIES:
-            path = ROOT / copy.format(name=name)
+        errors.extend(child_clause_errors(execution))
+        for copy, runtime in REPOSITORY_SKILL_COPIES:
+            label = copy.format(name=name)
+            path = ROOT / label
             text = path.read_text() if path.is_file() else ""
             if not text:
-                errors.append(f"repository skills: missing {copy.format(name=name)}")
-            elif agent and (
-                f"`{name}` runs only in the `{agent}` subagent." not in text
-                or delegation.format(agent=agent) not in text
-            ):
-                errors.append(f"repository skills: {copy.format(name=name)} lacks its delegation boundary")
+                errors.append(f"repository skills: missing {label}")
+                continue
+            errors.extend(boundary_errors(label, text, name, execution, runtime))
+            if not agent:
+                continue
+            # A boundary that lost any one clause must be reported, naming the copy and the clause.
+            for clause in boundary_clauses(name, agent, runtime):
+                stripped = boundary_errors(label, text.replace(clause, "removed"), name, execution, runtime)
+                if not any(label in error and repr(clause) in error for error in stripped):
+                    errors.append(f"repository skills: {label} regression accepts a boundary without {clause!r}")
         intent = skill["routing"]["intent"]
         if not any(intent in line and f"`{name}`" in line and (not agent or f"`{agent}`" in line) for line in guide):
             errors.append(f"repository skills: AGENTS.md has no routing line for {name} with its intent and agent")
@@ -1643,7 +1684,25 @@ def validate_repository_skills(skills: list[dict], errors: list[str]) -> None:
         errors.append("repository skills: b-audit must stay shipped, routed and delegated")
 
 
+def registry_errors() -> list[str]:
+    """The generator's checks over both skill arrays, so a malformed entry is listed rather than a traceback."""
+    sys.path.insert(0, str(ROOT / "tooling" / "generate"))
+    try:
+        # Loaded by name: the generator's folder is not on the type checker's search path.
+        registry_sync = importlib.import_module("registry_sync")
+    finally:
+        sys.path.pop(0)
+    return registry_sync.skill_entry_errors(
+        registry_sync.load_repository_skills(), registry_sync.load_skills(), registry_sync.load_agents()
+    )
+
+
 def main() -> int:
+    # Every check below indexes the entries, so a malformed one ends the run here.
+    invalid = registry_errors()
+    if invalid:
+        print("\n".join(invalid), file=sys.stderr)
+        return 1
     skills = load_registry()
     # Routing and subagent contracts cover a repository skill too; the installed files cover only `skills`.
     routable = [*skills, *load_repository_skills()]

@@ -35,7 +35,7 @@
   - `b-audit` -> `b-auditor`.
   - `b-review` -> `b-reviewer`.
   - `b-peer-review` -> `b-reviewer`.
-- All other skills run in the main session, except a repository skill whose Delegation boundary names an agent.
+- All other skills run in the main session, except a repository skill whose Delegation boundary names a read-only specialist listed above; it is then a delegated skill.
 <!-- generated:delegation:end -->
 - Material user-facing decisions or blockers use `AskUserQuestion` (1-4 questions, 2-4 concrete options with trade-offs; one plain-text question if unavailable/noninteractive), not routine activity or no-choice confirmations.
 

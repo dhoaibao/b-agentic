@@ -27,8 +27,8 @@ routed to it in every repository. Another skill of that kind is planned.
 - Until a machine is installed again, the old personal copy wins over the project copy on Claude
   Code.
 - Pi loads the copies only once the project is trusted, and trust covers anything else under `.pi/`.
-- The kernel exception applies in every repository: a project skill may name a specialist. Those
-  agents are read-only.
+- The kernel exception applies in every repository, so it covers only a read-only specialist the
+  kernel lists; a project skill that names one is a delegated skill, under the same rules.
 
 ## Rejected
 
