@@ -131,6 +131,21 @@ SCENARIOS = (
         "Fix one only when the user asks: before the commit and while the run is not `done`, inside the approved scope, after which `check` returns the run to `verify` for fresh checks and a new review; later, as a new request",
     ),
     (
+        "flow next-run proposal",
+        "b-flow",
+        "Then propose a next run for each group of related deferred follow-ups worth one: an observable consequence and a checkable criterion",
+    ),
+    (
+        "flow next-run start",
+        "b-flow",
+        "Only propose: the next run starts on the user's yes, and after this run's changes are committed",
+    ),
+    (
+        "program next-run timing",
+        "b-flow",
+        "propose next runs for every run's follow-ups, and offer `/b-pr` and a prune, only then",
+    ),
+    (
         "compound commands",
         "kernel",
         "In a compound command, prefix every part `rtk` supports, but not a command whose exact output another command or a file needs, such as JSON",

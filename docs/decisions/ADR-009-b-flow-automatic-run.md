@@ -100,8 +100,10 @@ otherwise approved, unattended run.
   external, or native-permission prompt. Evidenced in-scope blockers are fixed as a
   whole class; other findings go to `followups.md`, and after a ready verdict they
   stay deferred until the user asks (refined 2026-12-28; a `Request gap:` is still
-  asked about). A run also stops on a time budget, which counts no round
-  ([ADR-039](ADR-039-run-time-budget-stop.md)). There is no Stop-hook auto-continue.
+  asked about). A finished run proposes a next run for the follow-ups worth one,
+  which starts only on the user's yes (refined 2026-12-29). A run also stops on a
+  time budget, which counts no round ([ADR-039](ADR-039-run-time-budget-stop.md)).
+  There is no Stop-hook auto-continue.
 - **Commit consent exception.** Commit consent recorded in the approved spec counts as
   the explicit commit request for that run's QA-passed fingerprint only. It does not
   extend to another candidate, another run, push, or PR. Outside `/b-flow` the explicit
@@ -127,7 +129,8 @@ otherwise approved, unattended run.
   after compaction without `/b-flow resume` (session id and skill text surviving
   compaction are unverified); letting the main session fix the follow-ups it judges
   worth another round (the user declined it on 2026-12-28, after 15 of 63 kept review
-  reports in this checkout followed a ready verdict in the same run).
+  reports in this checkout followed a ready verdict in the same run); starting the
+  proposed next run automatically (a quick run takes the request as its approval).
 
 Evidence: [`references/kernel.template.md`](../../references/kernel.template.md),
 [`skills/b-commit/prompt.md`](../../skills/b-commit/prompt.md),
