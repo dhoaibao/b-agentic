@@ -57,7 +57,7 @@ Add one under `repository_skills` in `skills/registry.yaml`, with its `skills/<n
 - `scripts/validate-skills.sh`: the full suite; `--release` adds the installer probes and already includes the default run.
 - `scripts/b-agentic-audit.sh`: ADR traceability and size checks; `--skip-preflight` leaves out the suite.
 - `bun run quality`: format, lint, type, shell, and Markdown checks. It and the pre-commit hook need the Bun in `packageManager` or newer.
-- `rtk git diff --check`: whitespace errors.
+- `git diff --check`: whitespace errors.
 
 While editing, run only the checks for what changed: one probe under `tests/`, one state shard (`bash tests/state/state-probe.sh <case>`), or one `tooling/validate/` script. On the final candidate run the required checks, cheap ones first and the full suite last; never skip or weaken one to save time. The suite is costly: a new plan runs it once per candidate, with `--release` alone when the installer probes are needed and the audit with `--skip-preflight`. An approved plan's checks still run as listed.
 

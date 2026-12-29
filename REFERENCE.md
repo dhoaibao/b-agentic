@@ -49,10 +49,11 @@ is fetched and updated as if it were the clone.
   these copies.
 - **Refusals.** It stops before the first write when a config file is malformed, a managed folder is a symlink,
   or `CLAUDE_CONFIG_DIR` names another folder. After an interrupted run, run the same command again or uninstall.
-- **Vendor tools.** On a terminal, after the install, it offers to run the vendors' own installers for missing tools
-  and RTK's hook. Each `[y/N]` question shows the exact command. These scripts are not pinned and write outside
-  `~/.claude`, and RTK's hook edits `~/.claude/settings.json`; none runs without your `y`. [Install
-  prerequisites](docs/runbooks/install-prerequisites.md) lists them.
+- **Vendor tools.** On a terminal, after the install, it offers to run the vendors' own installers for missing tools.
+  Each `[y/N]` question shows the exact command. These scripts are not pinned and write outside `~/.claude`; none runs
+  without your `y`. [Install prerequisites](docs/runbooks/install-prerequisites.md) lists them.
+- **RTK.** It is no longer used ([ADR-076](docs/decisions/ADR-076-rtk-removed.md)). An install removes the `rtk`
+  rules it recorded. If it finds an RTK hook, it prints the command that removes it and leaves your files alone.
 
 ### Optional components
 
@@ -74,7 +75,7 @@ without asking you. Remove the entry, or, on Claude Code, add after the install 
 - files and entries you edited (it warns about the files only);
 - under `~/.claude/b-agentic/`: the backups, the run statistics, and the verify-gate log;
 - the source checkout, and the `.b-agentic/` run folders in your projects;
-- the vendor tools and RTK's hook in `settings.json`.
+- the vendor tools.
 
 ### Helpers and status line
 
@@ -121,8 +122,7 @@ rules above for your own settings, backups, vendor tools, and uninstall apply to
   it are not installed.
 - **Check the shell rules by hand.** No automated check proves that Pi's permission package is active. After an
   upgrade, ask the model to run `sudo true` with its `bash` tool and expect a permission denial, not a shell error.
-- **Uninstall also leaves** Pi, its npm packages, RTK's `~/.pi/agent/extensions/rtk.ts`
-  (`rtk init -g --agent pi --uninstall` removes it), and a classifier config that you changed.
+- **Uninstall also leaves** Pi, its npm packages, and a classifier config that you changed.
 
 Known limits are in [ADR-030](docs/decisions/ADR-030-pi-runtime-rendered-at-install.md#consequences) and
 [ADR-032](docs/decisions/ADR-032-equal-runtimes-three-tier-support.md#consequences).
@@ -265,7 +265,7 @@ set it up or test it, so run `b-snapshot` and one review afterwards to see that 
   glob to the command as written, so a command can act on a file whose name is the pattern itself.
 - **CodeGraph sync.** Updates an existing `.codegraph` index in the background at session start and never creates one.
   It skips some checkouts without a message, for example with submodules, symlinks, or Git LFS; see
-  [install prerequisites](docs/runbooks/install-prerequisites.md), step 7.
+  [install prerequisites](docs/runbooks/install-prerequisites.md), step 6.
 
 ## MCP and readiness
 

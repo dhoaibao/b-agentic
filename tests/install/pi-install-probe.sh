@@ -327,6 +327,26 @@ done
 jq -e '[.permission[] | select(.[0] == "bg_wait")] | length == 0' "$home/.pi/agent/b-agentic/install.json" >/dev/null \
   || fail "the manifest must not record a bg_wait rule the user wrote"
 
+# --- RTK is no longer managed (ADR-076): recorded rules are retired, a leftover hook only warns --------
+home=$(fresh_home rtk-removed)
+agent="$home/.pi/agent"
+perm="$agent/extensions/pi-permission-system/config.json"
+run "$home" -y
+expect_ok "install before the RTK retirement"
+# Simulate the previous release: recorded rtk rules, plus the user's own rtk rule and RTK extension.
+jq '.permission.bash += {"rtk git push *": "ask", "rtk git pull *": "deny", "rtk gain": "allow"}' "$perm" >"$work/p.json" && mv "$work/p.json" "$perm"
+jq '.permission += [["bash", "rtk git push *", "ask"], ["bash", "rtk git pull *", "deny"]]' \
+  "$agent/b-agentic/install.json" >"$work/m.json" && mv "$work/m.json" "$agent/b-agentic/install.json"
+printf '// user hook\n' >"$agent/extensions/rtk.ts"
+for mode in --dry-run -y; do
+  run "$home" -y "$mode"
+  expect_ok "sync $mode over an install with an RTK hook"
+  [ "$(grep -c 'rtk init -g --agent pi --uninstall' <<<"$err" || true)" = 1 ] || fail "sync $mode must warn once about the RTK hook: $err"
+done
+[ "$(jq -c '[.permission.bash | keys[] | select(startswith("rtk "))]' "$perm")" = '["rtk gain"]' ] || fail "only the user's rtk rule may stay: $(jq -c '.permission.bash' "$perm")"
+[ "$(cat "$agent/extensions/rtk.ts")" = '// user hook' ] || fail "the user's RTK extension must stay as it is"
+echo "install probe passed: rtk-removed"
+
 # --- the other runtime's helper folder on PATH is enough: both hold the same names ----------------
 home=$(fresh_home path-hint)
 rc=0
@@ -1135,7 +1155,6 @@ if pid == 0:
             "PROBE_CMD",
             "PROBE_CURL_LOG",
             "PROBE_BIN_TARGET",
-            "PROBE_RTK_LOG",
             "PROBE_TRACE_LOG",
             "PROBE_PI_BAD_UTF8",
         )
@@ -1224,7 +1243,7 @@ PY
 tui_shims="$work/tui-shims"
 mkdir -p "$tui_shims"
 ln -sf "$shims/pi" "$tui_shims/pi"
-for tool in rtk codegraph herdr-app; do
+for tool in codegraph herdr-app; do
   printf '#!/bin/sh\nexit 0\n' >"$tui_shims/$tool"
 done
 chmod +x "$tui_shims"/*
@@ -1258,7 +1277,7 @@ grep -Fq '┌' <<<"$tui_out" || fail "TUI header missing: $tui_out"
 if grep -Fq '█' <<<"$tui_out"; then fail "the block-letter logo must not be drawn: $tui_out"; fi
 grep -Fq 'Proceed with installation?' <<<"$tui_out" || fail "TUI confirm missing: $tui_out"
 [ -z "$(find "$home" -mindepth 1)" ] || fail "declining the confirm must write nothing under HOME"
-tui_out=$(tui_run "$home" "$piped_install" "" y n)
+tui_out=$(tui_run "$home" "$piped_install" "" y)
 grep -Fq 'Installed' <<<"$tui_out" || fail "TUI installed box missing: $tui_out"
 grep -Fq 'Next steps' <<<"$tui_out" || fail "TUI next steps box missing: $tui_out"
 grep -Fq "$pi_path_line" <<<"$tui_out" || fail "the TUI next steps box must hold the PATH line unbroken: $tui_out"
@@ -1276,17 +1295,17 @@ grep -Fq 'resolve to the same file' <<<"$tui_out" || fail "an alias created duri
 [ ! -e "$home/.pi/agent/b-agentic/install.json" ] && [ ! -e "$home/.pi/agent/skills" ] && [ ! -e "$home/dot/shared.json" ] \
   || fail "a refused alias must leave ~/.pi/agent and external targets untouched"
 home=$(fresh_home tui-checkbox)
-tui_out=$(tui_run "$home" "$piped_install" " " y n)
+tui_out=$(tui_run "$home" "$piped_install" " " y)
 grep -Fq 'Enter confirms' <<<"$tui_out" || fail "the checkbox list must be shown: $tui_out"
 grep -Fq '[ ] Playwright extension' <<<"$tui_out" || fail "unselected components must show an empty box: $tui_out"
 [ "$(jq -r '.mcpServers | has("notion")' "$home/.pi/agent/mcp.json")" = true ] || fail "the toggled component must be installed"
 [ "$(jq -r '.mcpServers | has("playwright_ext")' "$home/.pi/agent/mcp.json")" = false ] \
   || fail "an untouched component must stay absent"
-tui_out=$(tui_run "$home" "$piped_install" "" y n)
+tui_out=$(tui_run "$home" "$piped_install" "" y)
 [ "$(jq -r '.mcpServers | has("notion")' "$home/.pi/agent/mcp.json")" = true ] || fail "Enter on a re-sync must keep the installed component"
-tui_out=$(tui_run "$home" "$piped_install" " " y n)
+tui_out=$(tui_run "$home" "$piped_install" " " y)
 [ "$(jq -r '.mcpServers | has("notion")' "$home/.pi/agent/mcp.json")" = false ] || fail "unchecking an installed component must remove it"
-tui_out=$(tui_run "$home" "$piped_install --with=playwright-ext" y n)
+tui_out=$(tui_run "$home" "$piped_install --with=playwright-ext" y)
 if grep -Fq 'Enter confirms' <<<"$tui_out"; then fail "--with must skip the checkbox: $tui_out"; fi
 [ "$(jq -r '.mcpServers | has("playwright_ext")' "$home/.pi/agent/mcp.json")" = true ] || fail "--with must install the component"
 echo "install probe passed: tui"
@@ -1300,7 +1319,7 @@ for util in bash sh env python3 git node jq cat echo mkdir rm mv cp ln chmod tou
     ln -sf "$resolved" "$novendor/$util"
   fi
 done
-for forbidden in pi rtk codegraph herdr-app curl; do
+for forbidden in pi codegraph herdr-app curl; do
   if PATH="$novendor" command -v "$forbidden" >/dev/null 2>&1; then
     fail "novendor PATH must not contain $forbidden"
   fi
@@ -1323,12 +1342,9 @@ case "$url" in
     printf '#!/bin/sh\nmkdir -p "%s"\ncat >"%s/pi" <<'"'"'PI'"'"'\n#!/bin/sh\nif [ -n "${PROBE_PI_BAD_UTF8:-}" ]; then\n  printf "\\377\\376\\375\\n"\n  exit 0\nfi\necho 1.6.0\nPI\nchmod +x "%s/pi"\n' \
       "$PROBE_BIN_TARGET" "$PROBE_BIN_TARGET" "$PROBE_BIN_TARGET"
     ;;
-  https://raw.githubusercontent.com/rtk-ai/rtk/*)
-    printf '#!/bin/sh\nmkdir -p "$HOME/.local/bin"\nprintf "#!/bin/sh\\necho rtk \\$* >>\\"%s\\"\\nexit 0\\n" >"$HOME/.local/bin/rtk"\nchmod +x "$HOME/.local/bin/rtk"\n' "$PROBE_RTK_LOG"
-    ;;
   https://raw.githubusercontent.com/colbymchenry/codegraph/*)
-    printf '#!/bin/sh\nmkdir -p "%s"\nprintf "#!/bin/sh\\nexit 0\\n" >"%s/codegraph"\nchmod +x "%s/codegraph"\n' \
-      "$PROBE_BIN_TARGET" "$PROBE_BIN_TARGET" "$PROBE_BIN_TARGET"
+    # Into ~/.local/bin, as its installer does, so the off-PATH warning has a tool to name.
+    printf '#!/bin/sh\nmkdir -p "$HOME/.local/bin"\nprintf "#!/bin/sh\\nexit 0\\n" >"$HOME/.local/bin/codegraph"\nchmod +x "$HOME/.local/bin/codegraph"\n'
     ;;
   https://releases.herdr.dev/app/install.sh)
     printf '#!/bin/sh\nmkdir -p "%s"\nprintf "#!/bin/sh\\nexit 0\\n" >"%s/herdr-app"\nchmod +x "%s/herdr-app"\n' \
@@ -1354,41 +1370,34 @@ prove_curl_log() {
   : >"$log"
 }
 
-# AC-4: Pi interactive install with pi, rtk, codegraph missing -> manifest exists before first vendor prompt -> accept all.
+# AC-4: Pi interactive install with pi, codegraph missing -> manifest exists before first vendor prompt -> accept all.
 home=$(fresh_home vendor-pi-accept)
 # Herdr config home present: the accept-all case also offers herdr-mods (ADR-051).
 mkdir -p "$home/.config/herdr-app"
 vbin="$work/vbin-pi"
 curl_log="$work/curl-pi-accept.log"
-rtk_log="$work/rtk-pi-accept.log"
 trace_log="$work/trace-pi-accept.log"
 : >"$curl_log"
-: >"$rtk_log"
 : >"$trace_log"
 # shellcheck disable=SC2016
 manifest_check='!test -f "$HOME/.pi/agent/b-agentic/install.json"'
-tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_BIN_TARGET="$vbin" PROBE_RTK_LOG="$rtk_log" PROBE_TRACE_LOG="$trace_log" \
-  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y "$manifest_check" y y y y y y)
+tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_BIN_TARGET="$vbin" PROBE_TRACE_LOG="$trace_log" \
+  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y "$manifest_check" y y y y)
 expected_trace=$(
   cat <<'TRACE'
 curl -fsSL https://pi.dev/install.sh
-curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh
 curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh
 curl -fsSL https://releases.herdr.dev/app/install.sh
 curl -fsSL https://raw.githubusercontent.com/dhoaibao/herdr-mods/main/install.sh
 TRACE
 )
 [ "$(cat "$trace_log")" = "$expected_trace" ] || fail "AC-4 ordered trace mismatch: $(cat "$trace_log")"
-[ "$(cat "$rtk_log")" = 'rtk init -g --agent pi --hook-only --auto-patch' ] || fail "AC-4 Pi must run only the Pi hook init: $(cat "$rtk_log")"
-before_hook=${tui_out%%'Configure RTK Pi hook'*}
-if [ "$before_hook" = "$tui_out" ] || ! grep -Fq 'Install herdr-app' <<<"$before_hook" || grep -Fq 'Install or update herdr-mods' <<<"$before_hook"; then
-  fail "AC-4 the Pi hook prompt must sit between herdr-app and herdr-mods: $tui_out"
-fi
+if grep -Eq 'Install rtk|RTK [A-Za-z ]*hook \(' <<<"$tui_out"; then fail "AC-4 no question may name rtk: $tui_out"; fi
 if grep -Fq 'pi is not on PATH' <<<"$tui_out"; then fail "AC-4 stale missing-pi warning must be dropped once pi is installed: $tui_out"; fi
 grep -Fq '.local/bin' <<<"$tui_out" || fail "AC-4 must warn to add ~/.local/bin to PATH: $tui_out"
-[ -x "$vbin/pi" ] && [ -x "$home/.local/bin/rtk" ] && [ -x "$vbin/codegraph" ] && [ -x "$vbin/herdr-app" ] || fail "AC-4 stubs were not installed"
+[ -x "$vbin/pi" ] && [ -x "$home/.local/bin/codegraph" ] && [ -x "$vbin/herdr-app" ] || fail "AC-4 stubs were not installed"
 
-# rtk's own Pi hook files are the user's: install, re-sync, and uninstall leave them alone, and nothing is asked again.
+# rtk's own Pi hook files are the user's: install, re-sync, and uninstall leave them alone, and nothing is asked.
 home=$(fresh_home vendor-pi-hook-kept)
 mkdir -p "$home/.pi/agent/extensions"
 printf '// user hook\n' >"$home/.pi/agent/extensions/rtk.ts"
@@ -1407,7 +1416,7 @@ for step in install re-sync; do
   if grep -Fq 'rtk' <<<"$(jq -r '.files | keys[]' "$home/.pi/agent/b-agentic/install.json")"; then fail "$step must not record the rtk hook files"; fi
 done
 tui_out=$(tui_run "$home" "$piped_install" "" y)
-if grep -Fq 'Configure RTK Pi hook' <<<"$tui_out"; then fail "a present Pi hook must not be offered again: $tui_out"; fi
+if grep -Eq 'RTK [A-Za-z ]*hook \(' <<<"$tui_out"; then fail "no RTK hook may be offered: $tui_out"; fi
 hook_files_kept "an interactive run"
 run "$home" -y --uninstall
 expect_ok "uninstall with rtk hook files"
@@ -1435,11 +1444,9 @@ grep -Fq 'pi is not on PATH' "$work/pi-nontty.err" || fail "AC-6 non-tty must st
 home=$(fresh_home vendor-pi-utf8)
 vbin="$work/vbin-pi-utf8"
 curl_log="$work/curl-pi-utf8.log"
-rtk_log="$work/rtk-pi-utf8.log"
 : >"$curl_log"
-: >"$rtk_log"
-tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_BIN_TARGET="$vbin" PROBE_RTK_LOG="$rtk_log" PROBE_PI_BAD_UTF8=1 \
-  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y y n n n)
+tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_BIN_TARGET="$vbin" PROBE_PI_BAD_UTF8=1 \
+  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y y n n)
 [ -f "$home/.pi/agent/b-agentic/install.json" ] || fail "R2-3 pi utf8 manifest missing"
 grep -Fq 'printed no version' <<<"$tui_out" || fail "R2-3 pi utf8 warning missing: $tui_out"
 
@@ -1448,7 +1455,6 @@ home=$(fresh_home vendor-pi-sigint)
 vbin="$work/vbin-pi-sigint"
 mkdir -p "$vbin"
 printf '#!/bin/sh\necho 1.6.0\n' >"$vbin/pi"
-printf '#!/bin/sh\nexit 0\n' >"$vbin/rtk"
 printf '#!/bin/sh\nexit 0\n' >"$vbin/codegraph"
 chmod +x "$vbin"/*
 pi_sigint_rc=0

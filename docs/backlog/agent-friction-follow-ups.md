@@ -41,8 +41,6 @@ The cheap fixes shipped first. The rest need a user decision, more evidence, or 
   very many.
 - The artifact probe does not pin the order of combined problems or the over-long list cap.
 - `b-state record ac` repeats the result `qa.md` already holds.
-- Agents often rerun commands through `rtk bypass` or `rtk proxy`, so the net saving of the
-  compression is unmeasured ([measure-token-cost](../runbooks/measure-token-cost.md)).
 
 ### Not answered by the evidence
 

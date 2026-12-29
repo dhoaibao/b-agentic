@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-12
 - Supersedes: [ADR-050](ADR-050-commit-identity-guard.md) in part (`git commit --amend` no longer runs without a prompt)
+- Note: [ADR-076](ADR-076-rtk-removed.md) removed the `rtk` form of each rule below.
 
 ## Context
 

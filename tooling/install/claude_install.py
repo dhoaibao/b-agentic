@@ -57,7 +57,9 @@ STATUSLINE_SCRIPT = "b-statusline.mjs"
 STATUSLINE_SCOPE = "statusline"
 MANAGED_ROOTS = ("skills", "agents", "b-agentic")
 SKILL_NAME = re.compile(r"^b-[a-z0-9-]+$")
-PREREQUISITES = ("bun", "node", "git", "rtk", "codegraph", "bunx", "claude")
+PREREQUISITES = ("bun", "node", "git", "codegraph", "bunx", "claude")
+# The PreToolUse commands `rtk init` writes. RTK is no longer managed (ADR-076), so a leftover one is only reported.
+RTK_HOOK_PATTERN = re.compile(r"\brtk hook claude\b|\brtk-rewrite\.sh\b")
 # Claude Code runs the managed hooks and status line with Bun (ADR-018). The flags keep Bun from loading the
 # working directory's bunfig.toml preload and .env files into a hook, so a cloned repository cannot run code
 # inside a guard. The generated commands start with the bare name; the installer swaps in the absolute path it found.
@@ -1173,17 +1175,25 @@ class Installer:
         shipped = {script.name for script in (self.source / "claude" / "hooks").glob("*.mjs")}
         named_scripts: set[str] = set()
         node_hooks: list[str] = []
+        rtk_hook = False
         for entries in hooks.values():
             for entry in entries:
                 for hook in entry.get("hooks", []) if isinstance(entry, dict) else []:
                     command = hook.get("command") if isinstance(hook, dict) else None
                     if isinstance(command, str):
+                        rtk_hook = rtk_hook or bool(RTK_HOOK_PATTERN.search(command))
                         found = re.findall(r"\.claude/b-agentic/hooks/([\w.-]+\.mjs)", command)
                         named_scripts.update(found)
                         # An entry b-agentic did not record (so it was left in place) that starts the hook
                         # with node: Node is no longer a supported runtime, and without it this hook would fail.
                         if found and (command.startswith("node ") or "exec node " in command):
                             node_hooks.append(found[0])
+        if rtk_hook:
+            self.warn(
+                f"{path} still runs the RTK hook, which b-agentic no longer supports: its push and reset guards do "
+                "not match rtk commands. Remove it with: rtk init -g --uninstall (this also removes RTK's OpenCode "
+                "plugin)"
+            )
         for script in sorted(set(node_hooks)):
             self.warn(
                 f"{path} still runs b-agentic/hooks/{script} with node, which b-agentic no longer supports "

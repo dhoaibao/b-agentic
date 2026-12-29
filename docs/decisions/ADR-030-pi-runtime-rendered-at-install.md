@@ -6,6 +6,7 @@
 - Supersedes: [ADR-020](ADR-020-claude-code-only-again.md) and [ADR-027](ADR-027-antigravity-runtime-removed.md) (no-second-runtime decision), and the no-second-runtime lines of [ADR-001](ADR-001-b-agentic-design-record.md). Claude Code stays the default runtime and `install.sh --runtime=pi` installs the opt-in Pi runtime under `~/.pi/agent`.
 - Superseded by [ADR-059](ADR-059-opencode-replaces-pi.md): OpenCode replaces Pi as the second runtime. [ADR-060](ADR-060-three-supported-runtimes.md) reversed that in part: Pi stays supported beside OpenCode, so this record applies to Pi.
 - Note: [ADR-068](ADR-068-opencode-runtime-removed.md) removed the OpenCode runtime; Pi stays supported beside Claude Code, so this record still applies to Pi.
+- Superseded in part by [ADR-076](ADR-076-rtk-removed.md): the installer no longer offers RTK or its hook.
 
 ## Context
 

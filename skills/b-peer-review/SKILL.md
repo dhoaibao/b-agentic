@@ -66,7 +66,7 @@ User arguments for the bounded task: $ARGUMENTS
 
 ## Steps
 
-Main session, before the handoff: run `rtk git status --short` and record branch and HEAD. Read the PR's identity, state, author, head, and base with `gh pr view`. A PR whose author is the active `gh` account goes to **b-review** instead: stop here, before any fetch. Otherwise read its CI with `gh pr checks`, and its reviews and inline comments. Read a linked issue or ticket the user named or the PR cites by id through the tracker's own tool; an unreadable one is a stated gap. Record the head as H0, fetch, confirm `FETCH_HEAD` equals H0 and that H0 is still the PR's head, and take the merge base from the GitHub compare API.
+Main session, before the handoff: run `git status --short` and record branch and HEAD. Read the PR's identity, state, author, head, and base with `gh pr view`. A PR whose author is the active `gh` account goes to **b-review** instead: stop here, before any fetch. Otherwise read its CI with `gh pr checks`, and its reviews and inline comments. Read a linked issue or ticket the user named or the PR cites by id through the tracker's own tool; an unreadable one is a stated gap. Record the head as H0, fetch, confirm `FETCH_HEAD` equals H0 and that H0 is still the PR's head, and take the merge base from the GitHub compare API.
 
 Reviewer steps (`b-reviewer` child):
 

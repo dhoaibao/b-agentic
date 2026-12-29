@@ -49,7 +49,6 @@ python3 "$ROOT_DIR/tooling/validate/runtime_parity.py"
 python3 "$ROOT_DIR/tooling/validate/kit_paths.py"
 python3 "$ROOT_DIR/tooling/validate/mcp_policy.py"
 python3 "$ROOT_DIR/tooling/validate/mcp_probe.py" --self-test
-python3 "$ROOT_DIR/tooling/validate/session_readiness.py" --self-test
 python3 "$ROOT_DIR/tooling/validate/browser_evidence.py" --self-test
 python3 "$ROOT_DIR/tooling/validate/review_eval.py" --self-test
 python3 "$ROOT_DIR/tooling/validate/review_eval.py"
@@ -253,12 +252,4 @@ start_probe snapshot bash "$ROOT_DIR/tests/snapshot/cli-probe.sh"
 start_probe statusline bash "$ROOT_DIR/tests/statusline/statusline-probe.sh"
 start_probe pi-guard-cases node "$ROOT_DIR/tests/pi/guard-cases.mjs"
 start_probe pi-guard bash "$ROOT_DIR/tests/pi/guard-probe.sh"
-
-if [ "$run_release" -eq 1 ]; then
-  if command -v rtk >/dev/null 2>&1; then
-    start_probe session-readiness python3 "$ROOT_DIR/tooling/validate/session_readiness.py"
-  else
-    printf '%s\n' 'RTK policy compatibility skipped: rtk is not installed.'
-  fi
-fi
 finish_probes

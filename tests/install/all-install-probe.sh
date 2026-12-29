@@ -300,7 +300,7 @@ pid, fd = pty.fork()
 if pid == 0:
     keep = {
         k: os.environ[k]
-        for k in ("PROBE_ROOT", "PROBE_CMD", "PROBE_CURL_LOG", "PROBE_BIN_TARGET", "PROBE_RTK_LOG", "PROBE_TRACE_LOG")
+        for k in ("PROBE_ROOT", "PROBE_CMD", "PROBE_CURL_LOG", "PROBE_BIN_TARGET", "PROBE_TRACE_LOG")
         if k in os.environ
     }
     os.execvpe("bash", ["bash", "-c", os.environ["PROBE_CMD"]], {**env, **keep})
@@ -394,7 +394,7 @@ for util in bun bash sh env python3 git node jq cat echo mkdir rm mv cp ln chmod
     ln -sf "$resolved" "$novendor/$util"
   fi
 done
-for forbidden in claude pi rtk codegraph herdr-app curl; do
+for forbidden in claude pi codegraph herdr-app curl; do
   if PATH="$novendor" command -v "$forbidden" >/dev/null 2>&1; then
     fail "novendor PATH must not contain $forbidden"
   fi
@@ -420,9 +420,6 @@ case "$url" in
   https://pi.dev/install.sh)
     printf '#!/bin/sh\nmkdir -p "%s"\nprintf "#!/bin/sh\\necho 1.6.0\\n" >"%s/pi"\nchmod +x "%s/pi"\n' \
       "$PROBE_BIN_TARGET" "$PROBE_BIN_TARGET" "$PROBE_BIN_TARGET"
-    ;;
-  https://raw.githubusercontent.com/rtk-ai/rtk/*)
-    printf '#!/bin/sh\nmkdir -p "$HOME/.local/bin"\ncat >"$HOME/.local/bin/rtk" <<'"'"'RTK'"'"'\n#!/bin/sh\necho "rtk $*" >>"%s"\nif [ -n "${PROBE_TRACE_LOG:-}" ]; then echo "rtk $*" >>"$PROBE_TRACE_LOG"; fi\nexit 0\nRTK\nchmod +x "$HOME/.local/bin/rtk"\n' "$PROBE_RTK_LOG"
     ;;
   https://raw.githubusercontent.com/colbymchenry/codegraph/*)
     printf '#!/bin/sh\nmkdir -p "%s"\nprintf "#!/bin/sh\\nexit 0\\n" >"%s/codegraph"\nchmod +x "%s/codegraph"\n' \
@@ -479,39 +476,32 @@ grep -Fq 'Installation Summary (Pi)' <<<"$tui_out" || fail "Pi summary box missi
 [ "$(grep -c 'Proceed with installation?' <<<"$tui_out")" -eq 1 ] || fail "expected exactly 1 confirm: $tui_out"
 [ -z "$(find "$home" -mindepth 1)" ] || fail "declining confirm must write nothing under HOME"
 
-# Accepting with all five vendor tools missing offers each once in order, plus both RTK hooks and herdr-mods.
+# Accepting with all four vendor tools missing offers each once in order, plus herdr-mods; none names rtk.
 home=$(fresh_home tui-vendor)
 # Herdr config home present: the accept-all case also offers herdr-mods (ADR-051).
 mkdir -p "$home/.config/herdr-app"
 vbin="$work/vbin-all"
 curl_log="$work/curl-all.log"
-rtk_log="$work/rtk-all.log"
 trace_log="$work/trace-all.log"
 : >"$curl_log"
-: >"$rtk_log"
 : >"$trace_log"
 # shellcheck disable=SC2016
 both_manifests='!test -f "$HOME/.claude/b-agentic/install.json" && test -f "$HOME/.pi/agent/b-agentic/install.json" && test ! -e "$HOME/.config/opencode"'
-tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_BIN_TARGET="$vbin" PROBE_RTK_LOG="$rtk_log" PROBE_TRACE_LOG="$trace_log" \
-  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$all_cmd" "" "" y "$both_manifests" y y y y y y y y)
+tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_BIN_TARGET="$vbin" PROBE_TRACE_LOG="$trace_log" \
+  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$all_cmd" "" "" y "$both_manifests" y y y y y)
 expected_trace=$(
   cat <<'TRACE'
 curl -fsSL https://claude.ai/install.sh
 curl -fsSL https://pi.dev/install.sh
-curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh
 curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh
 curl -fsSL https://releases.herdr.dev/app/install.sh
-rtk init --show
-rtk init -g --hook-only --auto-patch
-rtk init -g --agent pi --hook-only --auto-patch
 curl -fsSL https://raw.githubusercontent.com/dhoaibao/herdr-mods/main/install.sh
 TRACE
 )
 [ "$(cat "$trace_log")" = "$expected_trace" ] || fail "vendor ordered trace mismatch: $(cat "$trace_log")"
-[ "$(grep -c '^rtk init -g --hook-only --auto-patch$' "$rtk_log")" -eq 1 ] || fail "RTK hook must run exactly once: $(cat "$rtk_log")"
-[ "$(grep -c '^rtk init -g --agent pi --hook-only --auto-patch$' "$rtk_log")" -eq 1 ] || fail "RTK Pi hook must run exactly once: $(cat "$rtk_log")"
+if grep -Eq 'Install rtk|RTK [A-Za-z ]*hook \(' <<<"$tui_out"; then fail "no question may name rtk: $tui_out"; fi
 if grep -Fq 'pi is not on PATH' <<<"$tui_out"; then fail "stale missing-pi warning must be cleared: $tui_out"; fi
-[ -x "$vbin/claude" ] && [ -x "$vbin/pi" ] && [ -x "$home/.local/bin/rtk" ] && [ -x "$vbin/codegraph" ] && [ -x "$vbin/herdr-app" ] \
+[ -x "$vbin/claude" ] && [ -x "$vbin/pi" ] && [ -x "$vbin/codegraph" ] && [ -x "$vbin/herdr-app" ] \
   || fail "vendor stubs not installed"
 
 # Excluded modes and non-TTY never invoke curl.
@@ -847,13 +837,13 @@ home=$(fresh_home leftover-replan)
 stub_bin="$work/stub-excluded"
 mkdir -p "$stub_bin"
 cp "$shims/pi" "$stub_bin/pi"
-for tool in claude rtk codegraph herdr-app; do
+for tool in claude codegraph herdr-app; do
   printf '#!/bin/sh\nexit 0\n' >"$stub_bin/$tool"
 done
 chmod +x "$stub_bin"/*
 # shellcheck disable=SC2016
 link_leftover='!mkdir -p "$HOME/.claude/skills/b-drawio" "$HOME/.claude/skills/b-plan" "$HOME/.pi/agent/skills/b-drawio" && printf "# user drawio\n" >"$HOME/.claude/skills/b-drawio/SKILL.md" && ln -f "$HOME/.claude/skills/b-drawio/SKILL.md" "$HOME/.claude/skills/b-plan/SKILL.md" && ln -f "$HOME/.claude/skills/b-drawio/SKILL.md" "$HOME/.pi/agent/skills/b-drawio/SKILL.md"'
-tui_out=$(tui_run_path "$home" "$stub_bin:$novendor" "$all_cmd" "" "" "$link_leftover" y n n)
+tui_out=$(tui_run_path "$home" "$stub_bin:$novendor" "$all_cmd" "" "" "$link_leftover" y)
 [ -f "$home/.claude/b-agentic/install.json" ] && [ -f "$home/.pi/agent/b-agentic/install.json" ] \
   || fail "a replan beside leftover drawio files must succeed: $tui_out"
 
@@ -983,7 +973,7 @@ env -u CLAUDE_CONFIG_DIR -u PI_CODING_AGENT_DIR HOME="$home" PATH="$stub_bin:$no
   bash "$root/install.sh" --runtime=all -y --with=notion >/dev/null || fail "seed notion install failed"
 [ "$(jq -r '.optional_components.notion' "$home/.claude/b-agentic/install.json")" = true ] || fail "Claude manifest should record notion=true"
 [ "$(jq -r '.optional_components.notion' "$home/.pi/agent/b-agentic/install.json")" = true ] || fail "Pi manifest should record notion=true"
-tui_out=$(tui_run_path "$home" "$stub_bin:$novendor" "$all_cmd" " " " " y n n)
+tui_out=$(tui_run_path "$home" "$stub_bin:$novendor" "$all_cmd" " " " " y)
 [ "$(jq -r '.optional_components.notion' "$home/.claude/b-agentic/install.json")" = false ] || fail "Claude notion must be deselected: $tui_out"
 [ "$(jq -r '.optional_components.notion' "$home/.pi/agent/b-agentic/install.json")" = false ] || fail "Pi notion must be deselected: $tui_out"
 [ "$(jq -r '.mcpServers | has("notion")' "$home/.claude.json")" = false ] || fail "deselecting must remove notion from Claude: $tui_out"
@@ -1727,5 +1717,17 @@ expect_ok "--runtime=all --uninstall with an existing opencode tree"
   || fail "--runtime=all --uninstall must uninstall Claude Code and Pi"
 if grep -Fq 'OpenCode' <<<"$out"; then fail "--runtime=all --uninstall must not handle OpenCode: $out"; fi
 echo "install probe passed: opencode-removed"
+
+# --- RTK is no longer managed (ADR-076): each runtime warns once about its own leftover hook ------
+home=$(fresh_home rtk-hooks)
+mkdir -p "$home/.claude" "$home/.pi/agent/extensions"
+printf '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"rtk hook claude"}]}]}}\n' >"$home/.claude/settings.json"
+printf '// user hook\n' >"$home/.pi/agent/extensions/rtk.ts"
+run "$home" -y
+expect_ok "--runtime=all -y with both RTK hooks"
+for command in 'rtk init -g --uninstall' 'rtk init -g --agent pi --uninstall'; do
+  [ "$(grep -c -- "$command" <<<"$err" || true)" = 1 ] || fail "--runtime=all must name '$command' once: $err"
+done
+echo "install probe passed: rtk-hooks"
 
 echo "all install probe passed"

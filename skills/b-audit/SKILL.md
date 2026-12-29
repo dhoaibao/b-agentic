@@ -38,7 +38,7 @@ This audit supplements the repository's own checks; it does not mechanically pro
 
 Parent-owned evidence to gather and pass to the child (or state what is unavailable):
 
-- `rtk git fetch origin <branch>` run once with no approval question, then the branch and the ahead/behind counts of HEAD against `origin/<branch>`, or why there is no comparison; if behind or diverged, report the counts and stop before the call; after any other fetch failure, ask the user and pass on a choice to continue
+- `git fetch origin <branch>` run once with no approval question, then the branch and the ahead/behind counts of HEAD against `origin/<branch>`, or why there is no comparison; if behind or diverged, report the counts and stop before the call; after any other fetch failure, ask the user and pass on a choice to continue
 - status, user-named scope and dimensions, paths of the repo's own instruction/decision docs (AGENTS.md, CLAUDE.md, README, ADRs), and output of its documented verification commands; manifest/lockfile names and installed versions when available; approved advisory-scan or outdated-check output when run; existing benchmark or profiler output when available
 
 User arguments for the bounded task: $ARGUMENTS
@@ -47,7 +47,7 @@ User arguments for the bounded task: $ARGUMENTS
 
 Before any other audit step or repository read, require the main session to supply its completed origin-freshness evidence:
 
-1. Per kernel rule 3, the main session runs `rtk git fetch origin <branch>` once, with no approval question, and supplies the ahead/behind counts of `HEAD` against `origin/<branch>`, or why there is no comparison. It never pulls, merges, rebases, or changes the working tree.
+1. Per kernel rule 3, the main session runs `git fetch origin <branch>` once, with no approval question, and supplies the ahead/behind counts of `HEAD` against `origin/<branch>`, or why there is no comparison. It never pulls, merges, rebases, or changes the working tree.
 2. If the evidence is missing, or the branch is behind or diverged, report only: `BLOCKED: current branch is not up to date with origin; synchronize it and rerun the audit.` Do not read audit sources, run audit checks, perform currentness probes, or issue normal findings or a verdict.
 3. Otherwise continue, and state any gap as a residual limitation. Unpushed commits, no `origin`, no such branch on `origin`, or a detached HEAD does not change the verdict. After any other fetch failure, continue only when the handoff says the user chose to (else the evidence is missing); the verdict is then `READY WITH FOLLOW-UPS` at best.
 
@@ -67,7 +67,7 @@ Before any other audit step or repository read, require the main session to supp
 
 ## Tool guidance
 
-- Read-only shell commands (for example `git status`, `git diff`, `rg`) inspect repository evidence; run nothing that mutates. Use the main session's supplied status and documented-check output, and state an explicit evidence gap when a required check cannot be run read-only. If `rtk` elides output you need, recover it with `rtk recall <hash> --full` or run `rtk bypass <read-only command>`; never infer from a truncated view.
+- Read-only shell commands (for example `git status`, `git diff`, `rg`) inspect repository evidence; run nothing that mutates. Use the main session's supplied status and documented-check output, and state an explicit evidence gap when a required check cannot be run read-only. Never infer from truncated output; read the rest first.
 - Native `Read` inspects the repository's own instruction and decision docs and the sources they cite; prefer sources over generated assets.
 - Never run registry-contacting commands (`npm audit`, `pip-audit`, `osv-scanner`, `npm outdated`, or similar): they send manifest data off the machine. Ask the main session to obtain the user's approval and supply the output; report dependency advisories as unverified without it.
 - `context7` verifies versioned API compatibility using public package names only; it serves docs, not authoritative latest-release data, so latest released versions come only from approved outdated-check output the main session supplies. Never upload repository content, credentials, or private URLs.

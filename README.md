@@ -27,7 +27,7 @@ kernel to `~/.claude/CLAUDE.md` as a marked block, and merges permissions, hooks
 and `~/.claude.json`, preserving everything else. Restart the agent afterwards. For Pi (`--runtime=pi`) or both
 (`--runtime=all`), run `./install.sh` from a local checkout (see [pi/README.md](pi/README.md)).
 
-- **Vendor tools.** On an interactive terminal, post-sync `[y/N]` prompts offer missing `claude`/`pi`, `rtk`,
+- **Vendor tools.** On an interactive terminal, post-sync `[y/N]` prompts offer missing `claude`/`pi`,
   `codegraph`, the Herdr desktop app, and `herdr-mods` through their own `curl` installers. Nothing runs without an
   explicit `y`, and never under `-y`, `--dry-run`, `--uninstall`, or `--statusline-only`.
 - **Optional components** (never installed without a choice): Notion and the

@@ -5,6 +5,7 @@
 - Supersedes: none; refines [ADR-033](ADR-033-opt-in-vendor-tool-installs.md) (its post-sync `[y/N]` prompt list) and [ADR-034](ADR-034-all-runtimes-install.md) (its deduplicated vendor prompt set)
 - Superseded in part by [ADR-059](ADR-059-opencode-replaces-pi.md): the `pi` install and prompt entries end with Pi. [ADR-060](ADR-060-three-supported-runtimes.md) keeps Pi, so they stay.
 - Note: [ADR-068](ADR-068-opencode-runtime-removed.md) removed the OpenCode runtime; "three runtimes" below now means Claude Code and Pi.
+- Note: [ADR-076](ADR-076-rtk-removed.md) removed the RTK install and hook prompts named below.
 
 ## Context
 

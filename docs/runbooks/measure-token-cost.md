@@ -9,7 +9,6 @@ not measurements: use this routine before keeping a change that was justified by
 - b-agentic installed, so the status line is active (`./install.sh`, or
   `./install.sh --statusline-only`).
 - A task you can repeat: the same prompt in the same repository.
-- Optional: [`rtk`](install-prerequisites.md) for shell-output savings.
 
 ## Steps
 
@@ -33,11 +32,9 @@ not measurements: use this routine before keeping a change that was justified by
    (`/clear`), and compare the fixed cost from step 2, the context tokens at the end
    of the task, and the cache hit ratio. One run is noisy: treat a gap of a few
    percent as no difference.
-5. For shell output, run `rtk gain` for what `rtk` has saved so far, and
-   `rtk discover -p b-agentic --since 7` for commands that ran without it.
-6. Watch the context percent, and run `/compact` or `/clear` yourself when it grows; the
+5. Watch the context percent, and run `/compact` or `/clear` yourself when it grows; the
    model cannot do that for you.
-7. Know when Claude Code compacts by itself. A model with a native 1M window compacts
+6. Know when Claude Code compacts by itself. A model with a native 1M window compacts
    at about 967k tokens by default, so on 1M nothing compacts for you until the window
    is nearly full. To compact sooner as a safety net, run `/autocompact 400k` (saved per model), set
    `autoCompactWindow` in settings, or set `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, which

@@ -26,8 +26,8 @@ Under `~/.pi/agent` the installer owns:
   `extensions/subagent/config.json`;
 - `extensions/pi-permission-classifier/config.json`, only while it is still the `{}` that it created.
 
-RTK's `extensions/rtk.ts` rewrites `bash` commands to their `rtk` form and is yours: b-agentic never records or
-removes it ([ADR-056](../docs/decisions/ADR-056-pi-rtk-hook-prompt.md)).
+b-agentic no longer uses RTK ([ADR-076](../docs/decisions/ADR-076-rtk-removed.md)). If you have its
+`extensions/rtk.ts`, `rtk init -g --agent pi --uninstall` removes it; the installer only warns.
 
 ## What ships from this folder
 

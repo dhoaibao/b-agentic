@@ -32,10 +32,10 @@ its template, are in [docs/README.md](../README.md).
 - [ADR-027](ADR-027-antigravity-runtime-removed.md): The Antigravity runtime is removed again; Claude Code only (superseded in part by ADR-030)
 - [ADR-028](ADR-028-short-helper-wrappers.md): Short helper wrappers instead of long runtime commands
 - [ADR-029](ADR-029-self-describing-helper-clis.md): Self-describing helper CLIs
-- [ADR-030](ADR-030-pi-runtime-rendered-at-install.md): Pi as an opt-in second runtime, rendered at install time
+- [ADR-030](ADR-030-pi-runtime-rendered-at-install.md): Pi as an opt-in second runtime, rendered at install time (superseded in part by ADR-076)
 - [ADR-031](ADR-031-pi-worker-steps.md): Worker steps and parallel worktrees on Pi
 - [ADR-032](ADR-032-equal-runtimes-three-tier-support.md): Equal main-flow runtimes and three-tier feature support
-- [ADR-033](ADR-033-opt-in-vendor-tool-installs.md): Opt-in interactive vendor tool installs after config sync
+- [ADR-033](ADR-033-opt-in-vendor-tool-installs.md): Opt-in interactive vendor tool installs after config sync (superseded in part by ADR-076)
 - [ADR-034](ADR-034-all-runtimes-install.md): All-runtimes installer (`--runtime=all`)
 - [ADR-035](ADR-035-local-run-stats.md): A local, numbers-only store of finished run metrics
 - [ADR-036](ADR-036-run-stats-kit-version.md): Each run-stats line records the kit version the run started on
@@ -58,7 +58,7 @@ its template, are in [docs/README.md](../README.md).
 - [ADR-053](ADR-053-b-lim-removed.md): `b-lim` is removed
 - [ADR-054](ADR-054-peer-pr-review-skill.md): A separate skill for peer review of another author's PR
 - [ADR-055](ADR-055-playwright-extension-video-evidence.md): An optional Playwright extension server and video QA evidence
-- [ADR-056](ADR-056-pi-rtk-hook-prompt.md): Opt-in RTK hook prompt for Pi
+- [ADR-056](ADR-056-pi-rtk-hook-prompt.md): Opt-in RTK hook prompt for Pi (superseded by ADR-076)
 - [ADR-057](ADR-057-staging-and-amend-ask-rules.md): Ask prompts for stage-all and amend
 - [ADR-059](ADR-059-opencode-replaces-pi.md): OpenCode replaces Pi as the second runtime (superseded by ADR-068)
 - [ADR-060](ADR-060-three-supported-runtimes.md): Claude Code, Pi, and OpenCode are all supported (superseded in part by ADR-068)
@@ -77,3 +77,4 @@ its template, are in [docs/README.md](../README.md).
 - [ADR-073](ADR-073-review-beside-last-check.md): A b-flow review may run beside the last plan check
 - [ADR-074](ADR-074-needs-fixes-without-the-stopped-check.md): A NEEDS FIXES needs no result from a stopped last check
 - [ADR-075](ADR-075-repository-only-skills.md): A skill only this repository uses is generated into it, never installed
+- [ADR-076](ADR-076-rtk-removed.md): RTK is removed

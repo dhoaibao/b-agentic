@@ -16,12 +16,9 @@ states.
 Without interactive vendor opt-in, the installer never installs Pi or npm packages (Pi installs the packages named in
 settings.json on its next start), never contacts the network, and runs `pi --version` only, to warn below the floor.
 On an interactive terminal (unless `-y`, `--dry-run`, `--uninstall`, or without `/dev/tty`), after syncing `~/.pi/agent`
-it offers per-tool `[y/N]` prompts for missing `pi` (`curl -fsSL https://pi.dev/install.sh | sh`), `rtk`
-(`curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh`), `codegraph`
+it offers per-tool `[y/N]` prompts for missing `pi` (`curl -fsSL https://pi.dev/install.sh | sh`), `codegraph`
 (`curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh`), and the Herdr desktop
-app (`curl -fsSL https://releases.herdr.dev/app/install.sh | sh`), and, when `rtk` is found and
-`~/.pi/agent/extensions/rtk.ts` is absent, `rtk init -g --agent pi --hook-only --auto-patch`; that file is the user's
-and no manifest records it. Every interactive run then asks
+app (`curl -fsSL https://releases.herdr.dev/app/install.sh | sh`). Every interactive run then asks
 about `herdr-mods` (`curl -fsSL https://raw.githubusercontent.com/dhoaibao/herdr-mods/main/install.sh | sh`) once the
 app and its config home (`~/.config/herdr-app`, or a non-empty `HERDR_APP_HOME`) exist; a missing config home only
 warns to open Herdr once and re-run, and never creates that folder.
@@ -794,6 +791,13 @@ class Installer:
         }
 
     def plan_settings(self, manifest: dict[str, Any]) -> dict[str, Any]:
+        # RTK is no longer managed (ADR-076). Its extension is the user's, so a leftover one is only reported.
+        rtk_extension = self.agent_dir / "extensions" / "rtk.ts"
+        if os.path.lexists(rtk_extension):
+            self.warn(
+                f"{rtk_extension} still rewrites commands to rtk, which b-agentic no longer supports: its push and "
+                "reset guards do not match rtk commands. Remove it with: rtk init -g --agent pi --uninstall"
+            )
         path = self.agent_dir / "settings.json"
         target = self.config_target(path)
         existed = target.exists()

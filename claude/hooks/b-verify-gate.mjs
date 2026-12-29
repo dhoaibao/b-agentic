@@ -170,13 +170,9 @@ const OPTION_EXECUTORS = new Set([
 ]);
 
 function inspectionWords({ words, wild }) {
-  const rest = words[0] === "rtk" ? words.slice(1) : words;
-  const [name, ...args] = rest;
+  const [name, ...args] = words;
   if (wild && OPTION_EXECUTORS.has(name)) return false;
   if (args.some((arg) => EXECUTING.test(arg))) return false;
-  // `rtk read` is rtk's file reader and the rewrite of cat, head, and tail. A bare
-  // `read` is the shell builtin, which consumes input, so it stays a check attempt.
-  if (words[0] === "rtk" && name === "read") return true;
   if (name === "git") {
     let i = 0;
     for (;;) {

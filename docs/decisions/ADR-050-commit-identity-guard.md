@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-05
 - Supersedes: none; refines [ADR-001](ADR-001-b-agentic-design-record.md) (its permission boundary) and follows [ADR-026](ADR-026-grounded-claims-rule.md) (one kernel rule inside the byte budget)
+- Note: [ADR-076](ADR-076-rtk-removed.md) removed the `rtk` form of each rule below.
 
 ## Context
 

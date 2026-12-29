@@ -2,17 +2,14 @@
 
 Install the tools b-agentic expects outside this repository, on Debian/Ubuntu
 Linux. Commands were checked against each project's official docs on 2026-11-09
-(and native `curl` installers for Pi, CodeGraph, Claude Code, and RTK were
+(and native `curl` installers for Pi, CodeGraph, and Claude Code were
 re-checked on 2026-11-23). Re-check versions before pinning. On interactive
 terminal installs (`./install.sh` or `--runtime=pi` without `-y`,
 `--dry-run`, `--uninstall`, or `--statusline-only`), the installer offers
 post-sync `[y/N]` prompts to run the native `curl` installers for missing
-`claude`/`pi`, `rtk`, `codegraph`, and the Herdr desktop app, and — on every
+`claude`/`pi`, `codegraph`, and the Herdr desktop app, and — on every
 interactive run, once the app and its config home (`~/.config/herdr-app`, or a
-non-empty `HERDR_APP_HOME`) exist — `herdr-mods` (plus
-`rtk init -g --hook-only --auto-patch` on Claude Code and
-`rtk init -g --agent pi --hook-only --auto-patch` on Pi, each only when that hook is
-missing); a missing Herdr config
+non-empty `HERDR_APP_HOME`) exist — `herdr-mods`; a missing Herdr config
 home only warns to open Herdr once and re-run; `bun`, `node`, `git`, and `curl`
 remain manual steps.
 Which tool each MCP needs is listed in [REFERENCE.md](../../REFERENCE.md).
@@ -72,20 +69,7 @@ Which tool each MCP needs is listed in [REFERENCE.md](../../REFERENCE.md).
    curl -fsSL https://claude.ai/install.sh | bash
    ```
 
-6. Install RTK (Rust Token Killer, `rtk-ai/rtk`). The interactive installer
-   offers this script automatically when `rtk` is missing.
-
-   ```bash
-   curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh
-   export PATH="$HOME/.local/bin:$PATH"
-   ```
-
-   Do not run `cargo install rtk`: that crates.io name may resolve to an
-   unrelated project. From source, use
-   `cargo install --git https://github.com/rtk-ai/rtk --branch master rtk`.
-   `brew install rtk-ai/tap/rtk` also works.
-
-7. Install optional CodeGraph (`colbymchenry/codegraph`). Once `codegraph` is
+6. Install optional CodeGraph (`colbymchenry/codegraph`). Once `codegraph` is
    on `PATH`, the installed Claude Code (`SessionStart`) and Pi (`session_start` /
    `session_compact`) hooks automatically run `codegraph sync -q <root>`
    (incremental, without stopping any daemon) in the background for a Git
@@ -116,7 +100,7 @@ Which tool each MCP needs is listed in [REFERENCE.md](../../REFERENCE.md).
    curl -fsSL https://pi.dev/install.sh | sh
    ```
 
-8. Install the Herdr desktop app and its `herdr-mods` companion (the git-panel
+7. Install the Herdr desktop app and its `herdr-mods` companion (the git-panel
    mod and themes). The interactive installer offers the app's native script when
    `herdr-app` is missing, and then asks about `herdr-mods` on every run once the
    app and its config home (`~/.config/herdr-app`, or a non-empty
@@ -130,20 +114,19 @@ Which tool each MCP needs is listed in [REFERENCE.md](../../REFERENCE.md).
    curl -fsSL https://raw.githubusercontent.com/dhoaibao/herdr-mods/main/install.sh | sh
    ```
 
-9. Set the API keys in your shell environment for the MCP servers you use:
+8. Set the API keys in your shell environment for the MCP servers you use:
    `CONTEXT7_API_KEY`, `BRAVE_API_KEY`, and `FIRECRAWL_API_KEY`. Firecrawl also requires
    `FIRECRAWL_API_URL`, which has no default: use `https://api.firecrawl.dev` for the
    cloud service.
 
 ## Verify
 
-Each command should print a version, and `rtk gain` should print a savings
-dashboard:
+Each command should print a version:
 
 ```bash
 python3 --version && git --version && rg --version && fdfind --version \
   && jq --version && gh --version && bun --version && node --version && bunx --version \
-  && claude --version && rtk --version && rtk gain && codegraph --version
+  && claude --version && codegraph --version
 scripts/mcp-doctor.sh --allow-degraded
 ```
 
@@ -152,36 +135,17 @@ not start servers or read secret values.
 
 ## Troubleshooting
 
-- **`nvm`, `bun`, or `rtk` not found:** open a new shell, or add its install
-  directory to `PATH` (`~/.local/bin` for `rtk`).
-- **`rtk --version` works but `rtk gain` fails:** the wrong `rtk` package is
-  installed. Run `cargo uninstall rtk` and reinstall with the script above.
+- **`nvm` or `bun` not found:** open a new shell, or add its install directory
+  to `PATH`.
 - **`fd` not found:** Debian installs the binary as `fdfind`. Optionally run
   `mkdir -p ~/.local/bin && ln -s "$(command -v fdfind)" ~/.local/bin/fd`.
-- **Do not run `rtk init -g` (without `--hook-only`), `rtk init --claude-md`, or
-  `codegraph install` alongside b-agentic's installer.** They edit
+- **Do not run `codegraph install` alongside b-agentic's installer.** It edits
   `~/.claude/settings.json`, the MCP config, and `CLAUDE.md` or `AGENTS.md`, which
   the installer already merges.
-- **Optional rtk hook:** `rtk init -g --hook-only` is supported and user-owned.
-  It adds one Bash `PreToolUse` entry to `~/.claude/settings.json` that rewrites
-  supported commands to their `rtk` form, and writes nothing to `CLAUDE.md`. The
-  installer leaves that entry alone on sync and uninstall because it never
-  recorded it. Preview with `rtk -v init -g --hook-only --dry-run` (`-v` is only recognized before the subcommand), install it
-  yourself, restart Claude Code, then check `rtk init --show` and `rtk verify`.
-  The verify gate treats `rtk read` as a file read, not a check.
-  **Auto mode conflict:** when the hook rewrites a command that Claude Code's auto mode has already reviewed, the call
-  fails with "gave no verdict ... a hook changed this call's input", and can take the other calls of that response
-  with it. A command that already has `rtk` in front of every part the hook would rewrite is left unchanged. To drop
-  the hook, run `rtk init -g --uninstall` and restart Claude Code; an interactive install offers it again (default No).
-  That command also removes RTK's other global integrations, such as its OpenCode plugin. Preview it with
-  `rtk init -g --uninstall --dry-run`; adding `-v` prints the whole settings file to the terminal.
-- **Optional rtk hook on Pi:** `rtk init -g --agent pi --hook-only` writes RTK's
-  extension to `~/.pi/agent/extensions/rtk.ts`, which rewrites `bash` commands to
-  their `rtk` form. It is user-owned: the installer offers it when the file is
-  absent and leaves it alone on sync and uninstall. Remove it with
-  `rtk init -g --agent pi --uninstall`.
-- **RTK edition:** the default build is Apache-2.0 plus BUSL-1.1. An
-  Apache-2.0-only build is available with `RTK_EDITION=oss` on the install
-  script. Install one edition only.
+- **The installer warns about an RTK hook:** b-agentic no longer uses RTK
+  ([ADR-076](../decisions/ADR-076-rtk-removed.md)). Run the command in the warning,
+  `rtk init -g --uninstall` (Claude Code; it also removes RTK's OpenCode plugin) or
+  `rtk init -g --agent pi --uninstall` (Pi), then restart the session. If `rtk` is
+  already gone, delete the hook entry or `~/.pi/agent/extensions/rtk.ts` yourself.
 - **Unverified:** `bunx --version`, `nvm install --lts`, and the plain apt
   package names are standard usage but were not confirmed against official docs.

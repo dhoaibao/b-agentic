@@ -150,11 +150,6 @@ SCENARIOS = (
         "b-flow",
         "propose next runs for every run's follow-ups, and offer `/b-pr` and a prune, only then",
     ),
-    (
-        "compound commands",
-        "kernel",
-        "In a compound command, prefix every part `rtk` supports, but not a command whose exact output another command or a file needs, such as JSON",
-    ),
     ("plan line limit", "b-plan", "Keep every `line` value within 300 characters"),
     (
         "review follow-up default",

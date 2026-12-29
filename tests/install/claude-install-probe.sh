@@ -1383,6 +1383,28 @@ expect_ok "reinstall retiring a recorded rule"
 [ "$(jq -r '[.permissions.deny[] | select(startswith("Write("))] | length' "$root/claude/configs/settings.template.json")" = 0 ] || fail "the template must not ship Write(path) rules"
 echo "install probe passed: retired-rules"
 
+# --- RTK is no longer managed (ADR-076): recorded rules are retired, a leftover hook only warns --------
+home=$(fresh_home rtk-removed)
+claude="$home/.claude"
+run "$home"
+expect_ok "install before the RTK retirement"
+# Simulate the previous release: recorded rtk rules, plus the user's own rtk rule and RTK hook.
+jq '.permissions.ask += ["Bash(rtk git push *)", "Bash(rtk gain)"] | .permissions.deny += ["Bash(rtk git pull *)"]
+  | .hooks.PreToolUse += [{"matcher": "Bash", "hooks": [{"type": "command", "command": "rtk hook claude"}]}]' \
+  "$claude/settings.json" >"$work/s.json" && mv "$work/s.json" "$claude/settings.json"
+jq '.settings.permissions.ask += ["Bash(rtk git push *)"] | .settings.permissions.deny += ["Bash(rtk git pull *)"]' \
+  "$claude/b-agentic/install.json" >"$work/m.json" && mv "$work/m.json" "$claude/b-agentic/install.json"
+rtk_warnings() { grep -c 'rtk init -g --uninstall' <<<"$err" || true; }
+for mode in --dry-run -y; do
+  run "$home" "$mode"
+  expect_ok "sync $mode over an install with an RTK hook"
+  [ "$(rtk_warnings)" = 1 ] || fail "sync $mode must warn once about the RTK hook: $err"
+done
+[ "$(jq -c '[.permissions | (.ask + .deny)[] | select(startswith("Bash(rtk "))]' "$claude/settings.json")" = '["Bash(rtk gain)"]' ] || fail "only the user's rtk rule may stay: $(jq -c .permissions "$claude/settings.json")"
+[ "$(jq '[.hooks.PreToolUse[].hooks[] | select(.command == "rtk hook claude")] | length' "$claude/settings.json")" = 1 ] || fail "the user's RTK hook must stay as it is"
+if grep -F 'Tools not found on PATH' <<<"$out" | grep -qw rtk; then fail "rtk must no longer be a prerequisite: $out"; fi
+echo "install probe passed: rtk-removed"
+
 # --- bootstrap: dry-run mutates nothing, clones stay out of ~/.pi --------------------------------
 home=$(fresh_home bootstrap)
 run "$home" --dry-run --ref='bad ref'
@@ -1931,10 +1953,7 @@ if pid == 0:
             "PROBE_CURL_LOG",
             "PROBE_CURL_FAIL_URL",
             "PROBE_BIN_TARGET",
-            "PROBE_RTK_LOG",
             "PROBE_TRACE_LOG",
-            "PROBE_RTK_BAD_UTF8",
-            "PROBE_RTK_SIGINT",
         )
         if k in os.environ
     }
@@ -2031,13 +2050,6 @@ mkdir -p "$present_stubs"
 for tool in claude codegraph herdr-app; do
   printf '#!/bin/sh\nexit 0\n' >"$present_stubs/$tool"
 done
-cat >"$present_stubs/rtk" <<'SH'
-#!/bin/sh
-if [ "$1" = "init" ] && [ "$2" = "--show" ]; then
-  printf '[ok] settings.json: RTK hooks configured (PreToolUse)\n'
-fi
-exit 0
-SH
 chmod +x "$present_stubs"/*
 
 # tui_run <home> <command> [answers...]: the command on a pty with the answers typed in order.
@@ -2127,7 +2139,7 @@ for util in bash sh env python3 git bun jq cat echo mkdir rm mv cp ln chmod touc
     ln -sf "$resolved" "$novendor/$util"
   fi
 done
-for forbidden in claude rtk codegraph herdr-app curl; do
+for forbidden in claude codegraph herdr-app curl; do
   if PATH="$novendor" command -v "$forbidden" >/dev/null 2>&1; then
     fail "novendor PATH must not contain $forbidden"
   fi
@@ -2153,12 +2165,9 @@ case "$url" in
     printf '#!/bin/sh\nmkdir -p "%s"\nprintf "#!/bin/sh\\nexit 0\\n" >"%s/claude"\nchmod +x "%s/claude"\n' \
       "$PROBE_BIN_TARGET" "$PROBE_BIN_TARGET" "$PROBE_BIN_TARGET"
     ;;
-  https://raw.githubusercontent.com/rtk-ai/rtk/*)
-    printf '#!/bin/sh\nmkdir -p "$HOME/.local/bin"\ncat >"$HOME/.local/bin/rtk" <<'"'"'RTK'"'"'\n#!/bin/sh\necho "rtk $*" >>"%s"\nif [ -n "${PROBE_TRACE_LOG:-}" ]; then echo "rtk $*" >>"$PROBE_TRACE_LOG"; fi\nif [ "$1" = init ] && [ "$2" = --show ]; then\n  if [ -n "${PROBE_RTK_BAD_UTF8:-}" ]; then\n    printf "\\377\\376\\375\\n"\n    exit 0\n  fi\n  if [ -n "${PROBE_RTK_SIGINT:-}" ]; then\n    kill -INT $$\n  fi\n  if [ -f "$HOME/.rtk-hook-done" ]; then\n    printf "[ok] settings.json: RTK hooks configured (PreToolUse)\\n"\n  else\n    printf "[--] settings.json: not configured\\n"\n  fi\n  exit 0\nfi\nif [ "$1" = init ] && [ "$2" = -g ] && [ "$3" = --hook-only ] && [ "$4" = --auto-patch ]; then\n  touch "$HOME/.rtk-hook-done"\n  exit 0\nfi\nexit 0\nRTK\nchmod +x "$HOME/.local/bin/rtk"\n' "$PROBE_RTK_LOG"
-    ;;
   https://raw.githubusercontent.com/colbymchenry/codegraph/*)
-    printf '#!/bin/sh\nmkdir -p "%s"\nprintf "#!/bin/sh\\nexit 0\\n" >"%s/codegraph"\nchmod +x "%s/codegraph"\n' \
-      "$PROBE_BIN_TARGET" "$PROBE_BIN_TARGET" "$PROBE_BIN_TARGET"
+    # Into ~/.local/bin, as its installer does, so the off-PATH warning has a tool to name.
+    printf '#!/bin/sh\nmkdir -p "$HOME/.local/bin"\nprintf "#!/bin/sh\\nexit 0\\n" >"$HOME/.local/bin/codegraph"\nchmod +x "$HOME/.local/bin/codegraph"\n'
     ;;
   https://releases.herdr.dev/app/install.sh)
     printf '#!/bin/sh\nmkdir -p "%s"\nprintf "#!/bin/sh\\nexit 0\\n" >"%s/herdr-app"\nchmod +x "%s/herdr-app"\n' \
@@ -2188,81 +2197,46 @@ prove_curl_log() {
 home=$(fresh_home vendor-accept)
 vbin="$work/vbin-accept"
 curl_log="$work/curl-accept.log"
-rtk_log="$work/rtk-accept.log"
 trace_log="$work/trace-accept.log"
 : >"$curl_log"
-: >"$rtk_log"
 : >"$trace_log"
 # shellcheck disable=SC2016
 manifest_check='!test -f "$HOME/.claude/b-agentic/install.json"'
-tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_BIN_TARGET="$vbin" PROBE_RTK_LOG="$rtk_log" PROBE_TRACE_LOG="$trace_log" \
-  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y "$manifest_check" y y y y y)
+tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_BIN_TARGET="$vbin" PROBE_TRACE_LOG="$trace_log" \
+  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y "$manifest_check" y y y)
 expected_trace=$(
   cat <<'TRACE'
 curl -fsSL https://claude.ai/install.sh
-curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh
 curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh
 curl -fsSL https://releases.herdr.dev/app/install.sh
-rtk init --show
-rtk init -g --hook-only --auto-patch
 TRACE
 )
 [ "$(cat "$trace_log")" = "$expected_trace" ] || fail "AC-1 ordered trace mismatch: $(cat "$trace_log")"
 grep -Fq '.local/bin' <<<"$tui_out" || fail "AC-1 must warn to add ~/.local/bin to PATH: $tui_out"
-[ -x "$vbin/claude" ] && [ -x "$home/.local/bin/rtk" ] && [ -x "$vbin/codegraph" ] && [ -x "$vbin/herdr-app" ] || fail "AC-1 stubs were not installed"
+[ -x "$vbin/claude" ] && [ -x "$home/.local/bin/codegraph" ] && [ -x "$vbin/herdr-app" ] || fail "AC-1 stubs were not installed"
 grep -Fq 'open Herdr once' <<<"$(flat "$tui_out")" || fail "AC-1 must tell the user to open Herdr once when its config home is missing: $tui_out"
 if grep -Fq 'Install or update herdr-mods' <<<"$tui_out"; then fail "AC-1 must not offer herdr-mods without a Herdr config home: $tui_out"; fi
 [ ! -e "$home/.config/herdr-app" ] || fail "AC-1 b-agentic must never create the Herdr config home"
 
-# AC-2: decline (n / Enter) -> no curl or rtk init call, b-agentic installed.
+# AC-2: decline (n / Enter) -> no curl call, b-agentic installed.
 home=$(fresh_home vendor-decline)
 curl_log="$work/curl-decline.log"
-rtk_log="$work/rtk-decline.log"
 : >"$curl_log"
-: >"$rtk_log"
-tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_BIN_TARGET="$work/vbin-decline" PROBE_RTK_LOG="$rtk_log" \
-  tui_run_path "$home" "$curl_bin:$novendor" "$piped_install" "" y n "" n n)
+tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_BIN_TARGET="$work/vbin-decline" \
+  tui_run_path "$home" "$curl_bin:$novendor" "$piped_install" "" y n "" n)
 [ ! -s "$curl_log" ] || fail "AC-2 declining must not call curl: $(cat "$curl_log")"
-[ ! -s "$rtk_log" ] || fail "AC-2 declining must not call rtk: $(cat "$rtk_log")"
 [ -f "$home/.claude/b-agentic/install.json" ] || fail "AC-2 b-agentic must still install"
 
-# AC-3: rtk in ~/.local/bin with hook unconfigured -> prompts once; re-run when configured -> no hook prompt.
-home=$(fresh_home vendor-rtk-hook)
+# AC-3: an rtk the user keeps in ~/.local/bin is never run, and no question names it (ADR-076).
+home=$(fresh_home vendor-rtk-kept)
 mkdir -p "$home/.local/bin"
-vbin="$work/vbin-rtk-hook"
-mkdir -p "$vbin"
-printf '#!/bin/sh\nexit 0\n' >"$vbin/claude"
-printf '#!/bin/sh\nexit 0\n' >"$vbin/codegraph"
-printf '#!/bin/sh\nexit 0\n' >"$vbin/herdr-app"
-chmod +x "$vbin/claude" "$vbin/codegraph" "$vbin/herdr-app"
-rtk_log="$work/rtk-hook-only.log"
+rtk_log="$work/rtk-kept.log"
 : >"$rtk_log"
-cat >"$home/.local/bin/rtk" <<SH
-#!/bin/sh
-echo "rtk \$*" >>"$rtk_log"
-if [ "\$1" = init ] && [ "\$2" = --show ]; then
-  if [ -f "\$HOME/.rtk-hook-done" ]; then
-    printf '[ok] settings.json: RTK hooks configured (PreToolUse)\n'
-  else
-    printf '[--] settings.json: not configured\n'
-  fi
-  exit 0
-fi
-if [ "\$1" = init ] && [ "\$2" = -g ] && [ "\$3" = --hook-only ] && [ "\$4" = --auto-patch ]; then
-  touch "\$HOME/.rtk-hook-done"
-  exit 0
-fi
-exit 0
-SH
+printf '#!/bin/sh\necho "rtk $*" >>"%s"\nexit 0\n' "$rtk_log" >"$home/.local/bin/rtk"
 chmod +x "$home/.local/bin/rtk"
-tui_out=$(tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y y)
-grep -Fq 'Configure RTK Claude Code hook' <<<"$tui_out" || fail "AC-3 hook prompt missing when unconfigured: $tui_out"
-grep -Fxq 'rtk init -g --hook-only --auto-patch' "$rtk_log" || fail "AC-3 hook command did not run: $(cat "$rtk_log")"
-: >"$rtk_log"
-tui_out=$(tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y)
-if grep -Fq 'Configure RTK Claude Code hook' <<<"$tui_out"; then fail "AC-3 hook prompt must not appear once configured: $tui_out"; fi
-grep -Fxq 'rtk init --show' "$rtk_log" || fail "AC-3 rtk init --show did not run"
-if grep -Fq 'hook-only' "$rtk_log"; then fail "AC-3 must not re-run hook init when configured"; fi
+tui_out=$(tui_run_path "$home" "$curl_bin:$present_stubs:$novendor" "$piped_install" "" y)
+[ ! -s "$rtk_log" ] || fail "AC-3 the installer must not run rtk: $(cat "$rtk_log")"
+if grep -Eq 'Install rtk|RTK [A-Za-z ]*hook \(' <<<"$(flat "$tui_out")"; then fail "AC-3 no question may name rtk: $tui_out"; fi
 
 # AC-5: -y, --dry-run, --uninstall, --statusline-only on terminal + non-terminal stdout -> no vendor prompt or curl.
 home=$(fresh_home vendor-modes)
@@ -2288,8 +2262,8 @@ env -u CLAUDE_CONFIG_DIR -u B_AGENTIC_CLAUDE_DIR -u B_AGENTIC_CLICKUP_MCP PROBE_
 # AC-7: curl missing -> warning names skipped tools, all three curl prompts absent, exit 0.
 home=$(fresh_home vendor-nocurl)
 tui_out=$(tui_run_path "$home" "$novendor" "$piped_install" "" y)
-grep -Fq 'curl is not on PATH; skipped offering claude, rtk, codegraph, herdr-app' <<<"$tui_out" || fail "AC-7 missing curl warning absent: $tui_out"
-for skipped in claude rtk codegraph herdr-app; do
+grep -Fq 'curl is not on PATH; skipped offering claude, codegraph, herdr-app' <<<"$tui_out" || fail "AC-7 missing curl warning absent: $tui_out"
+for skipped in claude codegraph herdr-app; do
   if grep -Fq "Install $skipped" <<<"$tui_out"; then fail "AC-7 must not prompt for $skipped when curl is missing: $tui_out"; fi
 done
 [ -f "$home/.claude/b-agentic/install.json" ] || fail "AC-7 b-agentic must complete when curl is missing"
@@ -2298,59 +2272,12 @@ done
 home=$(fresh_home vendor-fail)
 vbin="$work/vbin-fail"
 curl_log="$work/curl-fail.log"
-rtk_log="$work/rtk-fail.log"
 : >"$curl_log"
-: >"$rtk_log"
-tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_CURL_FAIL_URL="rtk-ai/rtk" PROBE_BIN_TARGET="$vbin" PROBE_RTK_LOG="$rtk_log" \
-  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y y y y y)
-grep -Fq 'rtk install exited with status 22' <<<"$tui_out" || fail "AC-8 failure warning missing: $tui_out"
-[ -x "$vbin/claude" ] && [ -x "$vbin/codegraph" ] && [ -x "$vbin/herdr-app" ] || fail "AC-8 remaining tools must still be offered and installed"
+tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_CURL_FAIL_URL="colbymchenry/codegraph" PROBE_BIN_TARGET="$vbin" \
+  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y y y y)
+grep -Fq 'codegraph install exited with status 22' <<<"$tui_out" || fail "AC-8 failure warning missing: $tui_out"
+[ -x "$vbin/claude" ] && [ -x "$vbin/herdr-app" ] || fail "AC-8 remaining tools must still be offered and installed"
 [ -f "$home/.claude/b-agentic/install.json" ] || fail "AC-8 b-agentic install must remain intact"
-
-# R2-3 regression: invalid UTF-8 from rtk init --show stays non-blocking and manifest stays intact.
-home=$(fresh_home vendor-rtk-utf8)
-vbin="$work/vbin-rtk-utf8"
-curl_log="$work/curl-utf8.log"
-rtk_log="$work/rtk-utf8.log"
-: >"$curl_log"
-: >"$rtk_log"
-tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_BIN_TARGET="$vbin" PROBE_RTK_LOG="$rtk_log" PROBE_RTK_BAD_UTF8=1 \
-  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y y y y y n)
-[ -f "$home/.claude/b-agentic/install.json" ] || fail "R2-3 utf8 manifest missing"
-grep -Fxq 'rtk init --show' "$rtk_log" || fail "R2-3 utf8 rtk init --show did not run"
-
-# R2-3 regression: KeyboardInterrupt during rtk init --show is caught and returns cleanly with manifest intact.
-home=$(fresh_home vendor-rtk-sigint)
-mkdir -p "$home/.local/bin"
-vbin="$work/vbin-rtk-sigint"
-mkdir -p "$vbin"
-printf '#!/bin/sh\nexit 0\n' >"$vbin/claude"
-printf '#!/bin/sh\nexit 0\n' >"$vbin/codegraph"
-printf '#!/bin/sh\nexit 0\n' >"$vbin/herdr-app"
-chmod +x "$vbin/claude" "$vbin/codegraph" "$vbin/herdr-app"
-cat >"$home/.local/bin/rtk" <<'SH'
-#!/bin/sh
-exit 0
-SH
-chmod +x "$home/.local/bin/rtk"
-tui_out=$(
-  PYTHONPATH="$root/tooling/install" HOME="$home" PATH="$vbin:$novendor" python3 - <<'PY'
-import io, vendor_tools
-class StubUi:
-    interactive = True
-    def confirm(self, q, default=False):
-        return True
-    def step(self, t, d=None):
-        pass
-def boom(path):
-    raise KeyboardInterrupt
-vendor_tools.rtk_hook_configured = boom
-w, _ = vendor_tools.offer("claude", StubUi())
-assert any("cancelled" in item for item in w), w
-print("sigint-ok")
-PY
-)
-grep -Fq 'sigint-ok' <<<"$tui_out" || fail "R2-3 sigint check failed: $tui_out"
 
 # Herdr (ADR-051). AC-9: with herdr-app found and its config home present, the excluded modes never prompt or call curl.
 curl_log="$work/curl-herdr-modes.log"
@@ -2415,7 +2342,6 @@ mkdir -p "$vbin"
 for tool in claude codegraph; do
   printf '#!/bin/sh\nexit 0\n' >"$vbin/$tool"
 done
-cp "$present_stubs/rtk" "$vbin/rtk"
 chmod +x "$vbin"/*
 tui_out=$(PROBE_CURL_LOG="$work/curl-herdr-declined.log" PROBE_BIN_TARGET="$vbin" tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y n)
 if grep -Fq 'herdr-mods' <<<"$(flat "$tui_out")" || grep -Fq 'open Herdr once' <<<"$(flat "$tui_out")"; then fail "AC-6 a declined app step must leave no herdr-mods prompt or line: $tui_out"; fi
@@ -2492,13 +2418,8 @@ class Ui:
         pass
 
 
-real_present, real_pi_hook = vendor_tools.pi_rtk_hook_present, vendor_tools._run_pi_hook
-pi_ran = []
-
-
-def run(runtime, answers, rc=0, boom=None, creates=None, hook=True, pi_hook=True):
+def run(runtime, answers, rc=0, boom=None, creates=None):
     ran = []
-    pi_ran.clear()
 
     def fake(command):
         ran.append(command)
@@ -2509,26 +2430,22 @@ def run(runtime, answers, rc=0, boom=None, creates=None, hook=True, pi_hook=True
         return rc
 
     vendor_tools._run_shell = fake
-    def fake_pi_hook(rtk_path):
-        pi_ran.append(rtk_path)
-        if boom is not None:
-            raise boom
-        return rc
-
-    vendor_tools.rtk_hook_configured = lambda path: hook
-    vendor_tools.pi_rtk_hook_present = lambda: pi_hook
-    vendor_tools._run_pi_hook = fake_pi_hook
     ui = Ui(answers)
     warnings, installed = vendor_tools.offer(runtime, ui)
     return ui, ran, warnings, installed
 
 
-for name in ("claude", "pi", "rtk", "codegraph", "curl"):
+for name in ("claude", "pi", "codegraph", "curl"):
     stub(name)
 
-# Order and parity: herdr-app is the last tool of every runtime, with the same command.
+# Order and parity: herdr-app is the last tool of every runtime, with the same command, and none offers rtk.
 for runtime, tools in vendor_tools.RUNTIME_TOOLS.items():
     assert tools[-1] == ("herdr-app", APP), (runtime, tools)
+    assert "rtk" not in [name for name, _ in tools], (runtime, tools)
+
+# A cancelled tool install warns and stops the offers.
+ui, ran, warnings, installed = run("pi", [KeyboardInterrupt()])
+assert warnings == ["herdr-app install cancelled"] and ran == [], warnings
 
 # The app is missing: declined, accepted, failed.
 ui, ran, warnings, installed = run("pi", [False])
@@ -2562,81 +2479,17 @@ assert warnings == ["herdr-mods install cancelled"], warnings
 ui, ran, warnings, installed = run("pi", [True], boom=OSError("no sh"))
 assert warnings == ["could not run herdr-mods install: no sh"], warnings
 
-# Each RTK hook is asked before herdr-mods, only on its runtimes and only when missing.
-CLAUDE_HOOK_Q = f"Configure RTK Claude Code hook ({vendor_tools.RTK_HOOK_CMD})?"
-PI_HOOK_Q = f"Configure RTK Pi hook ({vendor_tools.RTK_PI_HOOK_CMD})?"
-ui, ran, warnings, installed = run("claude", [False, False], hook=False, pi_hook=False)
-assert ui.questions == [CLAUDE_HOOK_Q, MODS_Q], ui.questions
-ui, ran, warnings, installed = run("pi", [False, False], hook=False, pi_hook=False)
-assert ui.questions == [PI_HOOK_Q, MODS_Q] and pi_ran == [] and installed == set(), (ui.questions, pi_ran, installed)
-ui, ran, warnings, installed = run("pi", [True, False], pi_hook=False)
-assert pi_ran == [str(bin_dir / "rtk")] and installed == {"rtk-pi-hook"} and warnings == [], (pi_ran, installed, warnings)
-ui, ran, warnings, installed = run("all", [False, False, False], hook=False, pi_hook=False)
-assert ui.questions == [CLAUDE_HOOK_Q, PI_HOOK_Q, MODS_Q], ui.questions
-for runtime in ("claude", "pi"):
+# RTK is gone (ADR-076): an rtk on PATH adds no question, and no install or hook command is left.
+stub("rtk")
+for runtime in ("claude", "pi", "all"):
     ui, ran, warnings, installed = run(runtime, [False])
     assert ui.questions == [MODS_Q], (runtime, ui.questions)
+unstub("rtk")
+assert not any(name.startswith("RTK_") for name in vars(vendor_tools)), "no rtk command may remain"
 
-# OpenCode is no longer a vendor-tool runtime or a hook owner (ADR-068).
+# OpenCode is no longer a vendor-tool runtime (ADR-068).
 assert "opencode" not in vendor_tools.RUNTIME_TOOLS
 assert not hasattr(vendor_tools, "OPENCODE_INSTALL_CMD")
-assert not hasattr(vendor_tools, "RTK_OPENCODE_HOOK_CMD")
-ui, ran, warnings, installed = run("all", [False, False], pi_hook=False)
-assert ui.questions == [PI_HOOK_Q, MODS_Q], ui.questions
-ui, ran, warnings, installed = run("all", [False, False], hook=False)
-assert ui.questions == [CLAUDE_HOOK_Q, MODS_Q], ui.questions
-
-# A failed, unrunnable, or cancelled Pi hook only warns, and herdr-mods is still asked.
-ui, ran, warnings, installed = run("pi", [True, False], rc=2, pi_hook=False)
-assert warnings == ["rtk Pi hook init exited with status 2"] and installed == set() and ui.questions == [PI_HOOK_Q, MODS_Q], warnings
-ui, ran, warnings, installed = run("pi", [True, False], boom=OSError("no exec"), pi_hook=False)
-assert warnings == ["could not set up the rtk Pi hook: no exec"] and ui.questions == [PI_HOOK_Q, MODS_Q], warnings
-ui, ran, warnings, installed = run("pi", [KeyboardInterrupt(), False], pi_hook=False)
-assert warnings == ["rtk Pi hook init cancelled"] and pi_ran == [] and ui.questions == [PI_HOOK_Q, MODS_Q], warnings
-
-
-def run_unpatched(answers, present=real_present):
-    vendor_tools.pi_rtk_hook_present, vendor_tools._run_pi_hook = present, real_pi_hook
-    ui = Ui(answers)
-    warnings, installed = vendor_tools.offer("pi", ui)
-    return ui, warnings, installed
-
-
-# The hook counts as present for a file or a link, even a dangling one.
-pi_hook_file = home / ".pi" / "agent" / "extensions" / "rtk.ts"
-pi_hook_file.parent.mkdir(parents=True)
-pi_hook_file.write_text("// user content\n")
-ui, warnings, installed = run_unpatched([False])
-assert ui.questions == [MODS_Q], ui.questions
-pi_hook_file.unlink()
-pi_hook_file.symlink_to(base / "nowhere")
-ui, warnings, installed = run_unpatched([False])
-assert ui.questions == [MODS_Q], ui.questions
-pi_hook_file.unlink()
-
-
-def unreadable():
-    raise PermissionError(13, "Permission denied")
-
-
-ui, warnings, installed = run_unpatched([False], present=unreadable)
-assert ui.questions == [MODS_Q] and len(warnings) == 1 and "could not set up the rtk Pi hook" in warnings[0], warnings
-
-# The real command: exact arguments, and no PI_CODING_AGENT_DIR in the child.
-pi_log = base / "rtk-pi.log"
-(bin_dir / "rtk").write_text(f'#!/bin/sh\necho "$* dir=${{PI_CODING_AGENT_DIR-unset}} home=$HOME" >>"{pi_log}"\n')
-os.environ["PI_CODING_AGENT_DIR"] = str(home / ".pi" / "agent")
-ui, warnings, installed = run_unpatched([True, False])
-assert pi_log.read_text() == f"init -g --agent pi --hook-only --auto-patch dir=unset home={home}\n", pi_log.read_text()
-assert installed == {"rtk-pi-hook"} and warnings == [], (installed, warnings)
-assert os.environ.pop("PI_CODING_AGENT_DIR") == str(home / ".pi" / "agent")
-stub("rtk")
-
-# No rtk: the Pi hook is never offered.
-unstub("rtk")
-ui, ran, warnings, installed = run("pi", [False, False], pi_hook=False)
-assert PI_HOOK_Q not in ui.questions and pi_ran == [], ui.questions
-stub("rtk")
 
 # HERDR_APP_HOME: an existing folder is used, a missing one is named in the line, an empty value is ignored.
 other = base / "other-herdr"

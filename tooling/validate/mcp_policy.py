@@ -237,7 +237,7 @@ GH_DECISIONS = {
 }
 
 # Destructive spellings the option-placement and combined-flag deny rules must catch, and their
-# safe neighbours that must stay allowed. Each runs plain and under `rtk`.
+# safe neighbours that must stay allowed.
 DESTRUCTIVE_DECISIONS = {
     "git clean -f": "deny",
     "git clean -fd": "deny",
@@ -272,7 +272,6 @@ DESTRUCTIVE_DECISIONS = {
 }
 
 # Spellings that set the commit author or committer and must ask, and their neighbours that must stay allowed.
-# Each runs plain and under `rtk`.
 IDENTITY_DECISIONS = {
     "git -c user.email=a@b.c commit -m x": "ask",
     "git -c user.name=X -c user.email=a@b.c commit -m x": "ask",
@@ -319,8 +318,7 @@ IDENTITY_DECISIONS = {
     "echo $GIT_AUTHOR_NAME": "allow",
 }
 
-# The spellings `b-commit` rules out, which must ask, and their neighbours that must stay allowed. Each runs plain
-# and under `rtk`.
+# The spellings `b-commit` rules out, which must ask, and their neighbours that must stay allowed.
 STAGING_DECISIONS = {
     "git add -A": "ask",
     "git add -A .": "ask",
@@ -387,20 +385,24 @@ def glob_matches(pattern: str, command: str) -> bool:
 
 def push_decision_errors(allow: set[str], ask: set[str], deny: set[str]) -> list[str]:
     """Check concrete push, PR, destructive, and identity commands against the rendered rules in deny, ask, allow order."""
-    errors: list[str] = []
     deny_patterns, ask_patterns = bash_patterns(deny), bash_patterns(ask)
+    errors = rtk_rule_errors("shell policy", bash_patterns(allow | ask | deny))
     for command, expected in SHELL_DECISIONS.items():
-        for prefix in ("", "rtk "):
-            full = prefix + command
-            if any(glob_matches(pattern, full) for pattern in deny_patterns):
-                actual = "deny"
-            elif any(glob_matches(pattern, full) for pattern in ask_patterns):
-                actual = "ask"
-            else:
-                actual = "allow" if "Bash" in allow else "unmatched"
-            if actual != expected:
-                errors.append(f"shell policy: {full!r} resolves to {actual}, expected {expected}")
+        if any(glob_matches(pattern, command) for pattern in deny_patterns):
+            actual = "deny"
+        elif any(glob_matches(pattern, command) for pattern in ask_patterns):
+            actual = "ask"
+        else:
+            actual = "allow" if "Bash" in allow else "unmatched"
+        if actual != expected:
+            errors.append(f"shell policy: {command!r} resolves to {actual}, expected {expected}")
     return errors
+
+
+def rtk_rule_errors(label: str, patterns: list[str]) -> list[str]:
+    """RTK is not managed (ADR-076), so no rendered shell rule may name it."""
+    named = sorted(pattern for pattern in patterns if pattern.startswith("rtk "))
+    return [f"{label}: {len(named)} rules start with rtk, first {named[0]!r}"] if named else []
 
 
 def agent_tools(agent: str) -> list[str]:
@@ -417,16 +419,14 @@ def pi_push_errors(bash: dict[str, str]) -> list[str]:
 @functools.cache
 def ordered_push_errors(rules: tuple[tuple[str, str], ...]) -> tuple[str, ...]:
     # Cached on the rules in order: most regression variants change another table, and this match is the costly part.
-    errors: list[str] = []
+    errors = rtk_rule_errors("pi shell policy", [pattern for pattern, _ in rules])
     for command, expected in SHELL_DECISIONS.items():
-        for prefix in ("", "rtk "):
-            full = prefix + command
-            actual = None
-            for pattern, verdict in rules:
-                if glob_matches(pattern, full):
-                    actual = verdict
-            if actual != expected:
-                errors.append(f"pi shell policy: {full!r} resolves to {actual}, expected {expected}")
+        actual = None
+        for pattern, verdict in rules:
+            if glob_matches(pattern, command):
+                actual = verdict
+        if actual != expected:
+            errors.append(f"pi shell policy: {command!r} resolves to {actual}, expected {expected}")
     return tuple(errors)
 
 
@@ -747,12 +747,9 @@ def main() -> int:
             errors.append(f"{name} is private-read and must ask")
     for pattern in (
         "Bash(git push *)",
-        "Bash(rtk git push *)",
         "Bash(gh pr create)",
         "Bash(gh pr create *)",
-        "Bash(rtk gh pr create *)",
         "Bash(gh auth switch *)",
-        "Bash(rtk gh auth switch *)",
     ):
         if pattern not in ask:
             errors.append(f"push, PR creation, and account switching must ask before running: {pattern}")
@@ -764,7 +761,6 @@ def main() -> int:
             errors.append(f"repository-local tool must not prompt: {tool}")
     for pattern in (
         "Bash(git push)",
-        "Bash(rtk git push)",
         "Bash(gh pr merge *)",
         "Bash(gh repo delete *)",
         "Bash(gh auth login *)",
@@ -779,7 +775,7 @@ def main() -> int:
         "Bash(git clean * -f*)",
         "Bash(git reset * --hard)",
         "Bash(git branch --delete --force*)",
-        "Bash(rtk rm -r -f*)",
+        "Bash(rm -r -f*)",
         "Bash(rm --recursive --force*)",
         "Bash(sudo *)",
         "Bash(doas *)",

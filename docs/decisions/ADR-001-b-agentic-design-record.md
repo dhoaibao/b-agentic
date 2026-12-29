@@ -224,16 +224,15 @@ external transmission.
 Deny-rule syntax and hook exit-code behavior follow Claude Code's documented contracts but
 were not exercised against a live session; the offline hook probe covers only the scripts.
 
-The deny list is long on purpose (measured 2026-12-22): the settings template holds 746 deny
-rules, 19,058 characters, of which 366 are `rtk` forms. In auto mode Claude Code 2.1.353 or later
-also shows deny rules to the model, up to a cap: one session listed part of them and counted
-383 as not shown. Every rule stays. By
+The deny list is long on purpose: the settings template holds 392 deny rules, 9,215 characters
+(counted 2026-12-29, after [ADR-076](ADR-076-rtk-removed.md) removed the `rtk` twins). In auto mode
+Claude Code 2.1.353 or later also shows deny rules to the model, up to a cap (seen 2026-12-22 on the
+longer list). Every rule stays. By
 [Claude Code's documentation](https://code.claude.com/docs/en/permissions), a trailing ` *` also
-matches the bare command only when it is the rule's only wildcard, so 70 of the 154 pairs
-`Bash(X)` and `Bash(X *)` could be merged (1,518 characters, 8%), and the other 84, such as
+matches the bare command only when it is the rule's only wildcard, so 38 of the 83 pairs
+`Bash(X)` and `Bash(X *)` could be merged (758 characters, 8%), and the other 45, such as
 `git push * main`, could not. With the cap, a shorter list would probably show other rules
-instead of saving context (inferred, not measured). The `rtk` forms stay because no managed hook checks
-shell commands and RTK's hook rewrites a command to its `rtk` form. Reopen this when the cap
+instead of saving context (inferred, not measured). Reopen this when the cap
 goes away, when `/context` shows a material cost
 ([measure token cost](../runbooks/measure-token-cost.md)), or when the documented matching changes.
 
@@ -413,10 +412,8 @@ frozen Pi installer). Without an explicit `y` on a post-sync interactive `[y/N]`
 prompt (skipped under `-y`, `--dry-run`, `--uninstall`, `--statusline-only`,
 non-terminal stdout, or no `/dev/tty`; superseded in part by
 [ADR-033](ADR-033-opt-in-vendor-tool-installs.md)), it runs no vendor installers:
-missing `rtk`, `codegraph`, `bunx`, and `claude` are reported; interactively, it
+missing `codegraph`, `bunx`, and `claude` are reported; interactively, it
 offers `curl -fsSL https://claude.ai/install.sh | bash`,
-`curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh`,
-`rtk init -g --hook-only --auto-patch`,
 `curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh`, and
 `curl -fsSL https://releases.herdr.dev/app/install.sh | sh`, then, on every interactive run once the app and
 its config home (`~/.config/herdr-app`, or a non-empty `HERDR_APP_HOME`) exist,

@@ -11,8 +11,6 @@ import shutil
 import sys
 from pathlib import Path
 
-from session_readiness import check_session_tools
-
 SERVERS = (
     "codegraph",
     "context7",
@@ -105,13 +103,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--home", help="Inspect this home's default MCP configuration.")
     parser.add_argument("--config", help="Inspect this explicit MCP config file.")
-    parser.add_argument("--session-tools", action="store_true")
     parser.add_argument("--allow-degraded", action="store_true")
     args = parser.parse_args()
-    if args.session_tools:
-        ready, detail = check_session_tools()
-        print(f"session-tools: {detail}")
-        return 0 if ready else 1
 
     label = "Claude Code"
     config_path = configured_path(args.home, args.config)

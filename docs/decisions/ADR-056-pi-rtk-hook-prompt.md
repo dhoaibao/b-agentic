@@ -1,6 +1,7 @@
 # ADR-056: Opt-in RTK hook prompt for Pi
 
-- Status: Accepted
+- Status: Superseded
+- Superseded by [ADR-076](ADR-076-rtk-removed.md): RTK is removed, so no hook is offered.
 - Date: 2026-12-12
 - Supersedes: [ADR-033](ADR-033-opt-in-vendor-tool-installs.md) in part (the "Pi never runs `rtk init`" rule)
 - Refines: [ADR-034](ADR-034-all-runtimes-install.md) (`--runtime=all` may ask two hook prompts)

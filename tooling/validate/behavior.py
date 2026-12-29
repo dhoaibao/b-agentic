@@ -44,7 +44,7 @@ KERNEL_CONSOLIDATION_REGRESSION = {
         "define success, make the smallest coherent change, and verify its observable outcome",
         "Auto-run repository-local commands and edits, including build, test, package, and scripts",
         "likely-secret files (`.env`, `*.pem`, `credentials.*`, `secrets.*`)",
-        "Use native `Read`/`Edit`/`Write` (plus `Glob`/`Grep` where the build has them, else `rtk rg`/`fdfind`, not shell `grep`/`find`) for edits, configs, docs, and unindexed code",
+        "Use native `Read`/`Edit`/`Write` (plus `Glob`/`Grep` where the build has them, else `rg`/`fdfind`, not shell `grep`/`find`) for edits, configs, docs, and unindexed code",
         "use the local fallback when prerequisites are unavailable.",
     ),
 }
@@ -117,7 +117,7 @@ BRANCH_FRESHNESS_REGRESSION = {
     "intended_behavior": "A run or edit task fetches the current branch once first and stops for the user to pull when behind or diverged.",
     "required_clauses": (
         "Before the main session starts a run or edit task on a branch",
-        "runs `rtk git fetch origin <branch>` once",
+        "runs `git fetch origin <branch>` once",
         "if behind or diverged, report counts, stop, and tell the user to pull; never pull yourself",
         "No `origin` or remote branch, or a detached HEAD: say so and continue",
         "any other fetch failure: report and ask",
@@ -125,19 +125,20 @@ BRANCH_FRESHNESS_REGRESSION = {
 }
 
 # Regression: unscoped Git diffs could expose protected content without a
-# literal path token, and RTK guidance must not weaken that protection.
+# literal path token, and no command wrapper may weaken that protection.
 SHELL_POLICY_REGRESSION = {
     "observed_failure": (
-        "Kernel designated RTK and modern replacements, but unscoped Git content reads bypassed path protection."
+        "The kernel designated a command wrapper and modern replacements, but unscoped Git content reads "
+        "bypassed path protection."
     ),
     "intended_behavior": (
-        "Require RTK for supported command families while allowing regular repository-local "
-        "commands, and require approval for unscoped Git content reads."
+        "Allow regular repository-local commands, keep managed denials and runtime permissions, "
+        "and never read a likely-secret file without permission."
     ),
     "required_clauses": (
-        "RTK never bypasses these protections",
-        "Use `rtk` for every command family it supports",
-        "except rule 6 file I/O",
+        "Follow managed denials and runtime permissions",
+        "No command wrapper bypasses these protections",
+        "never read, expose, or commit likely-secret files",
     ),
 }
 
@@ -155,7 +156,7 @@ NATIVE_FILE_TOOL_REGRESSION = {
     ),
     "required_clauses": (
         "including SKILL.md and outside-project reads",
-        "use shell to run commands, never ad-hoc file I/O via `cat`/`sed`/`head`/`batcat`/`rtk read`/`python`/`sd`",
+        "use shell to run commands, never ad-hoc file I/O via `cat`/`sed`/`head`/`batcat`/`python`/`sd`",
     ),
 }
 
@@ -263,7 +264,7 @@ SUBAGENT_PROMPT_BOUNDARY_CONTRACTS = {
         "Take latest released versions only from the main session's supplied `b-research` evidence.",
         "report a tool without that evidence as unverified",
         "is an evidence gap: report it and never rerun the command yourself",
-        "The main session runs `rtk git fetch origin <branch>` once, with no approval question,",
+        "The main session runs `git fetch origin <branch>` once, with no approval question,",
         "Proceed only when both counts are zero.",
         "the fetch or the comparison fails",
         "A clean surface is a valid result",
@@ -290,7 +291,7 @@ SUBAGENT_PROMPT_BOUNDARY_CONTRACTS = {
         "BLOCKED: current branch is not up to date with origin; synchronize it and rerun the audit.",
         "Do not transmit repository or private data or credentials for currentness checks",
         "it serves docs, not authoritative latest-release data, so latest released versions come only from approved outdated-check output the main session supplies",
-        "the main session runs `rtk git fetch origin <branch>` once, with no approval question,",
+        "the main session runs `git fetch origin <branch>` once, with no approval question,",
         "It never pulls, merges, rebases, or changes the working tree.",
         "If the evidence is missing, or the branch is behind or diverged, report only:",
         "Unpushed commits, no `origin`, no such branch on `origin`, or a detached HEAD does not change the verdict.",
@@ -1246,7 +1247,7 @@ def validate_cross_skill_contracts(errors: list[str]) -> None:
                 "For a breaking change only, add a `BREAKING CHANGE: <impact>` footer paragraph",
                 "exactly the attribution trailer lines (such as `Co-Authored-By`) that the runtime or harness instructions ask for",
                 "add none when they ask for none or attribution is disabled, and never invent one",
-                "`rtk git commit -F - <<'COMMIT_MSG_EOF'`",
+                "`git commit -F - <<'COMMIT_MSG_EOF'`",
                 "the quoted delimiter keeps backticks and `$()` literal and must not occur in the message",
             ),
         },
@@ -1391,12 +1392,12 @@ def validate_cross_skill_contracts(errors: list[str]) -> None:
         },
         # ADR-063: neither audit asks before the fetch; only b-agentic-audit needs both counts at zero.
         "skills/b-audit/SKILL.md": {
-            "required": ("`rtk git fetch origin <branch>` run once with no approval question",),
+            "required": ("`git fetch origin <branch>` run once with no approval question",),
             "forbidden": ("approved origin fetch", "both zero required"),
         },
         ".claude/skills/b-agentic-audit/SKILL.md": {
             "required": (
-                "`rtk git fetch origin <branch>` run once with no approval question",
+                "`git fetch origin <branch>` run once with no approval question",
                 "(both zero required)",
             ),
             "forbidden": ("approved origin fetch",),

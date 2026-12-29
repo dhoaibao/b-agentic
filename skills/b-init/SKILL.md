@@ -38,7 +38,7 @@ Initialize or refresh repo-local agent instruction docs. `AGENTS.md` is canonica
 ## Steps
 
 1. Confirm the target scope (repository root or a subtree) and whether this is a create, refresh, or reconcile operation.
-2. Run `rtk git status --short` before inspecting or changing the repository. Preserve unrelated changes.
+2. Run `git status --short` before inspecting or changing the repository. Preserve unrelated changes.
 3. Before drafting, inventory only the evidence needed for a useful guide:
    - language and package manifests, lockfiles, and the repository's actual lint, format, type, test, and CI configuration or scripts;
    - local canonical docs and any documented architecture or design decisions;
