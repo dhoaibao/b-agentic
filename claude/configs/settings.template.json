@@ -132,14 +132,7 @@
       "mcp__notion__notion-create-pages",
       "mcp__notion__notion-update-page",
       "mcp__notion__notion-get-setup-guide",
-      "mcp__notion__notion-get-sidebar-tabs",
-      "mcp__shadcn__get_project_registries",
-      "mcp__shadcn__list_items_in_registries",
-      "mcp__shadcn__search_items_in_registries",
-      "mcp__shadcn__get_item_examples_from_registries",
-      "mcp__shadcn__view_items_in_registries",
-      "mcp__shadcn__get_add_command_for_items",
-      "mcp__shadcn__get_audit_checklist"
+      "mcp__notion__notion-get-sidebar-tabs"
     ],
     "ask": [
       "Bash(git push)",
@@ -828,8 +821,7 @@
       "Skill(mcp__firecrawl__*)",
       "Skill(mcp__playwright__*)",
       "Skill(mcp__playwright_ext__*)",
-      "Skill(mcp__notion__*)",
-      "Skill(mcp__shadcn__*)"
+      "Skill(mcp__notion__*)"
     ],
     "deny": [
       "Bash(git pull)",

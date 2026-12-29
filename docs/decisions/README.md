@@ -78,3 +78,4 @@ its template, are in [docs/README.md](../README.md).
 - [ADR-074](ADR-074-needs-fixes-without-the-stopped-check.md): A NEEDS FIXES needs no result from a stopped last check
 - [ADR-075](ADR-075-repository-only-skills.md): A skill only this repository uses is generated into it, never installed
 - [ADR-076](ADR-076-rtk-removed.md): RTK is removed
+- [ADR-077](ADR-077-shadcn-removed.md): The shadcn MCP server is removed

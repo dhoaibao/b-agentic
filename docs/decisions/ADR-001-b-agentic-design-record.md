@@ -55,6 +55,9 @@ this record now describes what is left.
 Superseded in part by [ADR-070](ADR-070-drawio-removed.md): the draw.io component and optional skills were removed;
 this record is updated in place.
 
+Superseded in part by [ADR-077](ADR-077-shadcn-removed.md): the shadcn MCP server was removed; this record is
+updated in place.
+
 [ADR-059](ADR-059-opencode-replaces-pi.md) brought OpenCode back as a runtime
 rendered at install time, and [ADR-060](ADR-060-three-supported-runtimes.md)
 keeps Claude Code, Pi, and OpenCode all supported, with Pi main-flow parity
@@ -328,8 +331,8 @@ the ClickUp guard (removed by [ADR-006](ADR-006-retire-clickup-integration.md)),
 The ClickUp integration and related safety-hook decision in this section were
 superseded by [ADR-006](ADR-006-retire-clickup-integration.md).
 
-Eight base servers are configured in Claude Code's standard `mcpServers` shape:
-six are always installed, and the optional Notion and
+Seven base servers are configured in Claude Code's standard `mcpServers` shape:
+five are always installed, and the optional Notion and
 `playwright_ext` servers are added only after install opt-in.
 `references/mcp_operations.yaml` classifies every known tool, and each class maps to an allow or ask rule on
 `mcp__<server>__<tool>`; unclassified tools keep Claude Code's approval prompt.

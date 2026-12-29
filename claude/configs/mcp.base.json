@@ -54,11 +54,6 @@
     "notion": {
       "type": "http",
       "url": "https://mcp.notion.com/mcp"
-    },
-    "shadcn": {
-      "type": "stdio",
-      "command": "bunx",
-      "args": ["shadcn@latest", "mcp"]
     }
   }
 }

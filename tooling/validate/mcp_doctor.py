@@ -19,7 +19,6 @@ SERVERS = (
     "playwright",
     "playwright_ext",
     "notion",
-    "shadcn",
 )
 
 

@@ -150,7 +150,7 @@ jq -e '[.hooks.SessionStart[].hooks[].command | select(test("^/[^ ]*bun --no-env
 [ "$(jq -r '[.hooks.SessionStart[].hooks[] | select(.onFailure != null)] | length' "$claude/settings.json")" = 0 ] || fail "the spec context hook must fail open (no onFailure)"
 [ "$(jq -r '.statusLine.command | contains("b-agentic/bin/b-statusline.mjs")' "$claude/settings.json")" = true ] || fail "status line missing"
 [ "$(jq -r '[.hooks.PreToolUse[] | select(.matcher == "mcp__firecrawl__firecrawl_scrape") | .hooks[] | select(.command | contains("b-alexandria-guard.mjs")) | select(.onFailure == "block")] | length' "$claude/settings.json")" = 1 ] || fail "the scrape alexandria guard must run exactly once and fail closed"
-[ "$(jq -r '.mcpServers | keys | length' "$home/.claude.json")" = 6 ] || fail "base MCP servers: $(jq -c '.mcpServers | keys' "$home/.claude.json")"
+[ "$(jq -r '.mcpServers | keys | length' "$home/.claude.json")" = 5 ] || fail "base MCP servers: $(jq -c '.mcpServers | keys' "$home/.claude.json")"
 for server in notion playwright_ext; do
   [ "$(jq -r --arg s "$server" '.mcpServers | has($s)' "$home/.claude.json")" = false ] || fail "optional MCP server $server must not be installed by default"
 done
@@ -826,6 +826,49 @@ done
 [ "$before" = "$(tree "$home")" ] || fail "a refused component flag wrote files"
 echo "install probe passed: removed-components"
 
+# --- an upgrade retires the removed shadcn MCP server (ADR-077) ----------------------------------
+shadcn_entry='{"type":"stdio","command":"bunx","args":["shadcn@latest","mcp"]}'
+shadcn_allow='["mcp__shadcn__get_project_registries","mcp__shadcn__list_items_in_registries","mcp__shadcn__search_items_in_registries","mcp__shadcn__get_item_examples_from_registries","mcp__shadcn__view_items_in_registries","mcp__shadcn__get_add_command_for_items","mcp__shadcn__get_audit_checklist"]'
+shadcn_ask='["Skill(mcp__shadcn__*)"]'
+# seed_shadcn <home>: the state a release that still shipped the server left behind, plus one rule of the user's.
+seed_shadcn() {
+  local dir="$1/.claude"
+  run "$1"
+  expect_ok "install before shadcn was removed"
+  jq --argjson e "$shadcn_entry" --argjson allow "$shadcn_allow" --argjson ask "$shadcn_ask" '
+    .mcp.servers.shadcn = $e
+    | .settings.permissions.allow += ($allow - .settings.permissions.allow)
+    | .settings.permissions.ask += ($ask - .settings.permissions.ask)' \
+    "$dir/b-agentic/install.json" >"$work/m.json" && mv "$work/m.json" "$dir/b-agentic/install.json"
+  jq --argjson allow "$shadcn_allow" --argjson ask "$shadcn_ask" '
+    .permissions.allow += (($allow + ["mcp__shadcn__mine"]) - .permissions.allow)
+    | .permissions.ask += ($ask - .permissions.ask)' \
+    "$dir/settings.json" >"$work/s.json" && mv "$work/s.json" "$dir/settings.json"
+  jq --argjson e "$shadcn_entry" '.mcpServers.shadcn = $e' "$1/.claude.json" >"$work/c.json" && mv "$work/c.json" "$1/.claude.json"
+}
+shadcn_rules() { jq -c '[.permissions[][]? | select(type == "string" and contains("mcp__shadcn__"))]' "$1/.claude/settings.json"; }
+home=$(fresh_home removed-shadcn)
+seed_shadcn "$home"
+run "$home"
+expect_ok "upgrade over the removed shadcn server"
+[ "$(jq -r '.mcpServers | has("shadcn")' "$home/.claude.json")" = false ] || fail "the recorded shadcn server was not removed"
+[ "$(shadcn_rules "$home")" = '["mcp__shadcn__mine"]' ] || fail "only the user's own shadcn rule may stay: $(shadcn_rules "$home")"
+if jq -c '[.mcp.servers, .settings]' "$home/.claude/b-agentic/install.json" | grep -Fq shadcn; then fail "the manifest still records shadcn"; fi
+before=$(tree "$home")
+run "$home"
+expect_ok "re-run after shadcn was removed"
+[ "$before" = "$(tree "$home")" ] || fail "a re-run after the shadcn removal changed files"
+# An edited entry is the user's: it stays unchanged without a warning, and the managed rules still go.
+home=$(fresh_home removed-shadcn-edited)
+seed_shadcn "$home"
+jq '.mcpServers.shadcn.args += ["--mine"]' "$home/.claude.json" >"$work/c.json" && mv "$work/c.json" "$home/.claude.json"
+run "$home"
+expect_ok "upgrade over an edited shadcn server"
+[ "$(jq -c '.mcpServers.shadcn.args' "$home/.claude.json")" = '["shadcn@latest","mcp","--mine"]' ] || fail "an edited shadcn server must be kept unchanged"
+if grep -Fq shadcn <<<"$err"; then fail "an edited shadcn server must be kept without a warning: $err"; fi
+[ "$(shadcn_rules "$home")" = '["mcp__shadcn__mine"]' ] || fail "the managed shadcn rules must go even when the entry is kept: $(shadcn_rules "$home")"
+echo "install probe passed: removed-shadcn"
+
 # --- an upgrade from a release that shipped the PreToolUse guards without onFailure replaces them, never duplicates ---
 home=$(fresh_home hook-onfailure)
 claude="$home/.claude"
@@ -1148,7 +1191,7 @@ else
   printf '\n<!-- v2 -->\n' >>"$src2/skills/b-plan/SKILL.md"
   printf '\n<!-- v2 -->\n' >>"$src2/claude/agents/b-planner.md"
   printf '\n<!-- v2 kernel -->\n' >>"$src2/references/kernel.template.md"
-  jq '.mcpServers |= with_entries(if .key == "shadcn" then .value.args += ["--v2"] else . end)' "$src2/claude/configs/mcp.base.json" >"$work/mcp2.json"
+  jq '.mcpServers |= with_entries(if .key == "playwright" then .value.args += ["--v2"] else . end)' "$src2/claude/configs/mcp.base.json" >"$work/mcp2.json"
   mv "$work/mcp2.json" "$src2/claude/configs/mcp.base.json"
   old_skill=$(sha256sum "$root/skills/b-plan/SKILL.md" | cut -d' ' -f1)
   for mode in retry uninstall; do
@@ -1170,7 +1213,7 @@ else
       cmp -s "$src2/skills/b-plan/SKILL.md" "$claude/skills/b-plan/SKILL.md" || fail "the retry did not finish the skill update"
       cmp -s "$src2/claude/agents/b-planner.md" "$claude/agents/b-planner.md" || fail "the retry did not finish the agent update"
       grep -Fq '<!-- v2 kernel -->' "$claude/CLAUDE.md" || fail "the retry did not update the kernel block"
-      [ "$(jq -r '.mcpServers.shadcn.args | index("--v2") != null' "$home/.claude.json")" = true ] || fail "the retry did not update the MCP server"
+      [ "$(jq -r '.mcpServers.playwright.args | index("--v2") != null' "$home/.claude.json")" = true ] || fail "the retry did not update the MCP server"
       [ "$(jq -r 'has("pending")' "$claude/b-agentic/install.json")" = false ] || fail "a committed manifest still carries pending state"
       run_from "$home" "$src2" --uninstall
       expect_ok "uninstall after a recovered update"

@@ -68,6 +68,10 @@ without asking you. Remove the entry, or, on Claude Code, add after the install 
 ([ADR-069](docs/decisions/ADR-069-datagrip-tablepro-excalidraw-removed.md),
 [ADR-070](docs/decisions/ADR-070-drawio-removed.md)).
 
+The shadcn MCP server is no longer shipped. An install removes the entry and rules it recorded. An entry you
+edited or added stays, with no b-agentic rules for its tools: Claude Code follows your permission mode, and Pi
+asks ([ADR-077](docs/decisions/ADR-077-shadcn-removed.md)).
+
 ### Uninstall
 
 `./install.sh --uninstall` removes only what it recorded and you did not edit. It leaves:
@@ -278,7 +282,6 @@ set it up or test it, so run `b-snapshot` and one review afterwards to see that 
 | Playwright           | `bunx`                                                          |
 | Playwright extension | `bunx`, Chrome or Edge with Playwright MCP Bridge, test profile |
 | Notion               | sign-in when first used                                         |
-| shadcn               | `bunx`, project `components.json`                               |
 
 The Playwright extension and Notion are installed only when you select them.
 

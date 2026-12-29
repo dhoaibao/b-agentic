@@ -19,7 +19,6 @@ EXPECTED_SERVERS = {
     "playwright",
     "playwright_ext",
     "notion",
-    "shadcn",
 }
 EXPECTED_CLASSES = {
     "read-only",

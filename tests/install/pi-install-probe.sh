@@ -300,6 +300,47 @@ expect_ok "upgrade over an unselected drawio"
 [ "$(jq -c '[.permission.mcp | to_entries[] | select(.key | startswith("mcp__drawio__")) | .key]' "$perm")" = '["mcp__drawio__mine"]' ] || fail "only the user's own drawio rule may stay: $(jq -c '.permission.mcp' "$perm")"
 [ "$(jq -c '.optional_components' "$manifest")" = '{"notion":false,"playwright-ext":false}' ] || fail "the manifest must drop the unselected drawio"
 
+# --- an upgrade retires the removed shadcn MCP server (ADR-077) ----------------------------------
+shadcn_entry='{"type":"stdio","command":"bunx","args":["shadcn@latest","mcp"],"exposure":"direct"}'
+shadcn_allow='["mcp__shadcn__get_project_registries","mcp__shadcn__list_items_in_registries","mcp__shadcn__search_items_in_registries","mcp__shadcn__get_item_examples_from_registries","mcp__shadcn__view_items_in_registries","mcp__shadcn__get_add_command_for_items","mcp__shadcn__get_audit_checklist"]'
+# seed_shadcn <home>: the state a release that still shipped the server left behind, plus one rule of the user's.
+# Sets agent, perm, and manifest.
+seed_shadcn() {
+  agent="$1/.pi/agent"
+  perm="$agent/extensions/pi-permission-system/config.json"
+  manifest="$agent/b-agentic/install.json"
+  run "$1" -y
+  expect_ok "install before shadcn was removed"
+  jq --argjson e "$shadcn_entry" --argjson allow "$shadcn_allow" \
+    '.mcp.servers.shadcn = $e | .permission += [$allow[] | ["mcp", ., "allow"]]' \
+    "$manifest" >"$work/m.json" && mv "$work/m.json" "$manifest"
+  jq --argjson allow "$shadcn_allow" '.permission.mcp += ($allow | map({(.): "allow"}) | add) + {"mcp__shadcn__mine": "deny"}' \
+    "$perm" >"$work/p.json" && mv "$work/p.json" "$perm"
+  jq --argjson e "$shadcn_entry" '.mcpServers.shadcn = $e' "$agent/mcp.json" >"$work/c.json" && mv "$work/c.json" "$agent/mcp.json"
+}
+shadcn_rules() { jq -c '[.permission.mcp | to_entries[] | select(.key | startswith("mcp__shadcn__")) | .key]' "$perm"; }
+home=$(fresh_home removed-shadcn)
+seed_shadcn "$home"
+run "$home" -y
+expect_ok "upgrade over the removed shadcn server"
+[ "$(jq -r '.mcpServers | has("shadcn")' "$agent/mcp.json")" = false ] || fail "the recorded shadcn server was not removed"
+[ "$(shadcn_rules)" = '["mcp__shadcn__mine"]' ] || fail "only the user's own shadcn rule may stay: $(shadcn_rules)"
+if jq -c '[.mcp, .permission]' "$manifest" | grep -Fq shadcn; then fail "the manifest still records shadcn"; fi
+before=$(tree "$home")
+run "$home" -y
+expect_ok "re-run after shadcn was removed"
+[ "$before" = "$(tree "$home")" ] || fail "a re-run after the shadcn removal changed files"
+# An edited entry is the user's: it stays unchanged without a warning, and its tools ask again.
+home=$(fresh_home removed-shadcn-edited)
+seed_shadcn "$home"
+jq '.mcpServers.shadcn.args += ["--mine"]' "$agent/mcp.json" >"$work/c.json" && mv "$work/c.json" "$agent/mcp.json"
+run "$home" -y
+expect_ok "upgrade over an edited shadcn server"
+[ "$(jq -c '.mcpServers.shadcn.args' "$agent/mcp.json")" = '["shadcn@latest","mcp","--mine"]' ] || fail "an edited shadcn server must be kept unchanged"
+if grep -Fq shadcn <<<"$err"; then fail "an edited shadcn server must be kept without a warning: $err"; fi
+[ "$(shadcn_rules)" = '["mcp__shadcn__mine"]' ] || fail "the managed shadcn rules must go even when the entry is kept: $(shadcn_rules)"
+[ "$(verdict mcp mcp__shadcn__view_items_in_registries)" = ask ] || fail "a kept shadcn server's tools must fall back to the mcp ask catch-all"
+
 # --- an upgrade retires the rules of the tools pi-subagents 0.91.0 removed, but only recorded ones ------
 home=$(fresh_home subagent-tools-retire)
 agent="$home/.pi/agent"
