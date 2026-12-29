@@ -73,6 +73,26 @@ pi_before=""
 # Every registry skill is always installed; optional components own only MCP servers (ADR-070).
 skills_expected=$(jq -r '.skills | length' "$root/skills/registry.yaml")
 
+# --- a repository-only skill is not installed, and an upgrade removes it (ADR-075) ------------
+home=$(fresh_home repository-skill)
+claude="$home/.claude"
+run "$home"
+expect_ok "install without the repository-only skill"
+[ ! -e "$claude/skills/b-agentic-audit" ] || fail "the repository-only b-agentic-audit must not be installed"
+if grep -rlF 'b-agentic-audit' "$claude" >"$work/named"; then fail "installed files name b-agentic-audit: $(cat "$work/named")"; fi
+# The previous release installed and recorded it.
+mkdir -p "$claude/skills/b-agentic-audit"
+printf 'old skill\n' >"$claude/skills/b-agentic-audit/SKILL.md"
+digest=$(sha256sum "$claude/skills/b-agentic-audit/SKILL.md" | cut -d' ' -f1)
+jq --arg d "$digest" '.files["skills/b-agentic-audit/SKILL.md"] = $d' "$claude/b-agentic/install.json" >"$work/old-manifest.json" \
+  && mv "$work/old-manifest.json" "$claude/b-agentic/install.json"
+run "$home"
+expect_ok "upgrade over the repository-only skill"
+[ ! -e "$claude/skills/b-agentic-audit" ] || fail "the unmodified b-agentic-audit copy was not removed"
+[ "$(jq -r '.files["skills/b-agentic-audit/SKILL.md"] == null' "$claude/b-agentic/install.json")" = true ] \
+  || fail "the manifest still records b-agentic-audit"
+echo "install probe passed: repository-skill"
+
 # --- fresh install -------------------------------------------------------------
 home=$(fresh_home fresh)
 pi_before=$(tree "$home/.pi")

@@ -142,11 +142,14 @@ Some skills run in a separate agent with its own model:
 | -------------- | ------------------------------- | ------------------ | -------------------------------------- |
 | `b-planner`    | `b-plan`                        | `opus`, `high`     | `openai-codex/gpt-6.2-sol`, `high`     |
 | `b-debugger`   | `b-debug`                       | `opus`, `high`     | `openai-codex/gpt-6.2-sol`, `high`     |
-| `b-auditor`    | `b-audit`, `b-agentic-audit`    | `opus`, `high`     | `openai-codex/gpt-6.2-sol`, `high`     |
+| `b-auditor`    | `b-audit`                       | `opus`, `high`     | `openai-codex/gpt-6.2-sol`, `high`     |
 | `b-reviewer`   | `b-review`, `b-peer-review`     | `opus`, `high`     | `openai-codex/gpt-6.2-sol`, `high`     |
 | `b-researcher` | `b-research`                    | `sonnet`, `medium` | `openai-codex/gpt-6.1-terra`, `medium` |
 | `b-worker`     | one approved step of a full run | `sonnet`, `medium` | `openai-codex/gpt-6.1-terra`, `medium` |
 
+- **This repository's own skill.** `b-agentic-audit` is not installed. It loads only in the b-agentic checkout, from
+  `.claude/skills/` or `.pi/skills/`, and runs in `b-auditor`. Pi loads it once you trust the project
+  ([ADR-075](docs/decisions/ADR-075-repository-only-skills.md)).
 - **Read-only is an instruction, not a sandbox.** All agents except `b-worker` have no edit tools, but their shell
   can still change files.
 - **Change a model on Claude Code.** `CLAUDE_CODE_EFFORT_LEVEL` overrides the effort. `CLAUDE_CODE_SUBAGENT_MODEL`

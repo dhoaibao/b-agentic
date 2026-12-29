@@ -26,7 +26,6 @@ Before any other audit step or repository read, require the main session to supp
 
 ## When NOT to use
 
-- A b-agentic repository or design-conformance audit -> **b-agentic-audit**.
 - Reviewing a working-tree, staged, or commit-range diff -> **b-review**.
 - Diagnosing a runtime failure -> **b-debug**.
 - External facts only -> **b-research**.

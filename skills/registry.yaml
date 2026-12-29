@@ -40,7 +40,7 @@
       "mcp_tools": ["mcp__codegraph__codegraph_explore", "mcp__context7__resolve-library-id", "mcp__context7__query-docs", "mcp__firecrawl__firecrawl_developer_search"]
     },
     "b-auditor": {
-      "description": "Audit a repository read-only for the main session: b-agentic conformance or a whole-project audit.",
+      "description": "Audit a repository read-only for the main session: design conformance or a whole-project audit.",
       "model": "opus",
       "effort": "high",
       "mcp_tools": ["mcp__codegraph__codegraph_explore", "mcp__context7__resolve-library-id", "mcp__context7__query-docs"]
@@ -322,27 +322,6 @@
       }
     },
     {
-      "name": "b-agentic-audit",
-      "execution": {"mode": "subagent", "agent": "b-auditor"},
-      "contract": {"role": "utility"},
-      "handoff": ["`rtk git fetch origin <branch>` run once with no approval question, then the branch and the ahead/behind counts of HEAD against `origin/<branch>` (both zero required); if the fetch fails, there is no comparison, or a count is not zero, tell the user why and stop before the call", "status and scripts/b-agentic-audit.sh output; installed versions when available", "after both counts are zero, the output of `python3 tooling/validate/mcp_probe.py --live`: running this audit authorizes that one run with no separate approval question (it only lists tools, giving each server its own environment values); if it cannot run, say why", "after both counts are zero, the latest released version of each installed tool supplied, with its source and as-of date, from one `b-research` request naming only public tool names; if not gathered, say why", "save the full output (stdout and stderr) of `scripts/b-agentic-audit.sh` and of the probe, each to its own file in a new `mktemp -d` folder outside the repo, and pass each absolute path with its command and exit code instead of retyping or condensing it; if a file cannot be saved, pass the output verbatim and say so"],
-      "phase": "Validate",
-      "use": "Audit b-agentic repository conformance, health, skill/kernel quality, and currentness",
-      "routing": {
-        "intent": "b-agentic repository and design-conformance audit",
-        "triggers": [
-          "b-agentic audit",
-          "suite audit",
-          "maintainer audit",
-          "design-conformance audit",
-          "decision-design drift"
-        ]
-      },
-      "prompt": {
-        "description": "Four-dimension read-only b-agentic audit covering source/design conformance, whole-project and first-party hook and CLI health, canonical skill/kernel quality, and currentness/MCP compatibility, with evidence thresholds and a default live MCP tool-list probe."
-      }
-    },
-    {
       "name": "b-audit",
       "execution": {"mode": "subagent", "agent": "b-auditor"},
       "contract": {"role": "utility"},
@@ -361,7 +340,7 @@
         ]
       },
       "prompt": {
-        "description": "Read-only whole-project audit of the current repository across correctness/security defects, dependency currentness, architecture and boundary drift, test and verification gaps, docs/instruction drift, and performance risks, with evidence thresholds and approval-gated advisory scans and measurements. Unlike b-agentic-audit, it audits any repository against its own documented standards."
+        "description": "Read-only whole-project audit of the current repository across correctness/security defects, dependency currentness, architecture and boundary drift, test and verification gaps, docs/instruction drift, and performance risks, with evidence thresholds and approval-gated advisory scans and measurements. It audits any repository against its own documented standards."
       }
     },
     {
@@ -393,7 +372,7 @@
         ]
       },
       "prompt": {
-        "description": "Pre-PR changed-code review for architect-style reads of working-tree changes or changes since a base ref after implementation. Do NOT invoke for another author's open pull request (b-peer-review), PR-prose review, b-agentic repository or design-conformance audits, UI/design review, plan review, or research synthesis review."
+        "description": "Pre-PR changed-code review for architect-style reads of working-tree changes or changes since a base ref after implementation. Do NOT invoke for another author's open pull request (b-peer-review), PR-prose review, repository or design-conformance audits, UI/design review, plan review, or research synthesis review."
       }
     },
     {
@@ -490,6 +469,29 @@
       },
       "prompt": {
         "description": "Push the current branch to origin and create a draft GitHub PR from its commits with git and gh, after an explicit user request. Writes the title and description from commit evidence, asks for the base branch when it is ambiguous, and reports only the pushed branch and the PR URL."
+      }
+    }
+  ],
+  "repository_skills": [
+    {
+      "name": "b-agentic-audit",
+      "execution": {"mode": "subagent", "agent": "b-auditor"},
+      "contract": {"role": "utility"},
+      "handoff": ["`rtk git fetch origin <branch>` run once with no approval question, then the branch and the ahead/behind counts of HEAD against `origin/<branch>` (both zero required); if the fetch fails, there is no comparison, or a count is not zero, tell the user why and stop before the call", "status and scripts/b-agentic-audit.sh output; installed versions when available", "after both counts are zero, the output of `python3 tooling/validate/mcp_probe.py --live`: running this audit authorizes that one run with no separate approval question (it only lists tools, giving each server its own environment values); if it cannot run, say why", "after both counts are zero, the latest released version of each installed tool supplied, with its source and as-of date, from one `b-research` request naming only public tool names; if not gathered, say why", "save the full output (stdout and stderr) of `scripts/b-agentic-audit.sh` and of the probe, each to its own file in a new `mktemp -d` folder outside the repo, and pass each absolute path with its command and exit code instead of retyping or condensing it; if a file cannot be saved, pass the output verbatim and say so"],
+      "phase": "Validate",
+      "use": "Audit b-agentic repository conformance, health, skill/kernel quality, and currentness",
+      "routing": {
+        "intent": "b-agentic repository and design-conformance audit",
+        "triggers": [
+          "b-agentic audit",
+          "suite audit",
+          "maintainer audit",
+          "design-conformance audit",
+          "decision-design drift"
+        ]
+      },
+      "prompt": {
+        "description": "Four-dimension read-only b-agentic audit covering source/design conformance, whole-project and first-party hook and CLI health, canonical skill/kernel quality, and currentness/MCP compatibility, with evidence thresholds and a default live MCP tool-list probe."
       }
     }
   ]

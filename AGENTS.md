@@ -23,6 +23,14 @@ b-agentic is a slim personal workflow kernel for Claude Code (the default runtim
 
 Read the [ADR-001 design record](docs/decisions/ADR-001-b-agentic-design-record.md) when a change crosses these areas.
 
+### Repository skills
+
+These skills exist only here and are never installed (ADR-075). Route to them as to any other skill:
+
+- b-agentic repository and design-conformance audit -> `b-agentic-audit`, delegated to `b-auditor`.
+
+Add one under `repository_skills` in `skills/registry.yaml`, with its `skills/<name>/prompt.md` and a line above.
+
 ### Documentation
 
 - [docs/README.md](docs/README.md) says what deserves a doc, which folder it goes in, and its template; read it before creating one.
@@ -30,8 +38,8 @@ Read the [ADR-001 design record](docs/decisions/ADR-001-b-agentic-design-record.
 
 ### Generated files
 
-- `python3 tooling/generate/registry_sync.py` writes `skills/*/SKILL.md`, `claude/agents/*`, `claude/configs/settings.template.json`, the `README.md` skills table, and the generated blocks of the kernel. Edit the source and regenerate; never edit the output.
-- The Pi tree is rendered at install time and never committed. Write sources in Claude Code wording; put Pi differences in `references/runtimes.yaml` or a `<!-- runtime: NAME[,NAME] -->` marker.
+- `python3 tooling/generate/registry_sync.py` writes `skills/*/SKILL.md`, `claude/agents/*`, `claude/configs/settings.template.json`, the `README.md` skills table, the generated blocks of the kernel, and the repository skills under `.claude/skills/`, `.pi/skills/`, and `.pi/prompts/`. Edit the source and regenerate; never edit the output.
+- The Pi install tree is rendered at install time and never committed; only the repository skills' Pi copies are. Write sources in Claude Code wording; put Pi differences in `references/runtimes.yaml` or a `<!-- runtime: NAME[,NAME] -->` marker.
 - `skills/registry.yaml` and `references/*.yaml` must stay in the JSON-compatible YAML subset.
 
 ### Boundaries

@@ -10,7 +10,6 @@ The main session runs the `b-reviewer` subagent. The subagent is a fresh, read-o
 
 ## When NOT to use
 
-- A b-agentic repository/design-conformance audit -> **b-agentic-audit**.
 - A whole-project audit -> **b-audit**.
 - Root-cause diagnosis -> **b-debug**.
 - Writing or fixing tests -> **b-test**.

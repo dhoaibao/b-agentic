@@ -57,6 +57,9 @@ def audit_unresolved_tokens(errors: list[str]) -> None:
         ROOT / "REFERENCE.md",
         ROOT / "references" / "kernel.template.md",
         *(ROOT / "skills" / name / "SKILL.md" for name in skill_names()),
+        # The repository skills' project copies (ADR-075).
+        *sorted(ROOT.glob(".claude/skills/*/SKILL.md")),
+        *sorted(ROOT.glob(".pi/skills/*/SKILL.md")),
     ]
     for path in paths:
         if path.exists() and "{{" in path.read_text():

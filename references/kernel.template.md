@@ -32,11 +32,10 @@
   - `b-plan` -> `b-planner`.
   - `b-research` -> `b-researcher`.
   - `b-debug` -> `b-debugger`.
-  - `b-agentic-audit` -> `b-auditor`.
   - `b-audit` -> `b-auditor`.
   - `b-review` -> `b-reviewer`.
   - `b-peer-review` -> `b-reviewer`.
-- All other skills run in the main session.
+- All other skills run in the main session, except a repository skill whose Delegation boundary names an agent.
 <!-- generated:delegation:end -->
 - Material user-facing decisions or blockers use `AskUserQuestion` (1-4 questions, 2-4 concrete options with trade-offs; one plain-text question if unavailable/noninteractive), not routine activity or no-choice confirmations.
 
@@ -56,7 +55,6 @@ Only when the user asks agents to talk to each other; peers are independent sess
 - Runtime bug, error, "not working" -> `b-debug`.
 - Unit/integration/component tests, coverage, failing tests -> `b-test`.
 - Real-browser, visual, and e2e verification -> `b-browser`.
-- b-agentic repository and design-conformance audit -> `b-agentic-audit`.
 - Whole-project audit of the current repository -> `b-audit`.
 - Pre-PR changed-code review -> `b-review`.
 - Peer review of another author's open GitHub PR -> `b-peer-review`.

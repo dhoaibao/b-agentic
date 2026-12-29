@@ -1,7 +1,9 @@
 # Local runtime state — never commit
 .agents/
 .b-agentic/
-.claude/
+# The repository-only skills are generated here and committed (ADR-075).
+.claude/*
+!.claude/skills/
 .codex/
 .kilo/
 .openclaude/

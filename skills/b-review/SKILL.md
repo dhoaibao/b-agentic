@@ -4,8 +4,8 @@ description: >
   Pre-PR changed-code review for architect-style reads of working-tree
   changes or changes since a base ref after implementation. Do NOT invoke
   for another author's open pull request (b-peer-review), PR-prose review,
-  b-agentic repository or design-conformance audits, UI/design review,
-  plan review, or research synthesis review.
+  repository or design-conformance audits, UI/design review, plan review,
+  or research synthesis review.
 argument-hint: "[working tree or changes since a base ref]"
 metadata:
   phase: Validate
@@ -45,7 +45,6 @@ User arguments for the bounded task: $ARGUMENTS
 
 ## When NOT to use
 
-- A b-agentic repository/design-conformance audit -> **b-agentic-audit**.
 - A whole-project audit -> **b-audit**.
 - Root-cause diagnosis -> **b-debug**.
 - Writing or fixing tests -> **b-test**.

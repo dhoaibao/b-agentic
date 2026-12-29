@@ -172,7 +172,7 @@ SUBAGENT_DELEGATION_REGRESSION = {
         "Never do their work with main-session tools, even when a tool description invites it; if the subagent is unavailable, report the gap and ask.",
         "A missing or editing-capable agent profile, or `general-purpose` fallback, counts as unavailable.",
         "a user's external fact one primary source settles -> look it up directly and cite it",
-        "- All other skills run in the main session.",
+        "- All other skills run in the main session, except a repository skill whose Delegation boundary names an agent.",
         "Read-only children are prompt-enforced specialists, not sandboxed by the harness.",
         "Tool lists omit edits, questions, and delegation but allow shell inspection under global permissions.",
         "They do not edit, commit, question users, delegate, or perform mutations, uploads, lifecycle, or auth actions; they report those needs to main.",
@@ -197,7 +197,6 @@ SUBAGENT_DELEGATION_REGRESSION = {
         "`b-plan` -> `b-planner`.",
         "`b-research` -> `b-researcher`.",
         "`b-debug` -> `b-debugger`.",
-        "`b-agentic-audit` -> `b-auditor`.",
         "`b-audit` -> `b-auditor`.",
         "`b-review` -> `b-reviewer`.",
         "`b-peer-review` -> `b-reviewer`.",
@@ -1360,7 +1359,7 @@ def validate_cross_skill_contracts(errors: list[str]) -> None:
             "required": ("`rtk git fetch origin <branch>` run once with no approval question",),
             "forbidden": ("approved origin fetch", "both zero required"),
         },
-        "skills/b-agentic-audit/SKILL.md": {
+        ".claude/skills/b-agentic-audit/SKILL.md": {
             "required": (
                 "`rtk git fetch origin <branch>` run once with no approval question",
                 "(both zero required)",
@@ -1592,9 +1591,63 @@ def validate_routing_corpus_regression(skills: list[dict], errors: list[str]) ->
         errors.append("routing corpus regression: a stale known_classifier_limit was not reported")
 
 
+def load_repository_skills() -> list[dict]:
+    """The skills only this repository uses (ADR-075): no install ships them."""
+    return json.loads((ROOT / "skills" / "registry.yaml").read_text()).get("repository_skills", [])
+
+
+REPOSITORY_SKILL_COPIES = (
+    (".claude/skills/{name}/SKILL.md", "call the `Agent` tool with `subagent_type` `{agent}`"),
+    (".pi/skills/{name}/SKILL.md", "call the `subagent` tool with `agent` `{agent}`"),
+)
+
+
+def installed_sources() -> list[Path]:
+    return [
+        ROOT / "references" / "kernel.template.md",
+        ROOT / "references" / "capabilities.yaml",
+        *sorted((ROOT / "claude" / "agents").glob("*.md")),
+        *sorted((ROOT / "skills").glob("*/SKILL.md")),
+    ]
+
+
+def validate_repository_skills(skills: list[dict], errors: list[str]) -> None:
+    repository = load_repository_skills()
+    if not repository:
+        errors.append("repository skills: skills/registry.yaml lists no repository_skills")
+        return
+    guide = (ROOT / "AGENTS.md").read_text().splitlines()
+    for skill in repository:
+        name, execution = skill["name"], skill["execution"]
+        agent = execution.get("agent", "")
+        if (ROOT / "skills" / name / "SKILL.md").exists():
+            errors.append(f"repository skills: skills/{name}/SKILL.md would be installed")
+        for copy, delegation in REPOSITORY_SKILL_COPIES:
+            path = ROOT / copy.format(name=name)
+            text = path.read_text() if path.is_file() else ""
+            if not text:
+                errors.append(f"repository skills: missing {copy.format(name=name)}")
+            elif agent and (
+                f"`{name}` runs only in the `{agent}` subagent." not in text
+                or delegation.format(agent=agent) not in text
+            ):
+                errors.append(f"repository skills: {copy.format(name=name)} lacks its delegation boundary")
+        intent = skill["routing"]["intent"]
+        if not any(intent in line and f"`{name}`" in line and (not agent or f"`{agent}`" in line) for line in guide):
+            errors.append(f"repository skills: AGENTS.md has no routing line for {name} with its intent and agent")
+        for path in installed_sources():
+            if name in path.read_text():
+                errors.append(f"repository skills: installed {path.relative_to(ROOT)} names {name}")
+    kernel = routing_table_text()
+    if "b-audit" not in {skill["name"] for skill in skills} or "`b-audit` -> `b-auditor`." not in kernel:
+        errors.append("repository skills: b-audit must stay shipped, routed and delegated")
+
+
 def main() -> int:
     skills = load_registry()
-    skill_names = {skill.get("name") for skill in skills if isinstance(skill, dict)}
+    # Routing and subagent contracts cover a repository skill too; the installed files cover only `skills`.
+    routable = [*skills, *load_repository_skills()]
+    skill_names = {skill.get("name") for skill in routable if isinstance(skill, dict)}
     errors: list[str] = []
 
     validate_runtime_contract(skills, errors)
@@ -1611,18 +1664,19 @@ def main() -> int:
     validate_native_file_tool_regression(errors)
     validate_subagent_delegation_regression(errors)
     validate_subagent_session_regression(errors)
-    validate_subagent_prompt_boundaries(skills, errors)
+    validate_subagent_prompt_boundaries(routable, errors)
     validate_generated_delegation_boundaries(skills, errors)
     validate_cross_skill_contracts(errors)
+    validate_repository_skills(skills, errors)
 
     routing_corpus = load_routing_corpus(errors)
-    validate_routing_corpus_regression(skills, errors)
+    validate_routing_corpus_regression(routable, errors)
 
     for fixture in FIXTURES:
         check_routing_case(
-            fixture.name, fixture.prompt, fixture.expected, fixture.not_expected, skills, skill_names, errors
+            fixture.name, fixture.prompt, fixture.expected, fixture.not_expected, routable, skill_names, errors
         )
-    known_limits = sum(check_routing_scenario(scenario, skills, skill_names, errors) for scenario in routing_corpus)
+    known_limits = sum(check_routing_scenario(scenario, routable, skill_names, errors) for scenario in routing_corpus)
 
     if errors:
         for error in errors:

@@ -76,7 +76,6 @@ model provider. Create `run-stats.off` beside them to stop both; see [REFERENCE.
 | `b-debug` | Decide | Confirm the runtime root cause and produce an evidence-backed fix handoff without editing product code |
 | `b-test` | Validate | Write or fix unit, integration, contract, and simulated-DOM tests |
 | `b-browser` | Validate | Collect real-browser, visual, screenshot, live UI, or e2e evidence |
-| `b-agentic-audit` | Validate | Audit b-agentic repository conformance, health, skill/kernel quality, and currentness |
 | `b-audit` | Validate | Audit the current project for defects, dependency currentness, architecture drift, test gaps, docs drift, and performance risks |
 | `b-review` | Validate | Review changed code |
 | `b-peer-review` | Validate | Peer review another author's open pull request |
@@ -87,3 +86,6 @@ model provider. Create `run-stats.off` beside them to stop both; see [REFERENCE.
 <!-- generated:skills-table:end -->
 
 In Claude Code each skill is also a `/b-*` command. Pi installs them as skills and prompt templates.
+
+`b-agentic-audit` is not installed: it is this repository's own skill, loaded only when you work in it (Pi asks you to
+trust the project first).

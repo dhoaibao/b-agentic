@@ -5,6 +5,8 @@
 - Supersedes: in part [ADR-069](ADR-069-datagrip-tablepro-excalidraw-removed.md) (`b-drawio` taking every diagram
   request, and the list of optional components) and [ADR-001](ADR-001-b-agentic-design-record.md) (the draw.io
   component, and optional components that own a skill)
+- Superseded in part by [ADR-075](ADR-075-repository-only-skills.md): a skill listed under `repository_skills` is
+  never installed; every skill under `skills` still is.
 
 ## Context
 

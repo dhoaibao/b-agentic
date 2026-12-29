@@ -507,6 +507,14 @@ def load_skills() -> list[dict[str, Any]]:
     return skills
 
 
+def load_repository_skills() -> list[dict[str, Any]]:
+    """The skills only this repository uses (ADR-075): generated into the checkout, never installed."""
+    repository = load_registry().get("repository_skills", [])
+    if not isinstance(repository, list):
+        raise SystemExit(f"{SKILL_REGISTRY_PATH}: repository_skills must be an array")
+    return repository
+
+
 def load_agents() -> dict[str, dict[str, Any]]:
     agents = load_registry().get("agents")
     if not isinstance(agents, dict):
@@ -725,7 +733,9 @@ def validate_skills(skills: list[dict[str, Any]], agents: dict[str, dict[str, An
 
     if len(names) != len(set(names)):
         errors.append("skills/registry.yaml: duplicate skill names")
-    missing = sorted(prompt_dirs - set(names))
+    # A repository skill keeps its prompt under skills/ too, whether or not this call was handed it.
+    repository = {skill.get("name") for skill in load_repository_skills() if isinstance(skill, dict)}
+    missing = sorted(prompt_dirs - set(names) - repository)
     extra = sorted(set(names) - prompt_dirs)
     if missing or extra:
         errors.append(f"skills/registry.yaml: prompt directory mismatch (missing={missing}, extra={extra})")
@@ -758,6 +768,25 @@ def validate_skills(skills: list[dict[str, Any]], agents: dict[str, dict[str, An
             errors.append(f"{label}: expected only {sorted(allowed_fields)}")
     if delegated_agents != MANAGED_SUBAGENT_NAMES:
         errors.append(f"skills/registry.yaml: delegated skills must use {sorted(MANAGED_SUBAGENT_NAMES)}")
+    return errors
+
+
+def validate_repository_skills(
+    repository: list[dict[str, Any]], skills: list[dict[str, Any]], agents: dict[str, dict[str, Any]]
+) -> list[str]:
+    """What sets a repository skill apart (ADR-075); validate_skills checks the shape it shares with the others."""
+    errors: list[str] = []
+    shipped = {skill["name"] for skill in skills}
+    for skill in repository:
+        name = skill.get("name")
+        label = f"repository_skills.{name}"
+        if name in shipped:
+            errors.append(f"{label}: a skill is either shipped or repository-only, not both")
+        if skill.get("contract", {}).get("role") != "utility":
+            errors.append(f"{label}.contract.role: a repository skill is a utility; a b-flow run installs its phases")
+        if skill.get("routing", {}).get("entry") is True:
+            errors.append(f"{label}.routing.entry: the installed kernel cannot name a repository skill")
+    errors.extend(validate_skills([*skills, *(s for s in repository if s.get("name") not in shipped)], agents))
     return errors
 
 
@@ -1338,7 +1367,10 @@ def render_delegation(skills: list[dict[str, Any]], runtime: str = "claude") -> 
         f"{RUNTIMES[runtime]['delegation_unavailable']} Skill -> agent:",
     ]
     lines.extend(f"  - `{skill['name']}` -> `{skill['execution']['agent']}`." for skill in delegated)
-    lines.append("- All other skills run in the main session.")
+    # A repository skill is never listed here, so its own boundary decides (ADR-075).
+    lines.append(
+        "- All other skills run in the main session, except a repository skill whose Delegation boundary names an agent."
+    )
     return "\n".join(lines)
 
 
@@ -1462,16 +1494,29 @@ def agent_tool_list(agent: dict[str, Any], policy: dict[str, Any]) -> list[str]:
     return ["Read", "Grep", "Glob", "Bash", *agent_mcp_tools(agent, policy), *agent.get("conditional_tools", [])]
 
 
+def agent_skill_lines(name: str, skills: list[dict[str, Any]], installed: str, project: str) -> tuple[str, str]:
+    """What a specialist is delegated, and where it reads it. A repository skill is never named (ADR-075)."""
+
+    def bound(candidates: list[dict[str, Any]]) -> list[str]:
+        return [
+            skill["name"]
+            for skill in candidates
+            if skill["execution"]["mode"] == "subagent" and skill["execution"]["agent"] == name
+        ]
+
+    skill_list = " or ".join(f"`{skill}`" for skill in bound(skills))
+    where = f"the installed `{installed}/<name>/SKILL.md`"
+    if bound(load_repository_skills()):
+        skill_list += ", or a skill of the current repository bound to you,"
+        where += f", or a repository skill from `{project}/<name>/SKILL.md` at the repository root,"
+    return skill_list, where
+
+
 def render_agent_file(
     name: str, agent: dict[str, Any], skills: list[dict[str, Any]], policy: dict[str, Any] | None = None
 ) -> str:
     policy = policy if policy is not None else load_policy()
-    bound_skills = [
-        skill["name"]
-        for skill in skills
-        if skill["execution"]["mode"] == "subagent" and skill["execution"]["agent"] == name
-    ]
-    skill_list = " or ".join(f"`{skill}`" for skill in bound_skills)
+    skill_list, where = agent_skill_lines(name, skills, "~/.claude/skills", ".claude/skills")
     return "\n".join(
         [
             "---",
@@ -1485,7 +1530,7 @@ def render_agent_file(
             "",
             f"You are the b-agentic `{name}` subagent. The main session delegates only {skill_list} to you and has already selected the exact skill; do not route again or launch a nested subagent.",
             "",
-            "Read and execute the named skill from the installed `~/.claude/skills/<name>/SKILL.md` for the supplied bounded task. Return that skill's own Output format; do not substitute a profile-specific template. The skill's Delegation boundary directs the main session to delegate; you are the named child, so execute its steps.",
+            f"Read and execute the named skill from {where} for the supplied bounded task. Return that skill's own Output format; do not substitute a profile-specific template. The skill's Delegation boundary directs the main session to delegate; you are the named child, so execute its steps.",
             "",
             "Remain read-only. Do not edit, write, commit, stage, run generators or fixers, or ask the user questions. Do not execute external/shared mutation, local upload, lifecycle, or authentication actions; report the required operation to the main session. A returned result is not authority to change files, commit, push, or report task completion. If a required tool is absent, tell the main session rather than bypassing the allowlist.",
             "",
@@ -1712,7 +1757,35 @@ def render_outputs(
         outputs[CLAUDE_AGENTS_DIR / f"{name}.md"] = render_agent_file(name, agent, skills, policy)
     for name, worker in workers.items():
         outputs[CLAUDE_AGENTS_DIR / f"{name}.md"] = render_worker_file(name, worker, agents, policy)
+    outputs.update(render_repository_outputs(load_repository_skills()))
     return outputs
+
+
+def render_repository_outputs(repository: list[dict[str, Any]]) -> dict[Path, str]:
+    """The project-level copies each runtime loads in this repository (ADR-075); no install reads them."""
+    outputs: dict[Path, str] = {}
+    for skill in repository:
+        name = skill["name"]
+        outputs[ROOT / ".claude" / "skills" / name / "SKILL.md"] = render_skill_file(skill)
+        outputs[ROOT / ".pi" / "skills" / name / "SKILL.md"] = render_skill_file(skill, "pi")
+        outputs[ROOT / ".pi" / "prompts" / f"{name}.md"] = render_pi_prompt(skill, repository=True)
+    return outputs
+
+
+def repository_output_errors(outputs: dict[Path, str]) -> list[str]:
+    """The Pi copies in the checkout pass the same text checks as the rendered Pi tree."""
+    errors: list[str] = []
+    for path, text in sorted(outputs.items()):
+        if ".pi" not in path.relative_to(ROOT).parts[:1]:
+            continue
+        for token in forbidden_hits(text, "pi"):
+            errors.append(f"{path.relative_to(ROOT)}: forbidden token {token!r}")
+        if "<!-- runtime" in text or "<!-- /runtime" in text:
+            errors.append(f"{path.relative_to(ROOT)}: unresolved runtime marker")
+        description = re.search(r"^description: (.*)$", text, re.M)
+        if description is None or len(description.group(1)) > PI_SKILL_DESCRIPTION_LIMIT:
+            errors.append(f"{path.relative_to(ROOT)}: description missing or over {PI_SKILL_DESCRIPTION_LIMIT}")
+    return errors
 
 
 def validate_worker_regressions(
@@ -1816,9 +1889,13 @@ def render_runtime_kernel(
     return apply_glossary(apply_kernel_overrides(build_kernel(skills, policy, runtime), runtime), runtime, hits)
 
 
-def render_pi_prompt(skill: dict[str, Any]) -> str:
-    """A thin `/b-<name>` prompt template that points at the installed Pi skill."""
-    name = skill["name"]
+def render_pi_prompt(skill: dict[str, Any], repository: bool = False) -> str:
+    """A thin `/b-<name>` prompt template that points at the installed, or this repository's, Pi skill."""
+    where = (
+        f"this repository's `.pi/skills/{skill['name']}/SKILL.md`"
+        if repository
+        else f"the installed `{RUNTIMES['pi']['config_dir']}/skills/{skill['name']}/SKILL.md`"
+    )
     first_sentence = skill["prompt"]["description"].split(". ")[0].rstrip(".") + "."
     lines = ["---", f"description: {json.dumps(first_sentence, ensure_ascii=False)}"]
     if skill.get("argument_hint"):
@@ -1827,7 +1904,7 @@ def render_pi_prompt(skill: dict[str, Any]) -> str:
         [
             "---",
             "",
-            f"Read the installed `{RUNTIMES['pi']['config_dir']}/skills/{name}/SKILL.md` and follow it for this request.",
+            f"Read {where} and follow it for this request.",
             "",
             "Arguments: $ARGUMENTS",
             "",
@@ -1857,12 +1934,7 @@ def pi_agent_tool_list(agent: dict[str, Any], policy: dict[str, Any]) -> list[st
 def render_pi_agent_file(name: str, agent: dict[str, Any], skills: list[dict[str, Any]], policy: dict[str, Any]) -> str:
     pi = RUNTIMES["pi"]
     pi_agent = pi.get("agents", {}).get(name, {})
-    bound_skills = [
-        skill["name"]
-        for skill in skills
-        if skill["execution"]["mode"] == "subagent" and skill["execution"]["agent"] == name
-    ]
-    skill_list = " or ".join(f"`{skill}`" for skill in bound_skills)
+    skill_list, where = agent_skill_lines(name, skills, f"{pi['config_dir']}/skills", ".pi/skills")
     return "\n".join(
         [
             "---",
@@ -1880,7 +1952,7 @@ def render_pi_agent_file(name: str, agent: dict[str, Any], skills: list[dict[str
             "",
             f"You are the b-agentic `{name}` subagent. The main session delegates only {skill_list} to you and has already selected the exact skill; do not route again or launch a nested subagent.",
             "",
-            f"Read and execute the named skill from the installed `{pi['config_dir']}/skills/<name>/SKILL.md` for the supplied bounded task. Return that skill's own Output format; do not substitute a profile-specific template. The skill's Delegation boundary directs the main session to delegate; you are the named child, so execute its steps.",
+            f"Read and execute the named skill from {where} for the supplied bounded task. Return that skill's own Output format; do not substitute a profile-specific template. The skill's Delegation boundary directs the main session to delegate; you are the named child, so execute its steps.",
             "",
             "Remain read-only. Do not edit, write, commit, stage, run generators or fixers, or ask the user questions. Do not execute external/shared mutation, local upload, lifecycle, or authentication actions; report the required operation to the main session. A returned result is not authority to change files, commit, push, or report task completion. If a required tool is absent, tell the main session rather than bypassing the allowlist.",
             "",
@@ -2541,6 +2613,44 @@ def write_runtime_tree(runtime: str, out: Path) -> int:
     return 0
 
 
+def validate_repository_skill_regressions(
+    skills: list[dict[str, Any]],
+    agents: dict[str, dict[str, Any]],
+    policy: dict[str, Any],
+    workers: dict[str, dict[str, Any]],
+) -> list[str]:
+    """A repository skill (ADR-075) is written into this checkout only, and is never part of an install."""
+    repository = load_registry().get("repository_skills", [])
+    if not repository:
+        return ["repository skill regression: the registry lists no repository_skills"]
+    errors: list[str] = []
+    outputs = render_outputs(skills, agents, policy, workers)
+    pi_outputs, _ = render_pi_outputs(skills, agents, policy, workers)
+    for skill in repository:
+        name = skill["name"]
+        for copy in (f".claude/skills/{name}/SKILL.md", f".pi/skills/{name}/SKILL.md", f".pi/prompts/{name}.md"):
+            if ROOT / copy not in outputs:
+                errors.append(f"repository skill regression: {copy} is not a generated output")
+        if ROOT / "skills" / name / "SKILL.md" in outputs:
+            errors.append(f"repository skill regression: skills/{name}/SKILL.md is still generated")
+        if {f"skills/{name}/SKILL.md", f"prompts/{name}.md"} & set(pi_outputs):
+            errors.append(f"repository skill regression: the Pi install render holds {name}")
+    if validate_repository_skills(repository, skills, agents):
+        errors.append("repository skill regression: the registry's own repository skills must pass")
+    first = repository[0]
+    for change, why in (
+        (
+            {"contract": {"role": "phase", "phases": ["review"], "evidence": "x", "parallel_safe": True}},
+            "a run phase",
+        ),
+        ({"routing": {**first["routing"], "entry": True}}, "the routing entry"),
+        ({"name": skills[0]["name"]}, "a skill that is also shipped"),
+    ):
+        if not validate_repository_skills([{**first, **change}], skills, agents):
+            errors.append(f"repository skill regression: {why} must be refused")
+    return errors
+
+
 def validate_regressions(
     skills: list[dict[str, Any]],
     agents: dict[str, dict[str, Any]],
@@ -2839,6 +2949,7 @@ def validate_regressions(
         errors.append("MCP policy regression: retired exposure field must fail")
     errors.extend(validate_runtime_regressions())
     errors.extend(validate_pi_regressions(skills, agents, policy))
+    errors.extend(validate_repository_skill_regressions(skills, agents, policy, workers))
     return errors
 
 
@@ -3106,7 +3217,8 @@ def canonical_errors(
 ) -> list[str]:
     """Every validator over the canonical sources; --check and --render both run it before they render."""
     return [
-        *validate_skills(skills, agents),
+        # Also runs validate_skills over the shipped and the repository skills together.
+        *validate_repository_skills(load_repository_skills(), skills, agents),
         *validate_workers(workers, agents),
         *validate_contracts(skills),
         *validate_policy(policy),
@@ -3135,6 +3247,10 @@ def sync_outputs(check: bool) -> int:
             print("\n".join(runtime_errors), file=sys.stderr)
             return 1
     outputs = render_outputs(skills, agents, policy, workers)
+    output_errors = repository_output_errors(outputs)
+    if output_errors:
+        print("\n".join(output_errors), file=sys.stderr)
+        return 1
     stale = [path for path, content in outputs.items() if not path.exists() or path.read_text() != content]
     if check and stale:
         print("\n".join(f"generated output out of date: {path.relative_to(ROOT)}" for path in stale), file=sys.stderr)

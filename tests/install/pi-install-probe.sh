@@ -90,6 +90,29 @@ print(result)
 PY
 }
 
+# --- a repository-only skill is not installed, and an upgrade removes it (ADR-075) --------------
+home=$(fresh_home repository-skill)
+agent="$home/.pi/agent"
+run "$home" -y
+expect_ok "install without the repository-only skill"
+{ [ ! -e "$agent/skills/b-agentic-audit" ] && [ ! -e "$agent/prompts/b-agentic-audit.md" ]; } \
+  || fail "the repository-only b-agentic-audit must not be installed"
+if grep -rlF 'b-agentic-audit' "$agent" >"$work/named"; then fail "installed files name b-agentic-audit: $(cat "$work/named")"; fi
+# The previous release installed and recorded the skill and its prompt.
+mkdir -p "$agent/skills/b-agentic-audit"
+for file in skills/b-agentic-audit/SKILL.md prompts/b-agentic-audit.md; do
+  printf 'previous release %s\n' "$file" >"$agent/$file"
+  digest=$(sha256sum "$agent/$file" | cut -d' ' -f1)
+  jq --arg f "$file" --arg d "$digest" '.files[$f] = $d' "$agent/b-agentic/install.json" >"$work/m.json" \
+    && mv "$work/m.json" "$agent/b-agentic/install.json"
+done
+run "$home" -y
+expect_ok "upgrade over the repository-only skill"
+{ [ ! -e "$agent/skills/b-agentic-audit" ] && [ ! -e "$agent/prompts/b-agentic-audit.md" ]; } \
+  || fail "the unmodified b-agentic-audit copy was not removed"
+[ "$(jq -r '[.files | keys[] | select(test("b-agentic-audit"))] | length' "$agent/b-agentic/install.json")" = 0 ] \
+  || fail "the manifest still records b-agentic-audit"
+
 # --- the expected file list, from the source of truth -------------------------------------------
 mkdir -p "$work/rendered"
 python3 -I -B "$root/tooling/generate/registry_sync.py" --render pi --out "$work/rendered/pi" >/dev/null || fail "the Pi render failed"

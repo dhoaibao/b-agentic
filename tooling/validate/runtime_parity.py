@@ -338,7 +338,9 @@ def validate_docs(docs: dict[str, str]) -> list[str]:
     return errors
 
 
-def validate(runtime: str, texts: dict[str, str], skills: list[dict]) -> list[str]:
+def validate(
+    runtime: str, texts: dict[str, str], skills: list[dict], repository: frozenset[str] = frozenset()
+) -> list[str]:
     errors = [
         f"{runtime}: {scenario} contract missing from {surface}"
         for scenario, surface, clause in SCENARIOS
@@ -350,7 +352,8 @@ def validate(runtime: str, texts: dict[str, str], skills: list[dict]) -> list[st
         if execution["mode"] != "subagent":
             continue
         agent = execution["agent"]
-        if f"`{name}` -> `{agent}`." not in texts["kernel"]:
+        # The installed kernel never names a repository skill; behavior.py checks its AGENTS.md route.
+        if name not in repository and f"`{name}` -> `{agent}`." not in texts["kernel"]:
             errors.append(f"{runtime}: routing contract missing for {name}")
         for clause in (
             f"`{name}` runs only in the `{agent}` subagent.",
@@ -407,8 +410,14 @@ def rendered_texts(runtime: str, skills: list[dict]) -> dict[str, str]:
     return texts
 
 
+REPOSITORY_SKILL_DIRS = {"claude": ".claude/skills", "pi": ".pi/skills"}
+
+
 def main() -> int:
-    skills = json.loads((ROOT / "skills/registry.yaml").read_text())["skills"]
+    registry = json.loads((ROOT / "skills/registry.yaml").read_text())
+    skills = registry["skills"]
+    # Repository skills (ADR-075) are read from the committed project copies of each runtime.
+    repository = registry.get("repository_skills", [])
     errors: list[str] = []
     runtimes = (("claude", "references/kernel.template.md", "skills"), ("pi", "", ""))
     for runtime, kernel, directory in runtimes:
@@ -422,8 +431,17 @@ def main() -> int:
                 errors.append(f"{runtime}: missing parity surfaces: {', '.join(missing)}")
                 continue
             texts = {name: path.read_text() for name, path in paths.items()}
-        errors.extend(validate(runtime, texts, skills))
-        errors.extend(reload_errors(runtime, texts, skills))
+        copies = {
+            skill["name"]: ROOT / REPOSITORY_SKILL_DIRS[runtime] / skill["name"] / "SKILL.md" for skill in repository
+        }
+        missing = [str(path.relative_to(ROOT)) for path in copies.values() if not path.is_file()]
+        if missing:
+            errors.append(f"{runtime}: missing parity surfaces: {', '.join(missing)}")
+            continue
+        texts.update({name: path.read_text() for name, path in copies.items()})
+        every = [*skills, *repository]
+        errors.extend(validate(runtime, texts, every, frozenset(copies)))
+        errors.extend(reload_errors(runtime, texts, every))
         # A reload line that sits past the limit must be reported.
         late = {**texts, "b-flow": texts["b-flow"].replace("invoke `b-flow` again", "removed")}
         late["b-flow"] = late["b-flow"].ljust(RELOAD_LIMIT + 1) + "invoke `b-flow` again"

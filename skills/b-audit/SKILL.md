@@ -5,8 +5,8 @@ description: >
   correctness/security defects, dependency currentness, architecture and
   boundary drift, test and verification gaps, docs/instruction drift, and
   performance risks, with evidence thresholds and approval-gated advisory
-  scans and measurements. Unlike b-agentic-audit, it audits any repository
-  against its own documented standards.
+  scans and measurements. It audits any repository against its own
+  documented standards.
 argument-hint: "[scope or dimensions]"
 metadata:
   phase: Validate
@@ -58,7 +58,6 @@ Before any other audit step or repository read, require the main session to supp
 
 ## When NOT to use
 
-- A b-agentic repository or design-conformance audit -> **b-agentic-audit**.
 - Reviewing a working-tree, staged, or commit-range diff -> **b-review**.
 - Diagnosing a runtime failure -> **b-debug**.
 - External facts only -> **b-research**.
