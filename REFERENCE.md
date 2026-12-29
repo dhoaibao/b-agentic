@@ -90,8 +90,7 @@ without asking you. Remove the entry, or, on Claude Code, add after the install 
 
   For Pi use `$HOME/.pi/agent/b-agentic/bin`. Add only one of the two, because the names are the same.
 
-- **Status line.** An existing status line of yours is kept. During a `b-flow` run it also says when compacting is
-  safe; the model cannot run `/compact`, so that is for you to do. To check token use, follow
+- **Status line.** An existing status line of yours is kept. To check token use, follow
   [Measure token cost](docs/runbooks/measure-token-cost.md).
 
 ## Pi runtime
