@@ -87,7 +87,9 @@ The classifier enables itself in neither place, so the installer does both: it a
 that file is absent. It never replaces an existing one, even with `--force`. With `{}`, by the package's documentation,
 the session's chat model judges each ask; run `/permission-model` in Pi to choose another judge. Pi takes the
 classifier's allow as final, so the model may approve asks that Claude Code puts to you (a push to a named branch, a
-pull request, a tool that changes something outside the project). To switch the judge off, remove every link that names
+pull request, a tool that changes something outside the project). `path` and `external_directory` asks differ: the judge
+reviews them and its deny stands, but its allow still comes to you, except for a bash `external_directory` ask whose
+paths name nothing on disk. To switch the judge off, remove every link that names
 it from the effective `authorizerChain`: `permission-judge` and the legacy alias `classifier`; that holds until the next
 install adds the managed link again, and an uninstall removes it for good. A project-level permission config switches
 the judge off for that project only when it sets its own `authorizerChain` (an empty array) and the project is trusted,

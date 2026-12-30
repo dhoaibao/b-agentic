@@ -182,11 +182,12 @@ shells) plus unambiguous secret files through `Read(path)` and `Edit(path)` rule
 (Claude Code warns about and ignores `Write(path)` rules; an `Edit` rule
 covers every built-in file-editing tool). The `git reset --hard`, `git clean -f`, `git branch -D`, and `rm -rf`
 denies also match option-placement and combined-flag spellings (`git clean -fd`, `rm -fr`, `rm -r -f`) while their
-dry-run and single-flag neighbours stay allowed; global-option forms, unlisted flag clusters, wrappers, and other
-destructive commands remain residual and are stopped only by the kernel's prose rule (listed in
+dry-run and single-flag neighbours stay allowed; global-option forms, unlisted flag clusters, commands run by path or through another program (`/bin/rm`, `bash -c`),
+and other destructive commands remain residual and are stopped only by the kernel's prose rule (listed in
 [REFERENCE.md](../../REFERENCE.md#permission-boundary)). Claude Code deny rules cannot carve out `.env.example`, so the `b-path-guard` PreToolUse hook enforces
 the exact path rules (`*.env`, `*.env.*`, `*.pem`, `*credentials.*`,
-`*secrets.*`, with `*.env.example` allowed) for the file tools, including the glob a search tool is given (Glob's `pattern`, not Grep's content regex). It
+`*secrets.*`, with `*.env.example` allowed) for the file tools, including the glob a search tool is given (Glob's `pattern`, not Grep's content regex). A
+Grep glob that is one single exclusion (`!.env`) names nothing to read and passes. It
 checks the names a call carries, not the files a directory search would visit.
 Native Linux and macOS Claude Code builds replace `Glob` and `Grep` with `bfs` and
 `ugrep` behind Bash, so there the hook never sees a search; those searches rely on

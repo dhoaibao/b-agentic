@@ -130,11 +130,13 @@ under `tests/pi`):
     ids and the validator fails closed on any other character or an id over 64 characters. The install probe's verdict
     helper matches with `fnmatch`, not Pi's matcher, and does not assert a bare `git push` verdict itself (the
     `mcp_policy.py` evaluator does).
-  - Classifier (from the packages' source and documentation; standalone classifier verdicts were not itemized separately in the 2026-11-23 confirmation): each ask on every surface
-    except `path` and `external_directory` costs a call to the session's chat model (5000 ms by default; on an error the
-    ask goes to the user). The kernel reserves some asks for the user (a push to a named branch, a pull request, a tool
-    that changes something outside the project), but Pi takes a link's allow as final and every verdict mode of the
-    classifier can allow, so on Pi the model may approve them without a prompt. The user accepted this on 2026-11-22
+  - Classifier (from the packages' source and documentation; standalone classifier verdicts were not itemized separately in the 2026-11-23 confirmation): each ask on every surface,
+    `path` and `external_directory` included since classifier 0.7.0, costs a call to the session's chat model (5000 ms by
+    default; on an error the ask goes to the user). On those two families the permission system turns a link's allow into
+    a question to the user, except for a bash `external_directory` ask whose paths name nothing on disk; a deny stands.
+    The kernel reserves some asks for the user (a push to a named branch, a pull request, a tool
+    that changes something outside the project), but elsewhere Pi takes a link's allow as final and every verdict mode of
+    the classifier can allow, so on Pi the model may approve them without a prompt. The user accepted this on 2026-11-22
     by choosing activation at install. To switch the judge off, remove every link that names it from the effective
     chain: `permission-judge` and the legacy alias `classifier`, which the installed classifier still registers (the
     installer never removes a link the user wrote). That holds until the next install adds the managed link back (an

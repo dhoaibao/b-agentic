@@ -230,8 +230,10 @@ also match: `gh search issues "fix ext install path"` is refused.
 
 The rules do not catch these, so only the kernel's instruction covers them:
 
-- Commands with global options (`git -C <dir> clean -fd`), unlisted flag groups (`rm -Irf`), or wrappers (`command rm`,
-  `/bin/rm`, `xargs rm -rf`, `bash -c '…'`).
+- Commands with global options (`git -C <dir> clean -fd`), unlisted flag groups (`rm -Irf`), or run by path or through
+  another program (`/bin/rm`, `bash -c '…'`). By the Claude Code docs, wrappers such as `command`, `nice`, and `timeout`
+  are stripped before the rules match, so `command rm -rf` is refused. They describe `xargs` only for allow rules, so do
+  not count on a refusal of `xargs rm -rf`.
 - `gh` with an option between the group and the command: `gh pr -R OWNER/REPO merge 12` runs, although
   `gh pr merge 12` and `gh -R OWNER/REPO pr merge 12` are refused.
 - `gh auth git-credential get`, which git uses to read the login token.

@@ -397,9 +397,9 @@ def destructive_deny_patterns() -> tuple[str, ...]:
 
     `*` spans spaces, so a flag word is anchored on its leading space: `git clean -n`, `git reset --soft`,
     `git branch -d`, `rm -r` and `rm -f notes-r.txt` stay allowed. Not matched, so only the kernel's prose rule
-    stops them: global-option forms (`git -C dir clean -fd`), flag clusters not listed here (`rm -Irf`), wrappers
-    (`command rm`, `/bin/rm`, `xargs rm -rf`, `bash -c '...'`), and other destructive commands
-    (`git checkout -- .`, `git restore`, `find -delete`).
+    stops them: global-option forms (`git -C dir clean -fd`), flag clusters not listed here (`rm -Irf`), a command run
+    by path or through another program (`/bin/rm`, `bash -c '...'`; `xargs rm -rf` is not documented for deny rules),
+    and other destructive commands (`git checkout -- .`, `git restore`, `find -delete`).
     """
     patterns = ["git reset * --hard", "git reset * --hard *"]
     clean_words = ("-f*", "--force*", "-df*", "-xf*", "-Xf*", "-qf*", "-dxf*", "-xdf*", "-dXf*", "-Xdf*")
@@ -417,7 +417,7 @@ def stage_all_ask_patterns() -> list[str]:
 
     `.` and `./` are matched as whole words, so `git add .gitignore` and `git add ./src/a.py` stay allowed. `git * add`
     covers global options such as `-C dir`. Not matched: other flag clusters (`-NA`), `--no-ignore-removal`, a
-    `GIT_INDEX_FILE=` prefix, and wrappers.
+    `GIT_INDEX_FILE=` prefix, and commands run through another program (`bash -c`).
     """
     patterns = []
     for base in ("git add", "git * add"):
