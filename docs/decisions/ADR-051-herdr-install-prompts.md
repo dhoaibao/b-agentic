@@ -1,6 +1,7 @@
 # ADR-051: Herdr desktop-app and herdr-mods install prompts
 
-- Status: Accepted
+- Status: Superseded
+- Superseded by [ADR-078](ADR-078-herdr-and-hc-removed.md): the Herdr prompts were removed.
 - Date: 2026-12-05
 - Supersedes: none; refines [ADR-033](ADR-033-opt-in-vendor-tool-installs.md) (its post-sync `[y/N]` prompt list) and [ADR-034](ADR-034-all-runtimes-install.md) (its deduplicated vendor prompt set)
 - Superseded in part by [ADR-059](ADR-059-opencode-replaces-pi.md): the `pi` install and prompt entries end with Pi. [ADR-060](ADR-060-three-supported-runtimes.md) keeps Pi, so they stay.

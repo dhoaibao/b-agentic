@@ -39,10 +39,6 @@
 <!-- generated:delegation:end -->
 - Material user-facing decisions or blockers use `AskUserQuestion` (1-4 questions, 2-4 concrete options with trade-offs; one plain-text question if unavailable/noninteractive), not routine activity or no-choice confirmations.
 
-## Peer agent messaging
-
-Only when the user asks agents to talk to each other; peers are independent sessions, and this adds no other rules. If `HERDR_ENV=1`, use skill `herdr`; else if `hc` is on PATH, run `hc --skill`. The two cannot message each other.
-
 ## Routing
 <!-- generated:kernel-routing:start -->
 - Clarify fuzzy work, compare approaches, decompose execution -> `b-plan`.

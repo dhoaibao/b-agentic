@@ -58,6 +58,9 @@ this record is updated in place.
 Superseded in part by [ADR-077](ADR-077-shadcn-removed.md): the shadcn MCP server was removed; this record is
 updated in place.
 
+Superseded in part by [ADR-078](ADR-078-herdr-and-hc-removed.md): the peer agent messaging section and the Herdr
+install prompts were removed; this record is updated in place.
+
 [ADR-059](ADR-059-opencode-replaces-pi.md) brought OpenCode back as a runtime
 rendered at install time, and [ADR-060](ADR-060-three-supported-runtimes.md)
 keeps Claude Code, Pi, and OpenCode all supported, with Pi main-flow parity
@@ -156,11 +159,6 @@ main-session-only browser or dev-server work, and unbounded orchestration is a
 non-goal. On Claude Code, specialists run
 on Anthropic models only (`fable`, `opus`, `sonnet`, or `haiku`), so the earlier Gemini
 research model is gone.
-
-The kernel's "Peer agent messaging" section applies only when the user asks agents
-to talk to each other. It adds no other rules and grants no authority: under
-`HERDR_ENV=1` the agent uses the `herdr` skill, otherwise `hc --skill` when `hc` is on
-`PATH`, and the two cannot message each other.
 
 Evidence: [`references/kernel.template.md`](../../references/kernel.template.md),
 [`skills/registry.yaml`](../../skills/registry.yaml),
@@ -416,12 +414,9 @@ prompt (skipped under `-y`, `--dry-run`, `--uninstall`, `--statusline-only`,
 non-terminal stdout, or no `/dev/tty`; superseded in part by
 [ADR-033](ADR-033-opt-in-vendor-tool-installs.md)), it runs no vendor installers:
 missing `codegraph`, `bunx`, and `claude` are reported; interactively, it
-offers `curl -fsSL https://claude.ai/install.sh | bash`,
-`curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh`, and
-`curl -fsSL https://releases.herdr.dev/app/install.sh | sh`, then, on every interactive run once the app and
-its config home (`~/.config/herdr-app`, or a non-empty `HERDR_APP_HOME`) exist,
-`curl -fsSL https://raw.githubusercontent.com/dhoaibao/herdr-mods/main/install.sh | sh` (a missing config home only
-warns to open Herdr once and re-run; on Pi vendor installers write outside `~/.claude` and `~/.pi/agent`). The installer copies skills, agents,
+offers `curl -fsSL https://claude.ai/install.sh | bash` and
+`curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh`
+(on Pi vendor installers write outside `~/.claude` and `~/.pi/agent`). The installer copies skills, agents,
 hooks, CLIs, and references; replaces the kernel block in the user `CLAUDE.md`; merges
 permission rules and hook entries into the user settings file (plus the status
 line, only when none is configured) and servers into the user MCP file; and records everything in an install manifest. It parses

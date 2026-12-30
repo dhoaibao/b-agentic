@@ -219,14 +219,6 @@ SUBAGENT_SESSION_REGRESSION = {
         "Never reuse a child for a changed candidate.",
     ),
 }
-PEER_MESSAGING_REGRESSION = {
-    "observed_failure": "The kernel's peer-messaging section could drift into an always-on rule or grant authority beyond user-requested agent-to-agent messaging.",
-    "intended_behavior": "Peer messaging applies only when the user asks agents to talk to each other and adds no other rules.",
-    "required_clauses": (
-        "Only when the user asks agents to talk to each other; peers are independent sessions, and this adds no other rules.",
-        "The two cannot message each other.",
-    ),
-}
 SUBAGENT_FIXTURE_CONTINUATION = {
     "background-child-is-independent": ("Retain the returned agent ID", "returned agent ID"),
     "continuation-reuses-compatible-child": (
@@ -1017,10 +1009,6 @@ def validate_helper_name_regression(errors: list[str]) -> None:
             errors.append(f"helper name regression: the check misses the legacy helper name in {sample!r}")
 
 
-def validate_peer_messaging_regression(errors: list[str]) -> None:
-    validate_clause_regression("peer messaging regression", PEER_MESSAGING_REGRESSION, errors)
-
-
 def validate_output_shape_regression(errors: list[str]) -> None:
     validate_clause_regression(
         "output shape regression",
@@ -1718,7 +1706,6 @@ def main() -> int:
     validate_grounded_claims_regression(errors)
     validate_commit_identity_regression(errors)
     validate_branch_freshness_regression(errors)
-    validate_peer_messaging_regression(errors)
     validate_local_repository_qa_regression(errors)
     validate_shell_policy_regression(errors)
     validate_native_file_tool_regression(errors)

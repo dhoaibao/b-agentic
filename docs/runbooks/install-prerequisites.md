@@ -7,11 +7,8 @@ re-checked on 2026-11-23). Re-check versions before pinning. On interactive
 terminal installs (`./install.sh` or `--runtime=pi` without `-y`,
 `--dry-run`, `--uninstall`, or `--statusline-only`), the installer offers
 post-sync `[y/N]` prompts to run the native `curl` installers for missing
-`claude`/`pi`, `codegraph`, and the Herdr desktop app, and — on every
-interactive run, once the app and its config home (`~/.config/herdr-app`, or a
-non-empty `HERDR_APP_HOME`) exist — `herdr-mods`; a missing Herdr config
-home only warns to open Herdr once and re-run; `bun`, `node`, `git`, and `curl`
-remain manual steps.
+`claude`/`pi` and `codegraph`; `bun`, `node`, `git`, and `curl` remain manual
+steps.
 Which tool each MCP needs is listed in [REFERENCE.md](../../REFERENCE.md).
 
 ## Prerequisites
@@ -100,21 +97,7 @@ Which tool each MCP needs is listed in [REFERENCE.md](../../REFERENCE.md).
    curl -fsSL https://pi.dev/install.sh | sh
    ```
 
-7. Install the Herdr desktop app and its `herdr-mods` companion (the git-panel
-   mod and themes). The interactive installer offers the app's native script when
-   `herdr-app` is missing, and then asks about `herdr-mods` on every run once the
-   app and its config home (`~/.config/herdr-app`, or a non-empty
-   `HERDR_APP_HOME`) exist. Open Herdr once first if that folder is missing:
-   b-agentic only warns to open it and re-run the installer, and never creates
-   the folder itself.
-
-   ```bash
-   curl -fsSL https://releases.herdr.dev/app/install.sh | sh
-   herdr-app   # open it once, so ~/.config/herdr-app exists
-   curl -fsSL https://raw.githubusercontent.com/dhoaibao/herdr-mods/main/install.sh | sh
-   ```
-
-8. Set the API keys in your shell environment for the MCP servers you use:
+7. Set the API keys in your shell environment for the MCP servers you use:
    `CONTEXT7_API_KEY`, `BRAVE_API_KEY`, and `FIRECRAWL_API_KEY`. Firecrawl also requires
    `FIRECRAWL_API_URL`, which has no default: use `https://api.firecrawl.dev` for the
    cloud service.

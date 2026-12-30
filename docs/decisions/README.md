@@ -53,7 +53,7 @@ its template, are in [docs/README.md](../README.md).
 - [ADR-048](ADR-048-b-flow-program-mode.md): One approval covers a program of runs
 - [ADR-049](ADR-049-b-lim-session-resource-limits.md): `b-lim` runs an agent session under a shared resource cap (superseded by ADR-053)
 - [ADR-050](ADR-050-commit-identity-guard.md): A commit-identity rule in the kernel and ask prompts for identity overrides
-- [ADR-051](ADR-051-herdr-install-prompts.md): Herdr desktop-app and herdr-mods install prompts
+- [ADR-051](ADR-051-herdr-install-prompts.md): Herdr desktop-app and herdr-mods install prompts (superseded by ADR-078)
 - [ADR-052](ADR-052-session-start-shell-and-codegraph-hooks.md): SessionStart shell-context and CodeGraph session hooks, and a bounded detached sync
 - [ADR-053](ADR-053-b-lim-removed.md): `b-lim` is removed
 - [ADR-054](ADR-054-peer-pr-review-skill.md): A separate skill for peer review of another author's PR
@@ -79,3 +79,4 @@ its template, are in [docs/README.md](../README.md).
 - [ADR-075](ADR-075-repository-only-skills.md): A skill only this repository uses is generated into it, never installed
 - [ADR-076](ADR-076-rtk-removed.md): RTK is removed
 - [ADR-077](ADR-077-shadcn-removed.md): The shadcn MCP server is removed
+- [ADR-078](ADR-078-herdr-and-hc-removed.md): Herdr install prompts and `hc`/Herdr guidance are removed

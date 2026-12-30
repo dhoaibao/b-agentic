@@ -6,8 +6,6 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-# A developer's Herdr settings must not reach the Herdr prompts under test (ADR-051).
-unset HERDR_APP_HOME HERDR_MODS_REF HERDR_MODS_SRC
 work=$(mktemp -d)
 trap 'chmod -R u+rwX "$work" 2>/dev/null; rm -rf "$work"' EXIT
 
@@ -1284,9 +1282,7 @@ PY
 tui_shims="$work/tui-shims"
 mkdir -p "$tui_shims"
 ln -sf "$shims/pi" "$tui_shims/pi"
-for tool in codegraph herdr-app; do
-  printf '#!/bin/sh\nexit 0\n' >"$tui_shims/$tool"
-done
+printf '#!/bin/sh\nexit 0\n' >"$tui_shims/codegraph"
 chmod +x "$tui_shims"/*
 
 # shellcheck disable=SC2016 # expanded by the child shell, which gets PROBE_ROOT in its environment
@@ -1360,7 +1356,7 @@ for util in bash sh env python3 git node jq cat echo mkdir rm mv cp ln chmod tou
     ln -sf "$resolved" "$novendor/$util"
   fi
 done
-for forbidden in pi codegraph herdr-app curl; do
+for forbidden in pi codegraph curl; do
   if PATH="$novendor" command -v "$forbidden" >/dev/null 2>&1; then
     fail "novendor PATH must not contain $forbidden"
   fi
@@ -1387,13 +1383,6 @@ case "$url" in
     # Into ~/.local/bin, as its installer does, so the off-PATH warning has a tool to name.
     printf '#!/bin/sh\nmkdir -p "$HOME/.local/bin"\nprintf "#!/bin/sh\\nexit 0\\n" >"$HOME/.local/bin/codegraph"\nchmod +x "$HOME/.local/bin/codegraph"\n'
     ;;
-  https://releases.herdr.dev/app/install.sh)
-    printf '#!/bin/sh\nmkdir -p "%s"\nprintf "#!/bin/sh\\nexit 0\\n" >"%s/herdr-app"\nchmod +x "%s/herdr-app"\n' \
-      "$PROBE_BIN_TARGET" "$PROBE_BIN_TARGET" "$PROBE_BIN_TARGET"
-    ;;
-  https://raw.githubusercontent.com/dhoaibao/herdr-mods/*)
-    printf 'exit 0\n'
-    ;;
   *)
     printf 'exit 99\n'
     ;;
@@ -1413,8 +1402,6 @@ prove_curl_log() {
 
 # AC-4: Pi interactive install with pi, codegraph missing -> manifest exists before first vendor prompt -> accept all.
 home=$(fresh_home vendor-pi-accept)
-# Herdr config home present: the accept-all case also offers herdr-mods (ADR-051).
-mkdir -p "$home/.config/herdr-app"
 vbin="$work/vbin-pi"
 curl_log="$work/curl-pi-accept.log"
 trace_log="$work/trace-pi-accept.log"
@@ -1423,20 +1410,18 @@ trace_log="$work/trace-pi-accept.log"
 # shellcheck disable=SC2016
 manifest_check='!test -f "$HOME/.pi/agent/b-agentic/install.json"'
 tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_BIN_TARGET="$vbin" PROBE_TRACE_LOG="$trace_log" \
-  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y "$manifest_check" y y y y)
+  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y "$manifest_check" y y)
 expected_trace=$(
   cat <<'TRACE'
 curl -fsSL https://pi.dev/install.sh
 curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh
-curl -fsSL https://releases.herdr.dev/app/install.sh
-curl -fsSL https://raw.githubusercontent.com/dhoaibao/herdr-mods/main/install.sh
 TRACE
 )
 [ "$(cat "$trace_log")" = "$expected_trace" ] || fail "AC-4 ordered trace mismatch: $(cat "$trace_log")"
 if grep -Eq 'Install rtk|RTK [A-Za-z ]*hook \(' <<<"$tui_out"; then fail "AC-4 no question may name rtk: $tui_out"; fi
 if grep -Fq 'pi is not on PATH' <<<"$tui_out"; then fail "AC-4 stale missing-pi warning must be dropped once pi is installed: $tui_out"; fi
 grep -Fq '.local/bin' <<<"$tui_out" || fail "AC-4 must warn to add ~/.local/bin to PATH: $tui_out"
-[ -x "$vbin/pi" ] && [ -x "$home/.local/bin/codegraph" ] && [ -x "$vbin/herdr-app" ] || fail "AC-4 stubs were not installed"
+[ -x "$vbin/pi" ] && [ -x "$home/.local/bin/codegraph" ] || fail "AC-4 stubs were not installed"
 
 # rtk's own Pi hook files are the user's: install, re-sync, and uninstall leave them alone, and nothing is asked.
 home=$(fresh_home vendor-pi-hook-kept)
@@ -1487,7 +1472,7 @@ vbin="$work/vbin-pi-utf8"
 curl_log="$work/curl-pi-utf8.log"
 : >"$curl_log"
 tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_BIN_TARGET="$vbin" PROBE_PI_BAD_UTF8=1 \
-  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y y n n)
+  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$piped_install" "" y y n)
 [ -f "$home/.pi/agent/b-agentic/install.json" ] || fail "R2-3 pi utf8 manifest missing"
 grep -Fq 'printed no version' <<<"$tui_out" || fail "R2-3 pi utf8 warning missing: $tui_out"
 

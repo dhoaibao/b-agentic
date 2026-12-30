@@ -5,8 +5,6 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-# A developer's Herdr settings must not reach the Herdr prompts under test (ADR-051).
-unset HERDR_APP_HOME HERDR_MODS_REF HERDR_MODS_SRC
 work=$(mktemp -d)
 trap 'chmod -R u+rwX "$work" 2>/dev/null; rm -rf "$work"' EXIT
 
@@ -394,7 +392,7 @@ for util in bun bash sh env python3 git node jq cat echo mkdir rm mv cp ln chmod
     ln -sf "$resolved" "$novendor/$util"
   fi
 done
-for forbidden in claude pi codegraph herdr-app curl; do
+for forbidden in claude pi codegraph curl; do
   if PATH="$novendor" command -v "$forbidden" >/dev/null 2>&1; then
     fail "novendor PATH must not contain $forbidden"
   fi
@@ -424,13 +422,6 @@ case "$url" in
   https://raw.githubusercontent.com/colbymchenry/codegraph/*)
     printf '#!/bin/sh\nmkdir -p "%s"\nprintf "#!/bin/sh\\nexit 0\\n" >"%s/codegraph"\nchmod +x "%s/codegraph"\n' \
       "$PROBE_BIN_TARGET" "$PROBE_BIN_TARGET" "$PROBE_BIN_TARGET"
-    ;;
-  https://releases.herdr.dev/app/install.sh)
-    printf '#!/bin/sh\nmkdir -p "%s"\nprintf "#!/bin/sh\\nexit 0\\n" >"%s/herdr-app"\nchmod +x "%s/herdr-app"\n' \
-      "$PROBE_BIN_TARGET" "$PROBE_BIN_TARGET" "$PROBE_BIN_TARGET"
-    ;;
-  https://raw.githubusercontent.com/dhoaibao/herdr-mods/*)
-    printf 'exit 0\n'
     ;;
   *)
     printf 'exit 99\n'
@@ -476,10 +467,8 @@ grep -Fq 'Installation Summary (Pi)' <<<"$tui_out" || fail "Pi summary box missi
 [ "$(grep -c 'Proceed with installation?' <<<"$tui_out")" -eq 1 ] || fail "expected exactly 1 confirm: $tui_out"
 [ -z "$(find "$home" -mindepth 1)" ] || fail "declining confirm must write nothing under HOME"
 
-# Accepting with all four vendor tools missing offers each once in order, plus herdr-mods; none names rtk.
+# Accepting with all three vendor tools missing offers each once in order; none names rtk.
 home=$(fresh_home tui-vendor)
-# Herdr config home present: the accept-all case also offers herdr-mods (ADR-051).
-mkdir -p "$home/.config/herdr-app"
 vbin="$work/vbin-all"
 curl_log="$work/curl-all.log"
 trace_log="$work/trace-all.log"
@@ -488,20 +477,18 @@ trace_log="$work/trace-all.log"
 # shellcheck disable=SC2016
 both_manifests='!test -f "$HOME/.claude/b-agentic/install.json" && test -f "$HOME/.pi/agent/b-agentic/install.json" && test ! -e "$HOME/.config/opencode"'
 tui_out=$(PROBE_CURL_LOG="$curl_log" PROBE_BIN_TARGET="$vbin" PROBE_TRACE_LOG="$trace_log" \
-  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$all_cmd" "" "" y "$both_manifests" y y y y y)
+  tui_run_path "$home" "$curl_bin:$vbin:$novendor" "$all_cmd" "" "" y "$both_manifests" y y y)
 expected_trace=$(
   cat <<'TRACE'
 curl -fsSL https://claude.ai/install.sh
 curl -fsSL https://pi.dev/install.sh
 curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh
-curl -fsSL https://releases.herdr.dev/app/install.sh
-curl -fsSL https://raw.githubusercontent.com/dhoaibao/herdr-mods/main/install.sh
 TRACE
 )
 [ "$(cat "$trace_log")" = "$expected_trace" ] || fail "vendor ordered trace mismatch: $(cat "$trace_log")"
 if grep -Eq 'Install rtk|RTK [A-Za-z ]*hook \(' <<<"$tui_out"; then fail "no question may name rtk: $tui_out"; fi
 if grep -Fq 'pi is not on PATH' <<<"$tui_out"; then fail "stale missing-pi warning must be cleared: $tui_out"; fi
-[ -x "$vbin/claude" ] && [ -x "$vbin/pi" ] && [ -x "$vbin/codegraph" ] && [ -x "$vbin/herdr-app" ] \
+[ -x "$vbin/claude" ] && [ -x "$vbin/pi" ] && [ -x "$vbin/codegraph" ] \
   || fail "vendor stubs not installed"
 
 # Excluded modes and non-TTY never invoke curl.
@@ -837,7 +824,7 @@ home=$(fresh_home leftover-replan)
 stub_bin="$work/stub-excluded"
 mkdir -p "$stub_bin"
 cp "$shims/pi" "$stub_bin/pi"
-for tool in claude codegraph herdr-app; do
+for tool in claude codegraph; do
   printf '#!/bin/sh\nexit 0\n' >"$stub_bin/$tool"
 done
 chmod +x "$stub_bin"/*

@@ -26,20 +26,15 @@
 # sync (skipped under -y, --dry-run, --uninstall, --statusline-only, non-terminal stdout, or no /dev/tty), the script
 # runs no vendor installers. A Claude Code sync touches only ~/.claude and ~/.claude.json, and never anything under
 # ~/.pi (the Pi runtime, ADR-030) or ~/.config/opencode (the former OpenCode runtime directory, ADR-068).
-# Post-sync Claude [y/N] prompts offer `curl -fsSL https://claude.ai/install.sh | bash`,
-# `curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh`, and the Herdr
-# desktop app `curl -fsSL https://releases.herdr.dev/app/install.sh | sh` (approved vendor scripts
-# install their own binaries outside ~/.claude).
-# Every interactive run then offers `curl -fsSL https://raw.githubusercontent.com/dhoaibao/herdr-mods/main/install.sh | sh`
-# once the app and its config home (`~/.config/herdr-app`, or a non-empty HERDR_APP_HOME) exist; a missing config home
-# only warns to open Herdr once and re-run, and b-agentic never creates it.
+# Post-sync Claude [y/N] prompts offer `curl -fsSL https://claude.ai/install.sh | bash` and
+# `curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh` (approved vendor
+# scripts install their own binaries outside ~/.claude).
 # A Pi sync (--runtime=pi) writes only ~/.pi/agent and never touches ~/.claude or ~/.claude.json; post-sync Pi [y/N]
-# prompts offer `curl -fsSL https://pi.dev/install.sh | sh` plus the `codegraph` and Herdr app curl scripts
-# above (writing outside ~/.pi/agent), then the same every-run `herdr-mods` prompt as Claude Code.
+# prompts offer `curl -fsSL https://pi.dev/install.sh | sh` plus the `codegraph` curl script above (writing
+# outside ~/.pi/agent).
 # An all-runtimes sync (--runtime=all) preflights and plans Claude Code and Pi before writing either,
 # follows the --runtime=pi flag restrictions (local checkout only; no --statusline-only, --update, --ref, or piped
-# clone), and on an interactive terminal offers each missing vendor tool once (`claude`, `pi`, `codegraph`,
-# `herdr-app`, and the every-run `herdr-mods` prompt).
+# clone), and on an interactive terminal offers each missing vendor tool once (`claude`, `pi`, `codegraph`).
 # Optional components are never installed without a choice: a terminal shows a checkbox list (nothing
 # checked on a fresh install; installed ones are pre-checked), while -y, --dry-run, or no terminal keeps
 # the recorded choice and otherwise installs none. --with/--without are additive and repeatable.
