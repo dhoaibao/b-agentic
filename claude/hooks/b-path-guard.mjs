@@ -23,6 +23,11 @@ const PATH_KEYS = ["file_path", "notebook_path", "path"];
 // Native Linux/macOS builds run searches through Bash instead, which this hook
 // does not see.
 const asRaw = (value) => Buffer.from(value, "utf8").toString("latin1");
+// A Grep glob that is one single exclusion reaches nothing a search without a
+// glob would not, so it names no secret to read; Pi still lists the files the
+// search would visit. No whitespace, and a comma only inside braces: anything a
+// tool might split into a second, positive glob is checked as before.
+const EXCLUSION_GLOB = /^![^\s,{}]*(?:\{[^\s{}]*\}[^\s,{}]*)*$/;
 
 export function blockedPaths(toolInput, toolName) {
   if (!toolInput || typeof toolInput !== "object") return [];
@@ -34,8 +39,10 @@ export function blockedPaths(toolInput, toolName) {
   return [
     // Match raw bytes like the snapshot CLI so an odd encoding cannot hide a name.
     ...strings(PATH_KEYS).filter((value) => isProtected(asRaw(value))),
-    ...strings(globKeys).filter((value) =>
-      isProtected(asRaw(value.replace(/^(\*\*\/)+/, ""))),
+    ...strings(globKeys).filter(
+      (value) =>
+        !(toolName === "Grep" && EXCLUSION_GLOB.test(value)) &&
+        isProtected(asRaw(value.replace(/^(\*\*\/)+/, ""))),
     ),
   ];
 }

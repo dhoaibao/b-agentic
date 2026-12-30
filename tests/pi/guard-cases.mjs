@@ -60,6 +60,12 @@ test("secret paths are blocked for every file tool", async () => {
     ["write", { path: "keys/server.pem", content: "x" }],
     ["grep", { pattern: "x", path: "aws-credentials.json" }],
     ["grep", { pattern: "x", glob: "**/secrets.yaml" }],
+    // Only one single exclusion is exempt: not a list that also names a
+    // secret, an escaped `!`, or a find pattern.
+    ["grep", { pattern: "x", glob: "!.env,*.pem" }],
+    ["grep", { pattern: "x", glob: "!a *.pem" }],
+    ["grep", { pattern: "x", glob: "\\!.env" }],
+    ["find", { pattern: "!.env" }],
     ["find", { pattern: "**/.env" }],
     ["ls", { path: "app/.env.local" }],
   ])) {
@@ -267,6 +273,19 @@ test("a directory grep over ordinary files, or narrowed by a glob, passes", asyn
   });
   assert.equal(narrowed.result, undefined);
   assert.equal(narrowed.searched[0].glob, "*.ts");
+});
+
+test("a grep glob that only excludes passes unless a secret is still listed", async () => {
+  for (const glob of ["!.env", "!*.env", "!**/*.pem", "!{.env,.env.*}"]) {
+    const input = { pattern: "x", path: ".", glob };
+    const clean = await grepWith(["a.ts"], input);
+    assert.equal(clean.result, undefined, glob);
+    assert.equal(clean.searched[0].glob, glob);
+    const left = await grepWith(["a.ts", ".env.local"], input);
+    assert.ok(blocked(left.result), glob);
+    assert.match(left.result.reason, /would search likely-secret file/);
+    assert.match(left.result.reason, /\.env\.local/);
+  }
 });
 
 test("a failure to list the search tree refuses the grep", async () => {

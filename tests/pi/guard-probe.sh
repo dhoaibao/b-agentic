@@ -87,7 +87,7 @@ ln -s .env "$work/cwd/notes-link"
 printf 'TOKEN=1 needle\n' >"$work/cwd/.env.local"
 ln -s .env "$work/cwd/it’s.txt"
 printf 'needle in code\n' >"$work/cwd/code.txt"
-run_pi spelled '[{"name":"write","arguments":{"path":"@.b-agentic/runs/x/spec.md","content":"x"}},{"name":"read","arguments":{"path":"@.env"}},{"name":"read","arguments":{"path":"notes-link"}},{"name":"read","arguments":{"path":"it'"'"'s.txt"}},{"name":"grep","arguments":{"pattern":"needle","path":"."}},{"name":"grep","arguments":{"pattern":"needle","path":".","glob":"code.txt"}},"text"]' go
+run_pi spelled '[{"name":"write","arguments":{"path":"@.b-agentic/runs/x/spec.md","content":"x"}},{"name":"read","arguments":{"path":"@.env"}},{"name":"read","arguments":{"path":"notes-link"}},{"name":"read","arguments":{"path":"it'"'"'s.txt"}},{"name":"grep","arguments":{"pattern":"needle","path":"."}},{"name":"grep","arguments":{"pattern":"needle","path":".","glob":"code.txt"}},{"name":"grep","arguments":{"pattern":"needle","path":".","glob":"!{.env,.env.*}"}},{"name":"grep","arguments":{"pattern":"needle","path":".","glob":"!.env"}},"text"]' go
 [ "$(result spelled write 0 .isError)" = true ] || fail "write through an @ prefix under .b-agentic must be refused"
 [ "$(cat "$work/cwd/.b-agentic/runs/x/spec.md")" = spec ] || fail "the @-prefixed write changed the spec"
 [ "$(result spelled read 0 .isError)" = true ] || fail "read @.env must be refused"
@@ -102,6 +102,13 @@ result spelled grep 0 '.result.content[0].text' | grep -Fq '.env.local' || fail 
 grep_text=$(result spelled grep 1 '.result.content | map(.text) | join("\n")')
 grep -Fq 'code.txt' <<<"$grep_text" || fail "the narrowed grep lost the ordinary match: $grep_text"
 ! grep -Fq 'TOKEN' <<<"$grep_text" || fail "the narrowed grep returned secret content: $grep_text"
+[ "$(result spelled grep 2 .isError)" = false ] || fail "a grep that only excludes the secrets must run"
+grep_text=$(result spelled grep 2 '.result.content | map(.text) | join("\n")')
+grep -Fq 'code.txt' <<<"$grep_text" || fail "the excluding grep lost the ordinary match: $grep_text"
+! grep -Fq 'TOKEN' <<<"$grep_text" || fail "the excluding grep returned secret content: $grep_text"
+[ "$(result spelled grep 3 .isError)" = true ] || fail "an exclusion that leaves a secret in the search must be refused"
+result spelled grep 3 '.result.content[0].text' | grep -Fq '.env.local' || fail "the partial-exclusion refusal did not name the remaining file"
+! result spelled grep 3 '.result.content | map(.text) | join("\n")' | grep -Fq 'TOKEN=1' || fail "the refused partial exclusion returned secret content"
 echo "pi guard probe passed: normalized paths and grep"
 
 # Pi collapses `..` before the OS follows links, and a write through a dangling link creates its target.

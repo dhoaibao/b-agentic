@@ -83,6 +83,18 @@ run "$pathguard" "$(pg Grep glob '**/*.ts')"
 expect 0 "an ordinary glob must pass"
 run "$pathguard" "$(pg Grep glob '**/.env.example')"
 expect 0 "a glob naming .env.example must pass"
+# Only one single exclusion is exempt. The refused forms come first, so a probe
+# that stops at the exclusions has already checked them.
+for glob in '!.env,*.pem' '!a *.pem' '\!.env'; do
+  run "$pathguard" "$(pg Grep glob "$glob")"
+  expect 2 "a Grep glob that is more than one exclusion must be blocked: $glob"
+done
+run "$pathguard" "$(pg Glob pattern '!.env')"
+expect 2 "a Glob pattern starting with ! must be blocked"
+for glob in '!.env' '!*.env' '!**/*.pem' '!{.env,.env.*}'; do
+  run "$pathguard" "$(pg Grep glob "$glob")"
+  expect 0 "a Grep glob that only excludes must pass: $glob"
+done
 run "$pathguard" "$(pg Read file_path /repo/.env.example)"
 expect 0 ".env.example is explicitly allowed"
 # A case variant is the same file on a case-insensitive filesystem.
