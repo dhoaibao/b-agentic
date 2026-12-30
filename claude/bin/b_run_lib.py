@@ -1234,20 +1234,11 @@ def cmd_validate(schema: dict, args: dict) -> dict:
 
 
 def changed_paths(root: Path) -> list[str]:
-    raw = git(root, "status", "--porcelain=v1", "-z", "--untracked-files=all")
-    tokens = raw.split("\0")
-    paths: list[str] = []
-    i = 0
-    while i < len(tokens):
-        token = tokens[i]
-        i += 1
-        if len(token) < 4:
-            continue
-        paths.append(token[3:])
-        if token[0] in "RC":
-            paths.append(tokens[i])
-            i += 1
-    return sorted({p for p in paths if p and not p.startswith(".b-agentic/")})
+    # --no-renames: each path gets its own record, so a rename in either status column
+    # cannot leave a bare old path to be misread.
+    raw = git(root, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames")
+    paths = {token[3:] for token in raw.split("\0") if len(token) >= 4}
+    return sorted(p for p in paths if not p.startswith(".b-agentic/"))
 
 
 MAX_DIRTY_BYTES = 64 << 20

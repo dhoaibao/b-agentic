@@ -184,18 +184,17 @@ export async function dirtyBaseline(root) {
     "--porcelain=v1",
     "-z",
     "--untracked-files=all",
+    // Each path gets its own record, so a rename in either status column cannot
+    // leave a bare old path to be misread.
+    "--no-renames",
   ]).catch(() => {
     throw refuse("git status failed; the tree's changes cannot be recorded");
   });
-  const tokens = status.split("\0");
-  const paths = [];
-  for (let i = 0; i < tokens.length; i++) {
-    const token = tokens[i];
-    if (token.length < 4) continue;
-    paths.push(token.slice(3));
-    if ("RC".includes(token[0])) paths.push(tokens[++i] ?? "");
-  }
-  const unique = [...new Set(paths)].filter(Boolean);
+  const paths = status
+    .split("\0")
+    .filter((token) => token.length >= 4)
+    .map((token) => token.slice(3));
+  const unique = [...new Set(paths)];
   if (unique.length > MAX_DIRTY) {
     throw refuse(
       `the working tree has ${unique.length} changed paths, too many to tell apart from a run's own; commit or stash them first`,

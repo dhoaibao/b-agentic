@@ -344,6 +344,30 @@ rc=0
 [ "$rc" -eq 3 ] || fail "a likely-secret path must fail the scope check (rc=$rc)"
 jq -e '.protected | index(".env") != null' "$work/scope.json" >/dev/null || fail "a likely-secret path is never pre-existing by content: $(cat "$work/scope.json")"
 cp "$work/state.keep" "$(sfile "$repoW")" && rm "$repoW/.env"
+# A rename in the tree at start is two paths, whether git reports it staged (`R `) or, after
+# `add -N`, unstaged (` R`). The staged case is the control and runs first.
+for how in staged unstaged; do
+  repoV="$work/repoV-$how"
+  make_repo "$repoV"
+  mkdir "$repoV/src" && printf 'moved\n' >"$repoV/src/old.txt"
+  git -C "$repoV" add src && git -C "$repoV" commit -qm "add src"
+  if [ "$how" = staged ]; then
+    git -C "$repoV" mv src/old.txt src/new.txt
+  else
+    mv "$repoV/src/old.txt" "$repoV/src/new.txt" && git -C "$repoV" add -N src/new.txt
+    [ "$(git -C "$repoV" status --porcelain | head -c 2)" = " R" ] || fail "the unstaged case must be a rename in the second status column"
+  fi
+  ok "$repoV" s1 init "rename-$how"
+  [ "$(jq -c '.baseline.dirty | keys' "$(sfile "$repoV")")" = '["src/new.txt","src/old.txt"]' ] \
+    || fail "the $how rename must record both paths: $(jq -c .baseline.dirty "$(sfile "$repoV")")"
+  [ "$(jq -r '.baseline.dirty["src/old.txt"]' "$(sfile "$repoV")")" = absent ] || fail "the old path of the $how rename is recorded as absent"
+  CONSENT_COMMIT=no spec_json 1 b.txt | br "$repoV" s1 write spec >/dev/null || fail "write spec (repoV)"
+  plan_json | jq '.steps[0].paths = ["b.txt"]' | br "$repoV" s1 write plan >/dev/null || fail "write plan (repoV)"
+  (cd "$repoV" && python3 -I -B "$run_cli" scope-check --owner s1) >"$work/scope.json" \
+    || fail "scope check with the $how rename: $(cat "$work/scope.json")"
+  [ "$(jq -c '[.ok, .changed, .preexisting]' "$work/scope.json")" = '[true,0,2]' ] \
+    || fail "both paths of the $how rename are pre-existing: $(cat "$work/scope.json")"
+done
 # What a run does to a change that was there before it is the run's: deleting it, reverting it, or
 # changing its mode is checked against the scope even when git no longer reports the path.
 repoX="$work/repoX"
