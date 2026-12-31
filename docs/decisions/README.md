@@ -80,3 +80,4 @@ its template, are in [docs/README.md](../README.md).
 - [ADR-076](ADR-076-rtk-removed.md): RTK is removed
 - [ADR-077](ADR-077-shadcn-removed.md): The shadcn MCP server is removed
 - [ADR-078](ADR-078-herdr-and-hc-removed.md): Herdr install prompts and `hc`/Herdr guidance are removed
+- [ADR-079](ADR-079-prose-changes-skip-the-probes.md): A change to prompts and docs only takes the static checks, not the probes

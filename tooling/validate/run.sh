@@ -12,17 +12,27 @@ probe_jobs=${B_AGENTIC_PROBE_JOBS:-3}
   exit 2
 }
 
+usage() {
+  printf 'usage: %s [--release | --prose]\n' "${BASH_SOURCE[0]}" >&2
+  exit 2
+}
+
 run_release=0
+run_prose=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --release) run_release=1 ;;
-    *)
-      printf 'usage: %s [--release]\n' "${BASH_SOURCE[0]}" >&2
-      exit 2
-      ;;
+    --prose) run_prose=1 ;;
+    *) usage ;;
   esac
   shift
 done
+[ "$run_release" -eq 0 ] || [ "$run_prose" -eq 0 ] || usage
+
+# --prose skips the probes, so it first refuses any uncommitted change that is not prose.
+if [ "$run_prose" -eq 1 ]; then
+  python3 "$ROOT_DIR/tooling/validate/prose_scope.py"
+fi
 
 # The probes run with bun; the Pi guard cases run under node.
 for tool in bun node; do
@@ -52,6 +62,12 @@ python3 "$ROOT_DIR/tooling/validate/mcp_probe.py" --self-test
 python3 "$ROOT_DIR/tooling/validate/browser_evidence.py" --self-test
 python3 "$ROOT_DIR/tooling/validate/review_eval.py" --self-test
 python3 "$ROOT_DIR/tooling/validate/review_eval.py"
+python3 "$ROOT_DIR/tooling/validate/prose_scope.py" --self-test
+
+if [ "$run_prose" -eq 1 ]; then
+  printf 'validation passed: static checks only (--prose), no probes\n'
+  exit 0
+fi
 
 # The probes below share nothing (each makes its own work folder and repositories), so they
 # can run at the same time, at most probe_jobs of them. Each one's output is kept in a log and printed in the order started;
