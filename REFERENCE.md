@@ -181,7 +181,8 @@ What you may be asked, or need to know:
 - **A stopped test run.** When the review runs beside the last check and finds blockers, the check is stopped and
   runs again after the fix. A passing review still waits for it.
 - **A failed test run.** When that check fails beside a passing review and there is nothing to fix, the whole check
-  runs once more, and the same reviewer judges the failure from its output instead of reviewing from the start.
+  runs once more, and the same reviewer judges the failure from its output instead of reviewing from the start. Where
+  it cannot be resumed without asking you, a new one reviews in full.
 - **Follow-ups.** When a review passes, findings that do not block are listed in the final report, not fixed. Ask
   for one and it is fixed, which needs new checks and another review; once the run is finished, that is a new request.
   The final report also proposes a next run for the follow-ups worth one; it starts only when you say yes.

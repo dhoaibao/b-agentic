@@ -17,7 +17,8 @@ fingerprint; only the prompt forbade keeping the report.
 When the report is ready, the check failed, nothing needs an edit, and the fingerprint is
 unchanged, the whole check runs once more beside the same reviewer, resumed. The reviewer judges
 the failure from its raw output, without the main session's reading of the cause. After a pass,
-the last report's verdict is recorded. A second failure is an ordinary failed check.
+the last report's verdict is recorded. A second failure is an ordinary failed check. A first
+review that starts after the check already failed gets that output too.
 
 ## Consequences
 
@@ -25,7 +26,8 @@ the last report's verdict is recorded. A second failure is an ordinary failed ch
 - The main session never decides that a failure is unrelated.
 - The failed run stays in the run history and counts as one verify attempt.
 - A test the reviewer clears becomes a follow-up; it stays unstable until someone fixes it.
-- Where a resume is unavailable or needs permission, a fresh reviewer runs a full review.
+- Where a resume is unavailable or needs permission, a fresh reviewer runs a full review, told
+  only the first report's last finding id, so ids stay unique.
 - Revisit if such reruns often fail again.
 
 ## Rejected
