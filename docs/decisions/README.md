@@ -81,3 +81,4 @@ its template, are in [docs/README.md](../README.md).
 - [ADR-077](ADR-077-shadcn-removed.md): The shadcn MCP server is removed
 - [ADR-078](ADR-078-herdr-and-hc-removed.md): Herdr install prompts and `hc`/Herdr guidance are removed
 - [ADR-079](ADR-079-prose-changes-skip-the-probes.md): A change to prompts and docs only takes the static checks, not the probes
+- [ADR-080](ADR-080-unexplained-check-failure-goes-to-the-reviewer.md): A check failure with nothing to fix goes to the reviewer

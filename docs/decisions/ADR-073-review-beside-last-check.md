@@ -8,6 +8,8 @@
 
 - Note: [ADR-074](ADR-074-needs-fixes-without-the-stopped-check.md) lets a `NEEDS FIXES` be
   recorded with the check stopped, and lets quick runs start early too.
+- Note: [ADR-080](ADR-080-unexplained-check-failure-goes-to-the-reviewer.md) keeps the report
+  when the check fails and there is nothing to fix.
 
 ## Context
 

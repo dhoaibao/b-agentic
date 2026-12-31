@@ -157,6 +157,17 @@ ok "$repoF" s1 advance review --trigger "workflow policy"
 keep_report "$repoF"
 ok "$repoF" s1 record review --verdict "READY FOR PR" --gate reviewer --gate-reason "reviewer gate only" --trigger "workflow policy"
 ok "$repoF" s1 advance qa
+# A failure with nothing to fix: the full check passes on the same candidate, and the round keeps both reports (ADR-080).
+repoF2="$work/repoF2"
+early_run "$repoF2"
+ok "$repoF2" s1 record check --cmd "make test" --exit 1 --from "$from"
+refused "$repoF2" s1 advance review --trigger "workflow policy"
+ok "$repoF2" s1 record check --cmd "make test" --exit 0 --from "$from"
+ok "$repoF2" s1 advance review --trigger "workflow policy"
+keep_report "$repoF2"
+keep_report "$repoF2"
+ok "$repoF2" s1 record review --verdict "READY FOR PR" --gate reviewer --gate-reason "reviewer gate only" --trigger "workflow policy"
+ok "$repoF2" s1 advance qa
 # The candidate moved while the check and the reviewer ran: nothing is recorded for either.
 repoG="$work/repoG"
 early_run "$repoG"

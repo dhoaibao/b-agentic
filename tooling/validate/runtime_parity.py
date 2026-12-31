@@ -242,6 +242,26 @@ SCENARIOS = (
         "only in a `b-flow` run whose review packet names exactly one `No passing result yet` check",
     ),
     (
+        "early review unfixable failure",
+        "b-flow",
+        "This replaces the failed-check rule above once per candidate, only when the report's verdict is ready",
+    ),
+    (
+        "early review failure rerun",
+        "b-flow",
+        "start the same check, verbatim and in full, together with the same reviewer, resumed",
+    ),
+    (
+        "early review failure evidence",
+        "b-flow",
+        "Hand over the packet and the failed run's whole raw output, never your own reading of the cause",
+    ),
+    (
+        "early review failure judged",
+        "b-review",
+        "a blocker if the failure can reach changed code and no outside cause is shown, else a follow-up naming the test",
+    ),
+    (
         "early review verdict",
         "kernel",
         "the last plan check may run beside the review; before it passes only `NEEDS FIXES` counts",
